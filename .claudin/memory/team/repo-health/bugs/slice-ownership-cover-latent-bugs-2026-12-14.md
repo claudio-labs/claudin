@@ -1,6 +1,6 @@
 ---
 name: slice-ownership-cover-latent-bugs-2026-12-14
-description: "Slice-ownership round bugs, test traps and gaps left for a follow-up PR — 20 items (2026-12-15)"
+description: "Slice-ownership round bugs, test traps and gaps left for a follow-up PR — 19 items (2026-12-15)"
 type: project
 paths:
   - "src/mcp/mcpStringUtils.ts"
@@ -23,7 +23,6 @@ paths:
   - "src/platform/notifications/usePluginInstallationStatus.tsx"
   - "src/platform/notifications/useDeprecationWarningNotification.tsx"
   - "src/platform/status/StatusLine.tsx"
-  - "src/tools/shared/codeOutline/clike/scan.ts"
 ---
 
 **Symptom:** These were found while covering files to ≥70% before the slice-ownership reorg (branch `refactor/arch-slice-ownership`, 2026-12-14/15). Each is pinned as current behavior by a cover suite unless marked "reported" (seen in the code, no test), so a fix changes its test on purpose. Files the reorg moved are listed at their new paths. Numbers are kept from the first version of this list; the gaps are the items fixed since.
@@ -65,7 +64,6 @@ paths:
 **Found while covering the remote-mode deletion and fixing the review round's findings** (2026-12-15):
 32. Notifications: the queue drops an add whose key is already on screen. `useSettingsErrors` keeps "Found 2 settings issues" after one is fixed, `usePluginInstallationStatus` keeps "1 plugin failed to install" as the count grows, and `useDeprecationWarningNotification` drops a second deprecated model's warning while the first is up yet records it as said, so it never shows. Pinned in the `*.cover.test.tsx` beside each hook.
 33. `StatusLine.tsx`: the status-line command never receives `permission_mode` (`createBaseHookInput()` is called with no arguments), although the component reruns the command when the mode changes. Pinned by the exact-JSON test in `StatusLine.cover.test.tsx`.
-34. The outline ends a const whose initializer closes with a lone `)` line one line early, so a Refactor symbol move leaves the `)` behind: [[refactor-cuts-functions-with-brace-in-params]].
 36. Test trap, seen once. In one full `bun test` of the five run on 2026-12-15, `AgentTool.call.cover.test.ts` › "worktree isolation › an unchanged worktree runs the agent there and is removed after" hit the 5 s timeout; it normally takes 0.02 s.
     - It passed 8 of 8 alone and in the next full run.
     - None of the suites changed since the previous green run runs before it.

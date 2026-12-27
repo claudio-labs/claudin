@@ -32,19 +32,17 @@
  *   (`--models=` with nothing skips the acceptance matrix. The `claude -p` run
  *   is on the first layout model.)
  */
-import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { proxyEnv, readBody, readProxyRecords, startWireProxy, type WireProxy } from '../ab/wire-proxy.ts'
+import { readBody, readProxyRecords, runSeed, startWireProxy, type WireProxy } from '../ab/wire-proxy.ts'
 
 type Json = Record<string, unknown>
 
 export const DOCS_BETA = 'mid-conversation-output-config-2026-07-01'
 export const ALIAS_BETA = 'per-turn-control-2026-07-01'
 const PER_TURN_BETAS = new Set([DOCS_BETA, ALIAS_BETA])
-const HOST_ENV_RE = /^(CLAUDECODE$|CLAUDE_CODE_|CLAUDIN_)/
 const DEFAULT_MODELS = ['claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-5-5']
 const DEFAULT_LAYOUT_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5']
 const DEFAULT_SEQUENCES = 'xhigh,max,xhigh,max;medium,low,xhigh,low'
@@ -82,22 +80,6 @@ export function layoutRequest(
     if (!last) messages.push({ role: 'assistant', content: [{ type: 'text', text: WORDS[i] }] })
   }
   return { topEffort: efforts[layout === 'A' ? 0 : turn]!, messages }
-}
-
-function runSeed(bin: string, url: string, model: string): Promise<number | null> {
-  const cwd = mkdtempSync(join(tmpdir(), 'per-turn-seed-'))
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !HOST_ENV_RE.test(k)) env[k] = v
-  Object.assign(env, proxyEnv(url))
-  // Asynchronous on purpose: spawnSync would block the event loop hosting the proxy.
-  return new Promise(done => {
-    const child = spawn(bin, ['-p', 'Reply with the single word ok.', '--model', model], { cwd, env, stdio: 'ignore' })
-    const timer = setTimeout(() => child.kill('SIGTERM'), 120_000)
-    child.on('close', code => {
-      clearTimeout(timer)
-      done(code)
-    })
-  })
 }
 
 type Outcome = { status: number; error?: string; usage?: Json | null }

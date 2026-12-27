@@ -7,6 +7,7 @@ import {
   MASK_OPTS_DART,
   MASK_OPTS_GROOVY,
   MASK_OPTS_JVM,
+  MASK_OPTS_KOTLIN,
   MASK_OPTS_LEGACY,
   MASK_OPTS_PLAIN,
   MASK_OPTS_TSJS,
@@ -106,24 +107,27 @@ const TERRAFORM_METHOD_CONTAINERS: ReadonlySet<SymbolKind> = new Set([
   'interface',
 ])
 
-const maskLegacy: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_LEGACY, interp)
-const maskTsJs: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_TSJS, interp)
+const maskLegacy: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_LEGACY, interp, literals)
+const maskTsJs: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_TSJS, interp, literals)
 
 /**
  * Landmark thresholds for TS/JS, chosen from the A/B corpus rather than
  * guessed — see scripts/bench/ab/outline-symbols-ab.ts.
  */
 const TS_NESTED_LANDMARKS = { minBodyLines: 20, minParentLines: 100 }
-const maskJvm: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_JVM, interp)
-const maskCSharp: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_CSHARP, interp)
-const maskPlain: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_PLAIN, interp)
-const maskDart: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_DART, interp)
+const maskJvm: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_JVM, interp, literals)
+const maskKotlin: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_KOTLIN, interp, literals)
+const maskCSharp: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_CSHARP, interp, literals)
+const maskPlain: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_PLAIN, interp, literals)
+const maskDart: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_DART, interp, literals)
+/** Collects no literals: the quotes that leaves in the mask hide a test named by one, `def 'adds up'() {`. */
 const maskGroovy: CLikeSpec['mask'] = (s, interp) =>
   maskCLike(s, MASK_OPTS_GROOVY, interp)
 
@@ -133,7 +137,7 @@ const TS_SPEC: CLikeSpec = {
   detect: detectTsJs,
   methodContainers: TS_METHOD_CONTAINERS,
   namespaceKinds: NO_KINDS,
-  docPrefixes: [],
+  docPrefixes: ['@'],
   strictMethodDepth: false,
   rejectInsideParens: true,
   nestedLandmarks: TS_NESTED_LANDMARKS,
@@ -171,7 +175,7 @@ export const CLIKE_SPECS: Record<
     rejectInsideParens: true,
   },
   kotlin: {
-    mask: maskJvm,
+    mask: maskKotlin,
     detectSource: 'masked',
     detect: detectKotlin,
     methodContainers: KT_METHOD_CONTAINERS,
@@ -239,7 +243,7 @@ export const CLIKE_SPECS: Record<
     strictMethodDepth: true,
   },
   swift: {
-    mask: maskJvm,
+    mask: maskKotlin,
     detectSource: 'masked',
     detect: detectSwift,
     methodContainers: SWIFT_METHOD_CONTAINERS,
@@ -248,7 +252,7 @@ export const CLIKE_SPECS: Record<
     strictMethodDepth: true,
   },
   scala: {
-    mask: maskJvm,
+    mask: maskKotlin,
     detectSource: 'masked',
     detect: detectScala,
     methodContainers: SCALA_METHOD_CONTAINERS,

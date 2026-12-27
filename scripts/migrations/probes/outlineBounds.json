@@ -1,0 +1,701 @@
+{
+  "test": [
+    "src/tools/shared/codeOutline",
+    "src/tools/RefactorTool/declarations/blocks.test.ts"
+  ],
+  "source": "src/tools/shared/codeOutline/clike/scan.ts",
+  "probes": [
+    {
+      "name": "ends: a method ends by its brace again",
+      "find": "return !c.requiresBody || c.bodyOnOwnLine === true",
+      "replace": "return c.kind !== 'method' && (!c.requiresBody || c.bodyOnOwnLine === true)"
+    },
+    {
+      "name": "ends: a landmark ends where its body closes",
+      "find": "return !c.requiresBody || c.bodyOnOwnLine === true",
+      "replace": "return !c.requiresBody"
+    },
+    {
+      "name": "ends: brackets that do not balance are counted all the same",
+      "find": "const openAt = groupsBalanced ? openAtLineStart : depthBefore",
+      "replace": "const openAt = openAtLineStart"
+    },
+    {
+      "name": "ends: a declaration it blanks ends by a layout it lacks",
+      "find": "masked[c.line]!.trim() === '' ? nextLine - 1 : ",
+      "replace": ""
+    },
+    {
+      "name": "ends: a declaration inside another is top-level again",
+      "find": "    if (c.depth === 0 && c.line <= topLevelEnd) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "search: the end of the container does not stop it",
+      "find": "if (depthAfter[i]! < c.depth || masked[i]!.includes(';')) return -1",
+      "replace": "if (masked[i]!.includes(';')) return -1"
+    },
+    {
+      "name": "search: nor does a `;`",
+      "find": "if (depthAfter[i]! < c.depth || masked[i]!.includes(';')) return -1",
+      "replace": "if (depthAfter[i]! < c.depth) return -1"
+    },
+    {
+      "name": "search: a member without a body is listed",
+      "find": "if (bodyLine < 0) continue // a property or a false match",
+      "replace": ""
+    },
+    {
+      "name": "layout: a line inside an open bracket is judged by its indentation",
+      "find": "if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {",
+      "replace": "if ((inLiteral.get(i) ?? i) > end) {"
+    },
+    {
+      "name": "layout: so is a line inside a string",
+      "find": "if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {",
+      "replace": "if (openAt[i]! <= open) {"
+    },
+    {
+      "name": "layout: a string that a directive opens goes along",
+      "find": "if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {",
+      "replace": "if (openAt[i]! <= open && !inLiteral.has(i)) {"
+    },
+    {
+      "name": "layout: a trailing `;` does not end it",
+      "find": "if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break",
+      "replace": "if ((code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break"
+    },
+    {
+      "name": "layout: nor does one opening the next line",
+      "find": "if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break",
+      "replace": "if (last.endsWith(';') || (declared.has(i) && !indented)) break"
+    },
+    {
+      "name": "layout: a `;` on a line of its own is left behind",
+      "find": "if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break",
+      "replace": "if (last.endsWith(';') || code.startsWith(';') || (declared.has(i) && !indented)) break"
+    },
+    {
+      "name": "layout: the declaration below goes with a line left open",
+      "find": "if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break",
+      "replace": "if (last.endsWith(';') || (code.startsWith(';') && code !== ';')) break"
+    },
+    {
+      "name": "layout: a comment ends it",
+      "find": "if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue",
+      "replace": "if (!indented && RE_ANNOTATIONS.test(code)) continue"
+    },
+    {
+      "name": "layout: an annotation alone on its line ends it",
+      "find": "if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue",
+      "replace": "if (code === '') continue"
+    },
+    {
+      "name": "layout: an indented one is left behind",
+      "find": "if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue",
+      "replace": "if (code === '' || RE_ANNOTATIONS.test(code)) continue"
+    },
+    {
+      "name": "layout: the arguments of an annotation end it",
+      "find": "const ANNOTATION = '@[\\\\w.:]+(?:\\\\((?:[^()]|\\\\([^()]*\\\\))*\\\\))?'",
+      "replace": "const ANNOTATION = '@[\\\\w.:]+'"
+    },
+    {
+      "name": "layout: a directive ends it",
+      "find": "      if (RE_DIRECTIVE.test(code)) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "layout: a bracket a macro opens is open below it",
+      "find": "        open = openAt[i + 1] ?? open // `#define BEGIN {` opens nothing here\n",
+      "replace": ""
+    },
+    {
+      "name": "layout: a macro ends by its indentation",
+      "find": "  if (RE_DIRECTIVE.test(masked[c.line]!)) return trailingCommentEnd(directiveEnd(c.line, lines), lines, masked)\n",
+      "replace": ""
+    },
+    {
+      "name": "layout: the margin is always column 0",
+      "find": "const indented = indent > margin",
+      "replace": "const indented = indent > 0"
+    },
+    {
+      "name": "layout: an indented declaration is swallowed",
+      "find": "const under = indented && !declared.has(i)",
+      "replace": "const under = indented"
+    },
+    {
+      "name": "body: an operator goes on past its brace",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
+      "replace": "false"
+    },
+    {
+      "name": "body: the brace of an indented `if` ends one",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
+      "replace": "!EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)"
+    },
+    {
+      "name": "body: a brace at the margin ends a const",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
+      "replace": "atMargin && endsBody(last, openAt[end]!, open)"
+    },
+    {
+      "name": "body: any line at the margin ends one",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
+      "replace": "atMargin && !EXPRESSION_KINDS.has(c.kind)"
+    },
+    {
+      "name": "body: a brace that closes indented does not end one",
+      "find": "Math.min(leadingIndent(lines[base]!), leadingIndent(lines[end]!)) <= margin",
+      "replace": "leadingIndent(lines[end]!) <= margin"
+    },
+    {
+      "name": "body: nor does one that opens indented",
+      "find": "Math.min(leadingIndent(lines[base]!), leadingIndent(lines[end]!)) <= margin",
+      "replace": "leadingIndent(lines[base]!) <= margin"
+    },
+    {
+      "name": "body: its brace always opens on the first line",
+      "find": "      base = i\n",
+      "replace": ""
+    },
+    {
+      "name": "body: a parenthesis that closes last ends one",
+      "find": "after = ch === '}' ? code.slice(k + 1) : undefined",
+      "replace": "after = code.slice(k + 1)"
+    },
+    {
+      "name": "body: a redirect after the brace of a shell function hides it",
+      "find": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/",
+      "replace": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:&&|\\|\\|))/"
+    },
+    {
+      "name": "body: so does an `&&`",
+      "find": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/",
+      "replace": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]))/"
+    },
+    {
+      "name": "body: and the `?>` of PHP",
+      "find": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/",
+      "replace": "RE_AFTER_BODY = /^(?:$|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/"
+    },
+    {
+      "name": "body: the other branch of an `if` is left behind",
+      "find": "RE_CHAINS_ON = /^(?:[.|]|\\?[.:]|(?:else|catch|finally)\\b)/",
+      "replace": "RE_CHAINS_ON = /^(?:[.|]|\\?[.:])/"
+    },
+    {
+      "name": "body: so is a chain",
+      "find": "RE_CHAINS_ON = /^(?:[.|]|\\?[.:]|(?:else|catch|finally)\\b)/",
+      "replace": "RE_CHAINS_ON = /^(?:(?:else|catch|finally)\\b)/"
+    },
+    {
+      "name": "body: an indent alone goes on past its brace",
+      "find": "? under && RE_CHAINS_ON.test(code)",
+      "replace": "? under"
+    },
+    {
+      "name": "body: a chain at the margin does",
+      "find": "? under && RE_CHAINS_ON.test(code)",
+      "replace": "? RE_CHAINS_ON.test(code)"
+    },
+    {
+      "name": "layout: an indented line is judged by its operators",
+      "find": "        : under ||\n",
+      "replace": "        : false ||\n"
+    },
+    {
+      "name": "layout: a line ending in an operator is not left open",
+      "find": "          RE_LEFT_OPEN.test(last) ||\n",
+      "replace": ""
+    },
+    {
+      "name": "layout: an operator opening a line does not carry on",
+      "find": "          RE_CARRIES_ON.test(code) ||\n",
+      "replace": ""
+    },
+    {
+      "name": "layout: a primary constructor is left behind",
+      "find": "          (c.kind === 'class' && RE_PRIMARY_CONSTRUCTOR.test(code)) ||\n",
+      "replace": ""
+    },
+    {
+      "name": "layout: a second constructor goes with the method above",
+      "find": "(c.kind === 'class' && RE_PRIMARY_CONSTRUCTOR.test(code))",
+      "replace": "RE_PRIMARY_CONSTRUCTOR.test(code)"
+    },
+    {
+      "name": "layout: the `end` of a fish function is left behind",
+      "find": "(indent === margin && (code === 'end' || code === `end ${c.name}`))",
+      "replace": "(indent === margin && code === `end ${c.name}`)"
+    },
+    {
+      "name": "layout: so is the one of a Scala definition",
+      "find": "(indent === margin && (code === 'end' || code === `end ${c.name}`))",
+      "replace": "(indent === margin && code === 'end')"
+    },
+    {
+      "name": "layout: the `end` of what a fish function is in goes along",
+      "find": "(indent === margin && (code === 'end' || code === `end ${c.name}`))",
+      "replace": "(code === 'end' || code === `end ${c.name}`)"
+    },
+    {
+      "name": "left open: a wildcard, a nullable type",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: an increment",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: not a plus with no blank before it",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: Scala's `???`",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?+|=>))$/"
+    },
+    {
+      "name": "left open: not a comma",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: not the dot of a member",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: not a comparison or type arguments",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: not an arrow",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}))$/"
+    },
+    {
+      "name": "left open: not the colon before a base class",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "carries on: not a bracket that closes, where only braces count",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: the `*` of a pointer",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*]|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: a call to `with`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\b)/"
+    },
+    {
+      "name": "carries on: not `else`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `catch`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `finally`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `extends`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `implements`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `permits`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `derives`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `where`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `async throws`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: nor `with`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b)/"
+    },
+    {
+      "name": "directive: a backslash does not take it on",
+      "find": "lines[i]!.trimEnd().endsWith('\\\\')) i++",
+      "replace": "false) i++"
+    },
+    {
+      "name": "comment: the one a declaration ends on is cut in two",
+      "find": "if (!tail.startsWith('/*') || tail.lastIndexOf('*/') > tail.lastIndexOf('/*')) return i\n",
+      "replace": "return i\n"
+    },
+    {
+      "name": "comment: a `/*` inside a `//` comment opens one",
+      "find": "if (!tail.startsWith('/*') || tail.lastIndexOf('*/') > tail.lastIndexOf('/*')) return i\n",
+      "replace": "if (tail.lastIndexOf('*/') > tail.lastIndexOf('/*')) return i\n"
+    },
+    {
+      "name": "comment: one closed on its line runs on",
+      "find": "if (!tail.startsWith('/*') || tail.lastIndexOf('*/') > tail.lastIndexOf('/*')) return i\n",
+      "replace": "if (!tail.startsWith('/*')) return i\n"
+    },
+    {
+      "name": "literals: the end of one leaves no mark",
+      "find": "    if (out[end - 1] !== '\\n') out[end - 1] = \"'\"\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "literals: nor does its start",
+      "find": "    out[start] = \"'\"\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "literals: a regex leaves none",
+      "find": "  ctx.onLiteral?.(start, i)\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "literals: Kotlin collects none",
+      "find": "maskCLike(s, MASK_OPTS_KOTLIN, interp, literals)",
+      "replace": "maskCLike(s, MASK_OPTS_KOTLIN, interp)",
+      "source": "src/tools/shared/codeOutline/clike/specs.ts"
+    },
+    {
+      "name": "literals: C collects none",
+      "find": "maskCLike(s, MASK_OPTS_PLAIN, interp, literals)",
+      "replace": "maskCLike(s, MASK_OPTS_PLAIN, interp)",
+      "source": "src/tools/shared/codeOutline/clike/specs.ts"
+    },
+    {
+      "name": "literals: Groovy collects them",
+      "find": "(s, interp) =>\n  maskCLike(s, MASK_OPTS_GROOVY, interp)",
+      "replace": "(s, interp, literals) =>\n  maskCLike(s, MASK_OPTS_GROOVY, interp, literals)",
+      "source": "src/tools/shared/codeOutline/clike/specs.ts"
+    },
+    {
+      "name": "literals: a name in backticks is one",
+      "find": "const isName = c === '`' && opts.backtickNames",
+      "replace": "const isName = false",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "raw detection reads comments and templates",
+      "find": "    if (spec.detectSource === 'raw' && groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "and an unbalanced file loses its declarations",
+      "find": "    if (spec.detectSource === 'raw' && groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue\n",
+      "replace": "    if (spec.detectSource === 'raw' && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue\n"
+    },
+    {
+      "name": "a comment before a declaration hides it, masked detection too",
+      "find": "    if (spec.detectSource === 'raw' && groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue\n",
+      "replace": "    if (groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue\n"
+    },
+    {
+      "name": "C: a pointer to a struct declares it",
+      "find": "\\b(?!\\s*\\*))?/",
+      "replace": ")?/",
+      "source": "src/tools/shared/codeOutline/clike/detectors.ts"
+    },
+    {
+      "name": "Scala: a qualified `private` hides the type",
+      "find": "(?:private|protected)(?:\\\\[\\\\w+\\\\])?",
+      "replace": "private|protected",
+      "source": "src/tools/shared/codeOutline/clike/detectors.ts"
+    },
+    {
+      "name": "mask: a regex after an arrow reads as code",
+      "find": "  if (prev === '>') return src[j - 1] === '='\n",
+      "replace": "  if (prev === '>') return false\n",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "mask: a slash after a non-null `!` opens a regex",
+      "find": "return REGEX_PREV_KEYWORDS.has(wordEndingAt(src, j - 1))",
+      "replace": "return true",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "mask: one after `return!` divides",
+      "find": "return REGEX_PREV_KEYWORDS.has(wordEndingAt(src, j - 1))",
+      "replace": "return false",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "mask: a Go raw string has escapes",
+      "find": "  rawBackticks: true,\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "mask: a comment inside a comment ends it",
+      "find": "nestedComments: true",
+      "replace": "nestedComments: false",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "mask: Java nests them too",
+      "find": "if (opts.nestedComments && source[i]",
+      "replace": "if (source[i]",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "mask: an escaped quote opens a Bash string",
+      "find": "    if (c === '\\\\') {\n      i += 2",
+      "replace": "    if (false) {\n      i += 2",
+      "source": "src/tools/shared/codeOutline/mask/languages.ts"
+    },
+    {
+      "name": "decorators: a call over several lines stays behind",
+      "find": "    if (open > 0) continue\n",
+      "replace": "    if (open > 0) return undefined\n",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: any bracket above is one",
+      "find": "if (isFileHeader(code) || !prefixes.some(p => code.trimStart().startsWith(p))) return undefined\n",
+      "replace": "if (isFileHeader(code)) return undefined\n",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: the attribute of a crate is one",
+      "find": "if (isFileHeader(code) || !prefixes",
+      "replace": "if (!prefixes",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: the search goes to the top of the file",
+      "find": "i > close - MAX_DECORATOR_LINES",
+      "replace": "i > -1",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: so is a declaration that starts with one",
+      "find": "return isDecorators(masked.slice(i, close + 1).join('\\n')) ? i : undefined",
+      "replace": "return i",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: TS has none",
+      "find": "  namespaceKinds: NO_KINDS,\n  docPrefixes: ['@'],\n  strictMethodDepth: false,",
+      "replace": "  namespaceKinds: NO_KINDS,\n  docPrefixes: [],\n  strictMethodDepth: false,",
+      "source": "src/tools/shared/codeOutline/clike/specs.ts"
+    },
+    {
+      "name": "decorators: a type argument over a blank ends it",
+      "find": "|<(?:[=-]>|[^<>()[\\]{}])*>/g",
+      "replace": "/g",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: the arrow of a type closes its arguments",
+      "find": "<(?:[=-]>|[^<>()[\\]{}])*>",
+      "replace": "<[^<>()[\\]{}]*>",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: a modifier after one makes it a declaration",
+      "find": "(?:(?:abstract|declare|default|export|fileprivate|final|internal|open|override|private|protected|public|sealed|static)\\b\\s*)*$/",
+      "replace": "$/",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a block comment is taken by the line",
+      "find": "return blockCommentOpening(lines, masked, i)",
+      "replace": "return i",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a block comment that starts beside code is one",
+      "find": "i >= 0 && masked[i]!.trim() === '' && (i === close",
+      "replace": "i >= 0 && (i === close",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a `/*` in the text of a comment opens it",
+      "find": "startsWith('/*')) opening = i\n",
+      "replace": "startsWith('/*')) return i\n",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: the comment before goes along",
+      "find": " && (i === close || !RE_COMMENT_END.test(lines[i]!)); i--)",
+      "replace": "; i--)",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a comment held in another ends it",
+      "find": "!RE_COMMENT_END.test(lines[i]!)",
+      "replace": "!lines[i]!.includes('*/')",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: the line for the interpreter is a comment",
+      "find": " || isFileHeader(text)",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a heredoc is a comment",
+      "find": "if (!lines[close]!.includes('*/') && !RE_COMMENT_TAIL.test(lines[close + 1] ?? '')) return undefined // a heredoc\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a comment that ends beside the declaration is none",
+      "find": "if (!lines[close]!.includes('*/') && !RE_COMMENT_TAIL.test(lines[close + 1] ?? '')) return undefined // a heredoc\n",
+      "replace": "if (!lines[close]!.includes('*/')) return undefined\n",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: the last comment of a body is the next doc",
+      "find": "while (isLineComment(top) && leadingIndent(lines[top]!) > margin) top--\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "python: a line inside a bracket ends the body",
+      "find": "    if (depth > 0) carried[i] = true\n    else opening = i\n",
+      "replace": "    if (depth <= 0) opening = i\n",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: a line inside a string does",
+      "find": "const carried = masked.map((_, i) => inLiteral.has(i))",
+      "replace": "const carried = masked.map(() => false)",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: a comment at the margin does",
+      "find": "    else if (text !== '' && !text.startsWith('#')) break\n",
+      "replace": "    else if (text !== '') break\n",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: comments above stay behind",
+      "find": "const PY_DOC_PREFIXES = ['@', '#']",
+      "replace": "const PY_DOC_PREFIXES = ['@']",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: an open bracket carries the next def",
+      "find": "    if (depth > 0 && (RE_PY_DEF.test(code.trim()) || RE_PY_CLASS.test(code.trim()))) takeBack(i)\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: and the rest of the file",
+      "find": "  if (depth > 0) takeBack(masked.length)\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: nothing is taken back",
+      "find": "    for (let i = opening + 1; i < to; i++) carried[i] = inLiteral.has(i)\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "blocks: a second declarator goes along unnamed",
+      "find": "      if (beside) {\n",
+      "replace": "      if (beside && false) {\n",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: so does a statement after the `;`",
+      "find": "if (separator === ';') return STATEMENT_RE.exec(rest)?.[1] ?? null",
+      "replace": "if (separator === ';') return null",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: a statement on a line below is beside it",
+      "find": "[^\\\\p{L}_$\\\\n]*(?:(?:export",
+      "replace": "[^\\\\p{L}_$]*(?:(?:export",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: a comma between brackets separates declarators",
+      "find": "  /[([{][^()[\\]{}]*[)\\]}]/g,\n",
+      "replace": "",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: one in JSX text does",
+      "find": "  /<[\\p{L}_$][^<>]*\\/>|<(?:[\\p{L}_$][^<>]*)?>[^<>]*<\\/[^<>]*>/gu,\n",
+      "replace": "",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: one between type arguments does",
+      "find": "/(?<=[\\p{L}\\p{N}_$])<(?!\\/)(?:=>|[^<>])*(?<!=)>|<(?:=>|[^<>])+(?<!=)>(?=0)/gu",
+      "replace": "/<(?:=>|[^<>])+(?<!=)>(?=0)/gu",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: one between type parameters does",
+      "find": "/(?<=[\\p{L}\\p{N}_$])<(?!\\/)(?:=>|[^<>])*(?<!=)>|<(?:=>|[^<>])+(?<!=)>(?=0)/gu",
+      "replace": "/(?<=[\\p{L}\\p{N}_$])<(?!\\/)(?:=>|[^<>])*(?<!=)>/gu",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: the arrow of a type closes them",
+      "find": "/(?<=[\\p{L}\\p{N}_$])<(?!\\/)(?:=>|[^<>])*(?<!=)>|<(?:=>|[^<>])+(?<!=)>(?=0)/gu",
+      "replace": "/(?<=[\\p{L}\\p{N}_$])<(?!\\/)[^<>]*>|<(?:=>|[^<>])+(?<!=)>(?=0)/gu",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: a comparison opens type parameters",
+      "find": "/(?<=[\\p{L}\\p{N}_$])<(?!\\/)(?:=>|[^<>])*(?<!=)>|<(?:=>|[^<>])+(?<!=)>(?=0)/gu",
+      "replace": "/(?<=[\\p{L}\\p{N}_$])<(?!\\/)(?:=>|[^<>])*(?<!=)>|<(?:=>|[^<>])+(?<!=)>/gu",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: a `let`'s second name with no value goes along unnamed",
+      "find": "!?:|[,;]|$)",
+      "replace": "!?:)",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: a comma inside a nested template separates them",
+      "find": "{ stringInterpolations: true }",
+      "replace": "{}",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    }
+  ]
+}

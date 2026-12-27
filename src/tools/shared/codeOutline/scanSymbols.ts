@@ -12,11 +12,11 @@
 // Three strategies, selected per language:
 //   C-like:   brace-depth counting on a string/comment-masked copy. Each
 //             language is a CLikeSpec (mask + detect + filter rules), so
-//             adding one never touches another's path. TS/JS/Go keep their
-//             original behavior bit-for-bit (legacy raw-line detection);
-//             Java/Kotlin/C#/Rust detect on the masked line. C# `namespace`
-//             and Rust `mod` are depth-transparent: members inside them
-//             still gate as top-level.
+//             adding one never touches another's path. TS/JS/Go detect on
+//             the raw line, the others on the masked one. A declaration
+//             ends by its layout: indentation, open brackets, operators. C#
+//             `namespace` and Rust `mod` are depth-transparent: members
+//             inside them still gate as top-level.
 //   Python:   indentation tracking on a masked copy.
 //   Markdown: ATX headings with fenced-code-block tracking.
 //
@@ -31,14 +31,16 @@
 //   types.ts          — SymbolKind, OutlineLang, SymbolEntry
 //   detectLang.ts     — EXT_TO_LANG, detectOutlineLang(FromPath), SCAN_MAX_BYTES
 //   internal.ts       — logScanError, trimSignature, capSignature,
-//                       leadingIndent, nearestEnclosing, BlockFrame
+//                       leadingIndent, nearestEnclosing, linesInLiterals,
+//                       BlockFrame
 //                       (package-internal, deliberately NOT re-exported here)
 //   mask/core.ts      — the interpolation table, the literal walker, maskCLike
 //   mask/languages.ts — maskPython/Rust/Php/Bash/Elixir/PowerShell
 //   clike/types.ts    — CLikeDetection, CLikeSpec, Candidate
 //   clike/detectors.ts— declaration regexes + the 11 detectX functions
 //   clike/specs.ts    — TS_SPEC + the CLIKE_SPECS table
-//   clike/scan.ts     — scanCLike, resolveCLikeBounds, findDocLineCLike
+//   clike/scan.ts     — scanCLike, and layoutEnd: where a declaration ends
+//   docLine.ts        — findDocLine: the comments and decorators above one
 //   langs/*.ts        — one module per scanner that is not C-like; webMarkup
 //                       groups css/html/xml and config groups yaml/toml/
 //                       properties+env/dockerfile/makefile

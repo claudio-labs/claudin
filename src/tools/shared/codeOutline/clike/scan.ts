@@ -1,17 +1,20 @@
 // The C-like scanning engine — brace-depth counting over a masked copy,
 // driven by a CLikeSpec. Language-specific behavior lives in ./detectors.ts
-// and ./specs.ts; nothing here knows a language name.
+// and ./specs.ts; what carries a declaration on, in any language, is here.
 
+import { findDocLine } from 'src/tools/shared/codeOutline/docLine.js'
 import {
+  leadingIndent,
+  linesInLiterals,
   nearestEnclosing,
   trimSignature,
 } from 'src/tools/shared/codeOutline/internal.js'
-import type { Interpolation } from 'src/tools/shared/codeOutline/mask/core.js'
+import type { Interpolation, LiteralSpan } from 'src/tools/shared/codeOutline/mask/core.js'
 import type {
   Candidate,
   CLikeSpec,
 } from 'src/tools/shared/codeOutline/clike/types.js'
-import type { SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
+import type { SymbolEntry, SymbolKind } from 'src/tools/shared/codeOutline/types.js'
 
 /**
  * Finds the line where a namespace-kind declaration opens its `{` block, or
@@ -46,7 +49,8 @@ export function scanCLike(
   interp?: Interpolation | null,
 ): SymbolEntry[] {
   const lines = source.split('\n')
-  const masked = spec.mask(source, interp).split('\n')
+  const literals: LiteralSpan[] = []
+  const masked = spec.mask(source, interp, literals).split('\n')
 
   // Per-line brace depth: depth at line start, line end, and peak within line.
   const depthBefore: number[] = []
@@ -57,6 +61,7 @@ export function scanCLike(
   // `{` or none means a declaration is legal here. Tracked over the masked
   // copy, so a bracket inside a string never counts.
   const groupAtLineStart: Array<string | undefined> = []
+  const openAtLineStart: number[] = [] // how many of them
   const groupStack: string[] = []
   // Whether the group stack can be trusted at all. A mask defect — a backtick
   // inside a regex character class starts a phantom template literal and
@@ -70,6 +75,7 @@ export function scanCLike(
   for (const ml of masked) {
     depthBefore.push(depth)
     groupAtLineStart.push(groupStack[groupStack.length - 1])
+    openAtLineStart.push(groupStack.length)
     let peak = depth
     for (let k = 0; k < ml.length; k++) {
       const ch = ml[k]
@@ -123,6 +129,10 @@ export function scanCLike(
     }
     const hit = spec.detect(trimmed, d - openNamespaces)
     if (!hit) continue
+    // Raw detection reads comments and template literals too: a declaration
+    // starts where the mask still shows code. Off with the paren filter, since
+    // the phantom literal that unbalances a file blanks real code.
+    if (spec.detectSource === 'raw' && groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue
     candidates.push({ line: L, depth: d, ...hit })
     if (hasNamespaces && spec.namespaceKinds.has(hit.kind)) {
       const open = findBlockOpenLine(L, masked)
@@ -132,51 +142,35 @@ export function scanCLike(
 
   // Pass 2 — resolve bounds and keep only valid symbols.
   const resolved: SymbolEntry[] = []
+  // Where the brackets do not balance, the braces are left to count.
+  const openAt = groupsBalanced ? openAtLineStart : depthBefore
+  const inLiteral = linesInLiterals(source, literals)
+  const declared = new Set(candidates.filter(endsByLayout).map(c => c.line))
+  let topLevelEnd = -1 // of the latest top-level declaration that ended by layout
   for (let j = 0; j < candidates.length; j++) {
     const c = candidates[j]!
     const nextLine = candidates[j + 1]?.line ?? lines.length
+    // Part of the declaration above: the `function path(…) {` a const returns,
+    // the call in a macro.
+    if (c.depth === 0 && c.line <= topLevelEnd) continue
     // A landmark's body is its initializer, so it opens on the declaration's
     // own line. Checked on the masked copy, so a brace inside a string or a
     // trailing comment does not count.
     if (c.bodyOnOwnLine && !masked[c.line]!.includes('{')) continue
-    // `declShape` only refines the question "does this really have a body?",
-    // so it never applies to a detection that says a body is optional — a C#
-    // expression-bodied member (`int X() => expr;`) is a real declaration that
-    // opens no brace, and the shape scan would drop it at the `;`.
-    if (c.declShape && c.requiresBody) {
-      // Shape-verified path: find the body brace ourselves instead of
-      // inheriting whatever brace happens to open next, and derive the end
-      // from that brace. Deliberately does NOT consult `nextLine` — a
-      // multi-line signature may legitimately contain a candidate-looking
-      // line, and stopping there is what suppressed real declarations.
-      const bodyLine = findDeclBodyOpen(c.line, masked)
-      if (bodyLine < 0) continue
-      const doc = findDocLineCLike(lines, c.line, spec.docPrefixes)
-      resolved.push({
-        name: c.name,
-        kind: c.kind,
-        signature: trimSignature(lines[c.line]!),
-        startLine: c.line + 1,
-        endLine: resolveBodyEnd(bodyLine, c.depth, lines.length, depthAfter) + 1,
-        depth: c.depth,
-        ...(doc !== undefined && { docLine: doc + 1 }),
-      })
-      continue
+    let endLine: number
+    if (endsByLayout(c)) {
+      // Blanked by a phantom literal, it has no layout: the next one ends it.
+      endLine = masked[c.line]!.trim() === '' ? nextLine - 1 : layoutEnd(c, lines, masked, openAt, inLiteral, declared)
+      if (c.depth === 0) topLevelEnd = endLine
+    } else {
+      // `declShape` reads the signature itself: over several lines, one may
+      // look like the next candidate, and stopping there suppressed real
+      // declarations.
+      const bodyLine = c.declShape ? findDeclBodyOpen(c.line, masked) : findBodyOpen(c, nextLine, maxDepth, depthAfter, masked)
+      if (bodyLine < 0) continue // a property or a false match
+      endLine = resolveBodyEnd(bodyLine, c.depth, lines.length, depthAfter)
     }
-    const { endLine, opened } = resolveCLikeBounds(
-      c.line,
-      c.depth,
-      lines.length,
-      nextLine,
-      maxDepth,
-      depthAfter,
-      masked,
-      groupsBalanced && c.kind === 'function',
-      c.name,
-    )
-    // A body-requiring candidate without one is a property/false match.
-    if (c.requiresBody && !opened) continue
-    const doc = findDocLineCLike(lines, c.line, spec.docPrefixes)
+    const doc = findDocLine(lines, masked, c.line, spec.docPrefixes)
     resolved.push({
       name: c.name,
       kind: c.kind,
@@ -337,139 +331,124 @@ function resolveBodyEnd(
   return lineCount - 1
 }
 
-function resolveCLikeBounds(
-  start: number,
-  d: number,
-  lineCount: number,
+/** The line where the first brace of `c` opens, or -1 when a `;`, the next candidate or the end of its container comes first. */
+function findBodyOpen(
+  c: Candidate,
   nextCandidate: number,
-  maxDepth: number[],
-  depthAfter: number[],
-  masked: string[],
-  parenAware: boolean,
-  name: string,
-): { endLine: number; opened: boolean } {
-  let opened = false
-  let end = start
-  // A function's first parenthesis group is its parameter list: a brace or
-  // `;` inside it — `mcp: { … },`, `opts: { a: T; b: U }` — neither opens the
-  // body nor ends a no-body declaration, and a line inside it is not where the
-  // next declaration begins (a parameter type's member `getAppState: () =>
-  // AppState` is a candidate too). Counting the parameter's type as the body
-  // ended excludeStalePluginClients (src/mcp/utils.ts) at line 4 of 54, and
-  // 500 other functions of this repo short. Only the FIRST group: after it, a
-  // brace opens as before (a return type `): { … } {`). Not for a `const`,
-  // whose braces inside parentheses ARE its body (`buildTool({ … })`), nor for
-  // a method: an object literal's `cb: (async () => ({ … })) as never` has no
-  // parameter list there, and measured over this repo only 1 of 40 changed
-  // method ranges was a fix. Only when the file's brackets balance, the
-  // fail-open contract of the paren filter in pass 1.
-  let paren = 0
-  // A generic's type parameters come between the name and that group, and
-  // their braces and parentheses are the constraint's: `pick<T extends {
-  // id: string }>(` ended at its first line, and 11 functions of this repo
-  // with it. Only a `<` right after the declared name, before a type
-  // parameter's name, opens them, and the `>` of a constraint's `=>` does not
-  // close them.
-  let angle = 0
-  let paramsClosed = !parenAware
-  // The lookahead for a body counts from where the parameter list closed: a
-  // destructured one can run past it alone (runAgent's is 107 lines).
-  let lookFrom = start
-  for (let i = start; i < lineCount; i++) {
-    const inParams = paren > 0 || angle > 0
-    if (!opened && !inParams && i >= nextCandidate) {
-      // Reached the next declaration without a body of our own — a brace on
-      // the next candidate's line belongs to IT, not to this no-body decl
-      // (a bare `#define`, a no-body `type X;`). Must be checked before the
-      // maxDepth test, or that later brace gets mis-attributed here.
-      return { endLine: Math.max(start, i - 1), opened: false }
-    }
-    let terminated = false
-    if (!opened && !paramsClosed) {
-      const ml = masked[i]!
-      for (let k = 0; k < ml.length && !opened && !terminated; k++) {
-        const ch = ml[k]
-        if (angle > 0) {
-          if (ch === '<') angle++
-          else if (ch === '>' && ml[k - 1] !== '=') angle--
-        } else if (!paramsClosed && paren === 0 && ch === '<' && opensTypeParams(ml, k, name)) angle = 1
-        else if (!paramsClosed && ch === '(') paren++
-        else if (!paramsClosed && ch === ')') {
-          paren--
-          if (paren <= 0) {
-            paren = 0
-            paramsClosed = true
-            lookFrom = i
-          }
-        } else if (paren === 0 && ch === '{') opened = true
-        else if (paren === 0 && ch === ';') terminated = true
+  maxDepth: readonly number[],
+  depthAfter: readonly number[],
+  masked: readonly string[],
+): number {
+  for (let i = c.line; i < nextCandidate; i++) {
+    if (maxDepth[i]! > c.depth) return i
+    if (depthAfter[i]! < c.depth || masked[i]!.includes(';')) return -1
+  }
+  return -1
+}
+
+/** Whether a keyword makes `c` a declaration, body or not: `fun`, `const`, `class`. The loose `name(` of a method ends by its brace. */
+function endsByLayout(c: Candidate): boolean {
+  return !c.requiresBody || c.bodyOnOwnLine === true
+}
+
+/**
+ * A line that ends mid-expression, and one that starts there. Brackets are
+ * counted, not read off these. An operator that ends a line has a blank before
+ * it, but for the `+` of legacy JavaScript: `i++`, `Int?`, `import a.*` and
+ * Scala's `= ???` leave nothing open.
+ */
+const RE_LEFT_OPEN = /(?:[.,<]|&&|\|\||(?<!\+)\+|\s(?:[=*/%&|^~+:-]+|\?{1,2}|=>))$/
+const RE_CARRIES_ON =
+  /^(?:;$|[.?:|/%^,=<>{)\]]|[&*](?=[\s&*=]|$)|\+(?!\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\s+)?(?:re)?throws)\b|with\s+\w)/
+/** What may follow the brace that ends a body: `} >&2` and `} && export -f f` in a shell script, `}?>` in PHP. */
+const RE_AFTER_BODY = /^(?:$|\s*\?>|\s+(?:[\d&]*[<>]|&&|\|\|))/
+/** What goes on past that brace, when indented: a chain, the next member of a type, the other branch. */
+const RE_CHAINS_ON = /^(?:[.|]|\?[.:]|(?:else|catch|finally)\b)/
+const ANNOTATION = '@[\\w.:]+(?:\\((?:[^()]|\\([^()]*\\))*\\))?'
+/** Annotations alone on their line: whose they are, the line below says. */
+const RE_ANNOTATIONS = new RegExp(`^(?:${ANNOTATION}\\s*)+$`)
+/** Kotlin's primary constructor, on a line under the name of its class. */
+const RE_PRIMARY_CONSTRUCTOR = new RegExp(`^(?:${ANNOTATION}\\s*)*(?:(?:internal|private|protected|public)\\s+)?constructor\\b`)
+/** Kinds that hold an expression, which goes on past a closing brace: `{ … }.freeze()`. */
+const EXPRESSION_KINDS: ReadonlySet<SymbolKind> = new Set(['const', 'type'])
+/** `#define`, `#if`, `#endif`: not Rust's `#[…]`. */
+const RE_DIRECTIVE = /^\s*#\s*[a-z]/
+
+/** The last line of the directive on line `i`, which a backslash takes on to the next. */
+function directiveEnd(i: number, lines: readonly string[]): number {
+  while (i + 1 < lines.length && lines[i]!.trimEnd().endsWith('\\')) i++
+  return i
+}
+
+/** The last line of the block comment that opens after the code of line `i`, or `i` when none runs on. */
+function trailingCommentEnd(i: number, lines: readonly string[], masked: readonly string[]): number {
+  const tail = lines[i]!.slice(masked[i]!.trimEnd().length).trimStart()
+  if (!tail.startsWith('/*') || tail.lastIndexOf('*/') > tail.lastIndexOf('/*')) return i
+  let close = i + 1
+  while (close < lines.length && !lines[close]!.includes('*/')) close++
+  return close < lines.length ? close : i
+}
+
+/** Whether a body ends on the line `code`, which starts `depth` brackets deep: a brace is the last to come back to `open`. */
+function endsBody(code: string, depth: number, open: number): boolean {
+  let after: string | undefined
+  for (let k = 0; k < code.length; k++) {
+    const ch = code[k]!
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if ((ch === ')' || ch === ']' || ch === '}') && --depth <= open) after = ch === '}' ? code.slice(k + 1) : undefined
+  }
+  return after !== undefined && RE_AFTER_BODY.test(after)
+}
+
+/**
+ * The last line of the declaration `c`, in any language. Without a `;` only
+ * the layout says it: a line belongs to the declaration when it starts inside
+ * a literal or a bracket the declaration opened, is indented under it and
+ * declares nothing itself, or an operator on either side of the line break
+ * joins it. Past the closing brace of a function or a class only an indented
+ * chain does: `. ./lib.sh` in Bash and PHP's `?>` start with an operator too.
+ * A blank line, a comment or a directive decides nothing, the next line of
+ * code does.
+ */
+function layoutEnd(
+  c: Candidate,
+  lines: readonly string[],
+  masked: readonly string[],
+  openAt: readonly number[],
+  inLiteral: ReadonlyMap<number, number>,
+  declared: ReadonlySet<number>,
+): number {
+  if (RE_DIRECTIVE.test(masked[c.line]!)) return trailingCommentEnd(directiveEnd(c.line, lines), lines, masked)
+  const margin = leadingIndent(lines[c.line]!)
+  let open = openAt[c.line]!
+  let base = c.line // the latest line to start outside the declaration's brackets: it opened the ones that close on `end`
+  let end = c.line
+  for (let i = c.line + 1; i < lines.length; i++) {
+    if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {
+      const code = masked[i]!.trim()
+      const indent = leadingIndent(lines[i]!)
+      const indented = indent > margin
+      if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue
+      if (RE_DIRECTIVE.test(code)) {
+        open = openAt[i + 1] ?? open // `#define BEGIN {` opens nothing here
+        continue
       }
-    } else if (maxDepth[i]! > d) {
-      opened = true
-    }
-    if (opened) {
-      end = i
-      // Body closed: brace depth is back to (or below) the declaration's.
-      if (depthAfter[i]! <= d) return { endLine: i, opened: true }
-      continue
-    }
-    // Body not open yet — either a multi-line signature or a no-body decl.
-    if (inParams || paren > 0 || angle > 0 ? terminated : terminated || masked[i]!.includes(';')) {
-      // `;` at this depth terminates a no-body declaration
-      // (`type X = ...;`, `const x = 1;`).
-      return { endLine: i, opened: false }
-    }
-    if (depthAfter[i]! < d) {
-      // The enclosing block closed — a no-body declaration (Kotlin
-      // expression-body fun) cannot run past its container's `}`.
-      //
-      // Intentional divergence from the pre-spec scanner, which kept
-      // scanning here: legacy nested no-body decls (TS statement false
-      // matches, Go `type x int` inside a func) either leaked an endLine
-      // past the container or resurrected as phantom symbols when an
-      // unrelated later block opened braces. Clamping is strictly better;
-      // verified against the old scanner on the full repo (3 TS files
-      // changed, all phantom-symbol removals).
-      return { endLine: Math.max(start, i - 1), opened: false }
-    }
-    if (!inParams && i >= nextCandidate) {
-      // Ran into the next declaration without finding a body.
-      return { endLine: Math.max(start, i - 1), opened: false }
-    }
-    if (!inParams && i - lookFrom >= NOBODY_LOOKAHEAD) {
-      return { endLine: start, opened: false }
+      const last = masked[end]!.trimEnd()
+      if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break
+      const under = indented && !declared.has(i)
+      const atMargin = Math.min(leadingIndent(lines[base]!), leadingIndent(lines[end]!)) <= margin
+      const closed = atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)
+      const goesOn = closed
+        ? under && RE_CHAINS_ON.test(code)
+        : under ||
+          RE_LEFT_OPEN.test(last) ||
+          RE_CARRIES_ON.test(code) ||
+          (c.kind === 'class' && RE_PRIMARY_CONSTRUCTOR.test(code)) ||
+          (indent === margin && (code === 'end' || code === `end ${c.name}`)) // fish, and Scala 3 if it likes
+      if (!goesOn) break
+      base = i
     }
     end = i
   }
-  return { endLine: end, opened }
-}
-
-/** Whether the `<` at `at` opens the type parameters of the declaration `name`. */
-function opensTypeParams(line: string, at: number, name: string): boolean {
-  if (!line.slice(0, at).trimEnd().endsWith(name)) return false
-  const after = line.slice(at + 1).trimStart()
-  return after === '' || RE_IDENT_START.test(after)
-}
-
-const RE_DOC_LINE = /^(\/\/|\/\*|\*|\*\/)/
-const RE_IDENT_START = /^[A-Za-z_$]/
-
-export function findDocLineCLike(
-  lines: string[],
-  start: number,
-  docPrefixes: readonly string[],
-): number | undefined {
-  let i = start - 1
-  let doc: number | undefined
-  while (i >= 0) {
-    const t = lines[i]!.trim()
-    if (t === '') break
-    if (RE_DOC_LINE.test(t) || docPrefixes.some(p => t.startsWith(p))) {
-      doc = i
-      i--
-      continue
-    }
-    break
-  }
-  return doc
+  return trailingCommentEnd(end, lines, masked)
 }

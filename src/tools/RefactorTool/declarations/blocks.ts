@@ -55,105 +55,11 @@ function lineStarts(source: string): number[] {
   return starts
 }
 
-/** TS and JS: the outline gives them no doc line, so their decorators and doc stay behind unless read here. */
-const LEADING_TRIVIA_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
-const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*)/
-const DECORATOR_LINE_RE = /^\s*@[\w$.]/
-const OPEN_PAREN_RE = /\(/g
-const CLOSE_PAREN_RE = /\)/g
-/** How far up a multi-line decorator call is looked for. */
-const MAX_DECORATOR_LINES = 200
+export const TS_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
 /** A rule turned off until its `eslint-enable`; the `-line` and `-next-line` forms cover one line, and are not this. */
 const ESLINT_DISABLE_RE = /^\s*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 const ESLINT_ENABLE_RE = /^\s*\/\*\s*eslint-enable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
-
-function parenBalance(code: string): number {
-  return (code.match(CLOSE_PAREN_RE)?.length ?? 0) - (code.match(OPEN_PAREN_RE)?.length ?? 0)
-}
-
-/**
- * The line a decorator call that closes on line `n` opens on — `@Component({`
- * … `})` — or null when line `n` closes no such call.
- */
-function decoratorOpening(masked: readonly string[], n: number): number | null {
-  let depth = parenBalance(masked[n - 1] ?? '')
-  if (depth <= 0) return null
-  for (let k = n - 1; k >= 1 && k > n - MAX_DECORATOR_LINES; k--) {
-    const code = masked[k - 1] ?? ''
-    if (code.trim() === '') return null
-    depth += parenBalance(code)
-    if (depth <= 0) return DECORATOR_LINE_RE.test(code) ? k : null
-  }
-  return null
-}
-
-/**
- * The first line of `entry`'s block: the outline's doc line, or for TS and JS
- * the decorators and the comment directly above it (no blank line between),
- * which belong to the declaration and would decorate the next one if left.
- */
-function firstLine(entry: SymbolEntry, lang: OutlineLang, lines: readonly string[], masked: readonly string[]): number {
-  let first = entry.docLine ?? entry.startLine
-  if (entry.docLine !== undefined || !LEADING_TRIVIA_LANGS.has(lang)) return first
-  for (let n = first - 1; n >= 1; n--) {
-    const text = lines[n - 1] ?? ''
-    if (text.trim() === '') break
-    const code = masked[n - 1] ?? ''
-    if ((code.trim() === '' && COMMENT_LINE_RE.test(text)) || DECORATOR_LINE_RE.test(code)) {
-      first = n
-      continue
-    }
-    const opening = decoratorOpening(masked, n)
-    if (opening === null) break
-    first = opening
-    n = opening
-  }
-  return first
-}
-
-/**
- * A line no declaration ends on: blank, or a decorator/attribute that opens the
- * next one. A scanner that ends a statement where the next begins (a `const`
- * without a semicolon) reaches into them, and a moved block must not take the
- * next declaration's `@decorator` along.
- */
-const NOT_AN_END_RE = /^\s*(?:$|@[\w.]|#\[)/
-/**
- * A line at column 0 that opens an import — TS/JS `import`, `export {…} from`,
- * Python's `from x import`, Rust's `use`: never the end of a declaration, but
- * a scanner ending a `const` where the next declaration begins reaches over it
- * when imports and code interleave (permissionSetup.ts before its split).
- */
-const IMPORT_LINE_RE = /^(?:import\b|export\s+(?:type\s+)?[{*]|from\s+[\w.]+\s+import\b|use\s)/
-const STARTS_AT_COLUMN_0_RE = /^\S/
 const DEFAULT_EXPORT_RE = /^export\s+default\b/
-
-/**
- * `entry.endLine`, less the trailing lines that belong to what follows. Read
- * the import lines off the string/comment mask, so a template literal's line
- * that reads like an import never counts as one; blank lines and decorators
- * off the text itself, where a string's closing line is not blank.
- */
-function lastLine(entry: SymbolEntry, lines: readonly string[], masked: readonly string[]): number {
-  let last = entry.endLine
-  while (last > entry.startLine && isNotAnEnd(lines, masked, last, entry.startLine)) last--
-  return last
-}
-
-/**
- * Whether line `n` cannot end the declaration: blank, a decorator, or part of
- * an import statement that opens at column 0 below the declaration's start.
- */
-function isNotAnEnd(lines: readonly string[], masked: readonly string[], n: number, start: number): boolean {
-  if (NOT_AN_END_RE.test(lines[n - 1] ?? '')) return true
-  // The import's first line, or a continuation of one that opened below the start.
-  for (let k = n; k > start; k--) {
-    const text = masked[k - 1] ?? ''
-    if (IMPORT_LINE_RE.test(text)) return true
-    if (k !== n && STARTS_AT_COLUMN_0_RE.test(text)) return false
-  }
-  return false
-}
 
 /** Whether the outline keeps the file's types as files: a Java class, a PHP class. */
 function isFileBoundType(lang: OutlineLang, entry: SymbolEntry): boolean {
@@ -187,10 +93,45 @@ function pairLintDirectives(run: Run, lines: readonly string[]): void {
   run.first += 1
 }
 
+const IDENT = '[\\p{L}_$][\\p{L}\\p{N}_$]*'
+/** A declarator, right after the comma before it: `b = 2`, `b: T`, `{ b } = make()`, or a `let`'s bare `b`. */
+const DECLARATOR_RE = new RegExp(`^\\s*(?:(${IDENT})\\s*(?:=(?![=>])|!?:|[,;]|$)|[{[][^\\p{L}_$]*(${IDENT})[\\s\\S]*?[}\\]]\\s*(?::[^=]*)?=(?![=>]))`, 'u')
+/** The next statement, on the line of the `;` before it: one below is inside a bracket that JSX text left open. */
+const STATEMENT_RE = new RegExp(`^[^\\p{L}_$\\n]*(?:(?:export|default|declare|abstract|async|const|let|var|function|class|type|interface|enum)\\s+)*(${IDENT})`, 'u')
+/** Groups with no other inside, whose commas separate no declarators: brackets, JSX elements, type arguments and parameters. */
+const INNER_GROUP_RES = [
+  /[([{][^()[\]{}]*[)\]}]/g,
+  /<[\p{L}_$][^<>]*\/>|<(?:[\p{L}_$][^<>]*)?>[^<>]*<\/[^<>]*>/gu,
+  /(?<=[\p{L}\p{N}_$])<(?!\/)(?:=>|[^<>])*(?<!=)>|<(?:=>|[^<>])+(?<!=)>(?=0)/gu,
+]
+
+/** `code` with zeros over its groups, the innermost first: offsets hold, and a comma or a `;` still there is the statement's own. */
+function blankGroups(code: string): string {
+  const next = INNER_GROUP_RES.map(re => code.replace(re, group => '0'.repeat(group.length))).find(text => text !== code)
+  return next === undefined ? code : blankGroups(next)
+}
+
+/**
+ * What a statement declares beside its first name — the `b` of
+ * `const a = 1, b = 2` — or what else its last line runs, read off its masked
+ * text. The outline lists the first name only, so nothing else would say
+ * that a cut takes `b` along.
+ */
+function declaredBeside(code: string): string | null {
+  for (const { 0: separator, index } of blankGroups(code).matchAll(/[,;]/g)) {
+    const rest = code.slice(index + 1)
+    if (separator === ';') return STATEMENT_RE.exec(rest)?.[1] ?? null
+    const next = DECLARATOR_RE.exec(rest)
+    if (next) return next[1] ?? next[2]!
+  }
+  return null
+}
+
 /**
  * The blocks for `symbols` in `source`. Refused, with the call that works:
  * a member (depth > 0), a Java or PHP class (its file is the unit), a default
- * export, a declaration sharing lines with one that stays.
+ * export, one of several names declared in one statement, a declaration
+ * sharing lines with one that stays.
  */
 export function extractBlocks(
   source: string,
@@ -204,9 +145,8 @@ export function extractBlocks(
   const entries = scanSymbols(source, lang)
   const topLevel = entries.filter(entry => entry.depth === 0)
   const lines = source.split('\n')
-  const maskedLines = (maskSourceForLang(source, lang) ?? source).split('\n')
-  const endOf = (entry: SymbolEntry): number => lastLine(entry, lines, maskedLines)
-  const firstOf = (entry: SymbolEntry): number => firstLine(entry, lang, lines, maskedLines)
+  const masked = TS_LANGS.has(lang) ? maskSourceForLang(source, lang, { stringInterpolations: true })?.split('\n') : undefined
+  const firstOf = (entry: SymbolEntry): number => entry.docLine ?? entry.startLine
   const wanted = new Set(symbols)
   const picked: SymbolEntry[] = []
 
@@ -240,20 +180,23 @@ export function extractBlocks(
           `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
         )
       }
+      const beside = masked && entry.kind === 'const' ? declaredBeside(masked.slice(entry.startLine - 1, entry.endLine).join('\n')) : null
+      if (beside) {
+        return refuse(`${symbol} is declared together with ${beside} (${sourceDisplay}:${entry.startLine}); split the declaration first.`)
+      }
     }
     picked.push(...own)
   }
 
-  // A declaration that shares a line with one that stays cannot be cut cleanly:
-  // `export const a = 1, b = 2`, or two statements on one line.
+  // A declaration that shares a line with one that stays cannot be cut cleanly.
   for (const entry of picked) {
     const from = firstOf(entry)
     const sharing = topLevel.find(
-      other => !wanted.has(other.name) && firstOf(other) <= endOf(entry) && endOf(other) >= from,
+      other => !wanted.has(other.name) && firstOf(other) <= entry.endLine && other.endLine >= from,
     )
     if (sharing) {
       return refuse(
-        `${entry.name} shares lines ${Math.max(from, firstOf(sharing))}-${Math.min(endOf(entry), endOf(sharing))} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
+        `${entry.name} shares lines ${Math.max(from, firstOf(sharing))}-${Math.min(entry.endLine, sharing.endLine)} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
       )
     }
   }
@@ -264,13 +207,13 @@ export function extractBlocks(
   for (const entry of ordered) {
     const run = runs[runs.length - 1]
     if (run && firstOf(entry) <= run.last + 1) {
-      run.last = Math.max(run.last, endOf(entry))
+      run.last = Math.max(run.last, entry.endLine)
       if (!run.entries.includes(entry)) run.entries.push(entry)
     } else {
-      runs.push({ first: firstOf(entry), last: endOf(entry), entries: [entry] })
+      runs.push({ first: firstOf(entry), last: entry.endLine, entries: [entry] })
     }
   }
-  if (LEADING_TRIVIA_LANGS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)
+  if (TS_LANGS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)
 
   const starts = lineStarts(source)
   const blocks = runs.map(run => {

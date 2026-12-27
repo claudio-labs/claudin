@@ -21,6 +21,7 @@ import { basename, dirname, extname, join, relative, sep } from 'path'
 import type { SymbolEntry, OutlineLang } from 'src/tools/shared/codeOutline/types.js'
 import { maskSourceForLang, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import { display, refuse } from 'src/tools/RefactorTool/prompt.js'
+import { TS_LANGS } from 'src/tools/RefactorTool/declarations/blocks.js'
 import { lineStartOf } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
 import { applyEdits, type FileEdit } from 'src/tools/RefactorTool/plan.js'
 import type {
@@ -39,7 +40,6 @@ import {
 } from 'src/tools/RefactorTool/references/tsconfig.js'
 import type { CandidateFile, ReferenceEdit, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
-const TS_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
 const TYPE_KINDS: ReadonlySet<string> = new Set(['type', 'interface'])
 
 const IDENT = '[\\p{L}_$][\\p{L}\\p{N}_$]*'

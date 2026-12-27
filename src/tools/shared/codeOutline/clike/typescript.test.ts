@@ -1,6 +1,12 @@
+import { Glob } from 'bun'
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 
 import { scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
+
+const SRC = join(import.meta.dir, '../../../..')
+const INDENTED_CODE_OR_CLOSER_RE = /^(?:\s+(?!\/\/|\/?\*)\S|[)\]}])/
 
 describe('scanSymbols — TypeScript', () => {
   test('top-level function with a multi-line signature', () => {
@@ -174,6 +180,14 @@ describe('scanSymbols — TypeScript', () => {
     expect(syms.map(s => s.name)).toEqual(['config'])
   })
 
+  test('a member without a body does not take a later brace for one', () => {
+    const inClass = ['class A {', '  a = () => 1;', '  b = { c: 1 }', '}']
+    const inObject = ['const o = {', '  b: {', '    a: () => run(),', '  },', '  c: { d: { e: 1 } },', '}']
+
+    expect(scanSymbols(inClass.join('\n'), 'typescript').map(s => s.name)).toEqual(['A'])
+    expect(scanSymbols(inObject.join('\n'), 'typescript').map(s => s.name)).toEqual(['o'])
+  })
+
   test('a function nested inside an object-literal method stays body noise', () => {
     const src = [
       'export const Tool = {',
@@ -279,6 +293,28 @@ describe('scanSymbols — TypeScript', () => {
     expect(syms[1]).toMatchObject({ kind: 'const', depth: 1 })
   })
 
+  test('a landmark ends at its last argument, not where its body closes', () => {
+    const src = [
+      'export function Component() {',
+      ...filler(60),
+      '  const handleSubmit = withOptions({ once: true },',
+      '    async ({ text }: { text: string }) => {',
+      ...filler(30, '      '),
+      '    },',
+      '    [',
+      '      send,',
+      '    ],',
+      '  )',
+      '  const { other } = props',
+      ...filler(40),
+      '}',
+    ]
+    const handler = scanSymbols(src.join('\n'), 'typescript')[1]!
+
+    expect(handler).toMatchObject({ name: 'handleSubmit', startLine: 62 })
+    expect(src[handler.endLine - 1]).toBe('  )')
+  })
+
   test('the same handler inside a small function stays body noise', () => {
     const src = [
       'export function Component() {',
@@ -345,13 +381,16 @@ describe('scanSymbols — TypeScript', () => {
   })
 
   test('a file whose mask leaves brackets unbalanced keeps its declarations', () => {
-    // axios' AxiosHeaders.js:32. A backtick inside a regex character class
-    // starts a phantom template literal in the mask, which blanks the rest of
-    // the file and leaves a `[` unclosed. Every later line then looks like it
-    // sits inside an expression, so the paren filter would drop all 33 real
-    // declarations. It switches itself off instead.
+    // A regex that opens a statement reads as a division after a `}`. The
+    // backtick in its character class then starts a phantom template literal
+    // in the mask, which blanks the rest of the file and leaves a `[`
+    // unclosed. Every later line looks like it sits inside an expression, so
+    // the paren filter would drop every real declaration. It switches itself
+    // off instead. (axios' AxiosHeaders.js:32 did it with `=> /re/`, which the
+    // mask reads as a regex now.)
     const src = [
-      'const isValid = (s) => /^[-a-z`|~]+$/.test(s)',
+      'function noop() {}',
+      '/^[-a-z`|~]+$/.exec(input)',
       '',
       'function matchHeaderValue(context, value) {',
       '  return value',
@@ -581,6 +620,314 @@ describe('scanSymbols — TypeScript', () => {
   })
 })
 
+// A file without semicolons says where a declaration ends only by layout. The
+// range used to stop where its first brace closed, or run on to the next
+// declaration: against a real parser, on this repo, 1,705 of 38,927 came out
+// wrong and Refactor refused 5,412 more for overlapping a neighbour they do
+// not touch.
+describe('scanSymbols — where a top-level declaration ends', () => {
+  const ranges = (lines: string[]) =>
+    scanSymbols(lines.join('\n'), 'typescript')
+      .filter(s => s.depth === 0)
+      .map(s => [s.name, s.startLine, s.endLine])
+
+  test('an array of objects does not end at its first object', () => {
+    expect(
+      ranges([
+        'const ARMS: Arm[] = [',
+        "  { label: 'clean', env: {} },",
+        "  { label: 'legacy', env: {} },",
+        ']',
+        '',
+        'function next() {}',
+      ]),
+    ).toEqual([
+      ['ARMS', 1, 4],
+      ['next', 6, 6],
+    ])
+  })
+
+  test('a union of object types does not end at its first member', () => {
+    expect(
+      ranges([
+        'export type Turn =',
+        "  | { kind: 'text'; text: string }",
+        '  | {',
+        "      kind: 'tool'",
+        '    }',
+        "  | { kind: 'error' }",
+        '',
+        'export const next = 1',
+      ]),
+    ).toEqual([
+      ['Turn', 1, 6],
+      ['next', 8, 8],
+    ])
+  })
+
+  test('a const without a semicolon does not take the statement below it', () => {
+    expect(
+      ranges([
+        "const PROSE = 'lorem '.repeat(20)",
+        '',
+        "describe('parse', () => {",
+        '  run()',
+        '})',
+        'const next = 1',
+      ]),
+    ).toEqual([
+      ['PROSE', 1, 1],
+      ['next', 6, 6],
+    ])
+  })
+
+  test("nor the next declaration's doc comment", () => {
+    expect(ranges(['const a = 1', '', '/** Doc. */', 'export function next() {}'])).toEqual([
+      ['a', 1, 1],
+      ['next', 4, 4],
+    ])
+  })
+
+  test('string and regex initializers on consecutive lines are one line each', () => {
+    // With the literal blanked whole, the line would read as if it ended on `=`.
+    expect(ranges(["const a = 'x'", 'const b = `y`', "type C = 'z'", 'const d = /x/g', 'const e = 1'])).toEqual([
+      ['a', 1, 1],
+      ['b', 2, 2],
+      ['C', 3, 3],
+      ['d', 4, 4],
+      ['e', 5, 5],
+    ])
+  })
+
+  test('a stray parenthesis in JSX text leaves the declarations of its file their layout', () => {
+    for (const smile of [':)', ':(']) {
+      expect(ranges([`const Bye = () => <Text>Bye ${smile}</Text>`, 'const limit = pick(', '  low', ')', "import x from 'x'", 'const next = 1'])).toEqual([
+        ['Bye', 1, 1],
+        ['limit', 2, 4],
+        ['next', 6, 6],
+      ])
+    }
+  })
+
+  test('a literal the mask only imagines leaves each declaration the lines up to the next', () => {
+    // After a `)` a slash divides, so the backtick of this regex opens a template.
+    expect(ranges(['if (a) /(`/.test(b)', 'function f() {', '  return 1', '}', 'function g() {', '}'])).toEqual([
+      ['f', 2, 4],
+      ['g', 5, 6],
+    ])
+  })
+
+  test('an initializer that closes on a lone parenthesis keeps it', () => {
+    // agentToolResultSchema: the range stopped where the object closed, so a
+    // Refactor move left the `)` in the source.
+    expect(
+      ranges([
+        'export const schema = lazySchema(() =>',
+        '  z.object({',
+        '    a: z.string(),',
+        '  }),',
+        ')',
+        '',
+        'export const tail = build(',
+        '  { a: 1 },',
+        '  2,',
+        ') as const',
+        'export const next = 1',
+      ]),
+    ).toEqual([
+      ['schema', 1, 5],
+      ['tail', 7, 10],
+      ['next', 11, 11],
+    ])
+  })
+
+  test('a ternary and a call chain run over the lines that carry them on', () => {
+    expect(
+      ranges([
+        'const picked = on',
+        '  ? { a: 1 }',
+        '  : { b: 2 }',
+        'const names = list',
+        '  .filter(Boolean)',
+        '  // sorted for the snapshot',
+        '  .sort()',
+        'const next = 1',
+      ]),
+    ).toEqual([
+      ['picked', 1, 3],
+      ['names', 4, 7],
+      ['next', 8, 8],
+    ])
+  })
+
+  test('a blank line inside a union does not end it, one after it does', () => {
+    expect(ranges(['type A =', "  | 'x'", '', "  | 'y'", '', 'const next = 1'])).toEqual([
+      ['A', 1, 4],
+      ['next', 6, 6],
+    ])
+  })
+
+  test('a template literal ends at its closing backtick, whatever its lines hold', () => {
+    expect(
+      ranges([
+        'const tpl = `',
+        'import x from "y"',
+        '',
+        'const notCode = 1',
+        '`',
+        '',
+        'run()',
+        'const next = 1',
+      ]),
+    ).toEqual([
+      ['tpl', 1, 5],
+      ['next', 8, 8],
+    ])
+  })
+
+  test('a continuation at column 0 stays when an operator says so', () => {
+    expect(ranges(['const a =', 'compute()', 'const b = list', '.map(f)', 'const c = list.', 'length', "const d = '<p>'+", "'</p>';", 'const next = 1'])).toEqual([
+      ['a', 1, 2],
+      ['b', 3, 4],
+      ['c', 5, 6],
+      ['d', 7, 8],
+      ['next', 9, 9],
+    ])
+  })
+
+  test('a semicolon ends it, on its own line or opening the next one', () => {
+    expect(ranges(['const a = 1;', '  run()', 'const b = make()', '  ;(b as Any).x = 1', 'const next = 1'])).toEqual([
+      ['a', 1, 1],
+      ['b', 3, 3],
+      ['next', 5, 5],
+    ])
+  })
+
+  test('a trailing comment neither closes an open line nor opens a closed one', () => {
+    expect(ranges(['const LIMIT = // ms', '30_000', "const url = 'x' // as sent", 'run()', 'const next = 1'])).toEqual([
+      ['LIMIT', 1, 2],
+      ['url', 3, 3],
+      ['next', 5, 5],
+    ])
+  })
+
+
+  test('an indented declaration ends the one above, unless that one is left open', () => {
+    expect(
+      ranges(["type Kind = 'a'", '', ' interface Emitter {', '   on(): void', ' }', 'const make =', '  function path() {}', 'const next = 1']),
+    ).toEqual([
+      ['Kind', 1, 1],
+      ['Emitter', 3, 5],
+      ['make', 6, 7],
+      ['next', 8, 8],
+    ])
+  })
+
+  test('heritage on a line of its own at the margin belongs to the class', () => {
+    expect(ranges(['export class Foo', 'extends Bar', 'implements Baz {', '  x = 1', '}', 'const next = 1'])).toEqual([
+      ['Foo', 1, 5],
+      ['next', 6, 6],
+    ])
+  })
+
+  test('an increment leaves nothing open, and a `;` of its own closes the list above it', () => {
+    expect(ranges(['const id = counter++', 'register(id)', 'var a = 1', '  , b = 2', ';', 'const next = 1'])).toEqual([
+      ['id', 1, 1],
+      ['a', 3, 5],
+      ['next', 6, 6],
+    ])
+    expect(ranges(['const a = 1;', '`a statement', 'of its own`'])).toEqual([['a', 1, 1]])
+  })
+
+  test('a comment decides nothing: the next line of code does', () => {
+    expect(
+      ranges([
+        'const a = 1',
+        '',
+        '/*',
+        '  const old = 2',
+        '*/',
+        'const env =',
+        '// eslint-disable-next-line some-rule',
+        'isTruthy(process.env.X)',
+        'type Sticky = {',
+        '  text: string',
+        '}',
+        '// set by a click',
+        "| 'clicked'",
+        'const next = 1',
+      ]),
+    ).toEqual([
+      ['a', 1, 1],
+      ['env', 6, 8],
+      ['Sticky', 9, 13],
+      ['next', 14, 14],
+    ])
+  })
+
+  test('a function ends at its body, not at an object in its return type', () => {
+    expect(
+      ranges([
+        'export function drain(): Array<',
+        '  Event & { id: string }',
+        '> {',
+        '  return queue',
+        '}',
+        'export function parse(',
+        '  args: string,',
+        '):',
+        "  | { kind: 'status' }",
+        "  | { kind: 'set'; text: string } {",
+        "  return { kind: 'status' }",
+        '}',
+        'class Allman',
+        '{',
+        '  run() {}',
+        '}',
+        'const next = 1',
+      ]),
+    ).toEqual([
+      ['drain', 1, 5],
+      ['parse', 6, 12],
+      ['Allman', 13, 16],
+      ['next', 17, 17],
+    ])
+  })
+
+  test('a function returned by a const is not a declaration of its own', () => {
+    expect(ranges(['export const tag = (encode = id) =>', '  function path(parts: string[]) {', '    return encode(parts)', '  }', 'const next = 1'])).toEqual([
+      ['tag', 1, 4],
+      ['next', 5, 5],
+    ])
+  })
+
+  test('a file whose top level is indented keeps one declaration per statement', () => {
+    expect(ranges(['  const a = 1', '  const b = [', '    2,', '  ]', '  function c() {}'])).toEqual([
+      ['a', 1, 1],
+      ['b', 2, 4],
+      ['c', 5, 5],
+    ])
+  })
+
+  test('over this repo, the line after a declaration is never part of it', () => {
+    const cutShort: string[] = []
+    for (const file of new Glob('**/*.{ts,tsx}').scanSync(SRC)) {
+      if (file.endsWith('.d.ts')) continue
+      const source = readFileSync(join(SRC, file), 'utf8')
+      const lines = source.split('\n')
+      for (const symbol of scanSymbols(source, 'typescript')) {
+        if (symbol.depth !== 0) continue
+        let next = symbol.endLine
+        while (next < lines.length && lines[next]!.trim() === '') next++
+        if (INDENTED_CODE_OR_CLOSER_RE.test(lines[next] ?? '')) {
+          cutShort.push(`${file}:${symbol.startLine} ${symbol.name} ends at ${symbol.endLine}`)
+        }
+      }
+    }
+    expect(cutShort.slice(0, 10)).toEqual([])
+  }, 60_000)
+})
+
 describe('scanSymbols — masking edge cases', () => {
   test('braces inside strings do not corrupt bounds', () => {
     const src = [
@@ -644,6 +991,32 @@ describe('scanSymbols — masking edge cases', () => {
 
     expect(syms.map(s => s.name)).toEqual(['withRegex', 'plain'])
     expect(syms[0]).toMatchObject({ startLine: 1, endLine: 5 })
+  })
+
+  test('a regex right after an arrow or a keyword is one, a slash after a non-null `!` is not', () => {
+    // Each left a bracket unmatched, and the file fell back to the old ranges.
+    const src = [
+      "const hit = files.find(f => /^export \\{/.test(f))",
+      'const half = ratio(total! / 2, { of: parts / 2 })',
+      "const quoted = s => { return!/['\"{]/.test(s) }",
+      'const plain = [',
+      '  { a: 1 },',
+      '  { b: 2 },',
+      ']',
+    ].join('\n')
+
+    expect(scanSymbols(src, 'typescript').map(s => [s.name, s.startLine, s.endLine])).toEqual([
+      ['hit', 1, 1],
+      ['half', 2, 2],
+      ['quoted', 3, 3],
+      ['plain', 4, 7],
+    ])
+  })
+
+  test('a pure-call marker is code, not the comment of the next declaration', () => {
+    const src = ['const a =', "  /* @__PURE__ */ missing('a')", 'const b = 1'].join('\n')
+
+    expect(scanSymbols(src, 'typescript')[1]!.docLine).toBeUndefined()
   })
 
   test('JSX closing tags are not mistaken for regex literals', () => {

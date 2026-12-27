@@ -535,6 +535,22 @@ describe('declaration moves, Go and Python, compiled', () => {
     expect(run.stderr.toString()).toBe('')
     expect(run.exitCode).toBe(0)
   })
+
+  // The move used to take `def items(⏎    page=1,` alone: the decorator stayed
+  // to decorate `health`, and the body stayed headless in the source.
+  test.skipIf(!hasPython3)('Python: a route with its decorator and signature over several lines runs on both sides', async () => {
+    const head = ['ROUTES = {}', '', '', 'def route(path, methods=("GET",)):', '    def add(fn):', '        ROUTES[path] = fn', '        return fn', '', '    return add', '', '']
+    const items = ['@route(', '    "/items",', '    methods=("GET", "HEAD"),', ')', 'def items(', '    page=1,', '):', '    """One page of them."""', '    return page', '']
+    const health = ['', '', '@route("/health")', 'def health():', '    return "ok"', '']
+    write('app/__init__.py', '')
+    write('app/routes.py', [...head, ...items, ...health].join('\n'))
+    await refactor({ operation: 'move', symbol: 'items', from: 'app/routes.py', to: 'app/items.py' })
+    expect(read('app/items.py')).toContain(items.join('\n'))
+    const check = 'import app.items, app.routes as r; print(sorted((p, f()) for p, f in r.ROUTES.items()))'
+    const run = Bun.spawnSync(['python3', '-c', check], { cwd: dir })
+    expect(run.stderr.toString()).toBe('')
+    expect(run.stdout.toString()).toBe("[('/health', 'ok'), ('/items', 1)]\n")
+  })
 })
 
 describe('declaration moves, attributes', () => {

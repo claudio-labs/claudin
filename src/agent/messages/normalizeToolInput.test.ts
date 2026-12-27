@@ -8,7 +8,7 @@ import { normalizeToolInput } from 'src/agent/messages/normalizeToolInput.js'
 import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
 import { FileWriteTool } from 'src/tools/FileWriteTool/FileWriteTool.js'
 
-describe('normalizeToolInput keeps `then`', () => {
+describe('normalizeToolInput keeps `then` and `until`', () => {
   test('on Write, with its content still normalized', () => {
     const out = normalizeToolInput(FileWriteTool, { file_path: '/w/c.ts', content: 'x  \n', then: ['bun test'] })
     expect(out).toEqual({ file_path: '/w/c.ts', content: 'x\n', then: ['bun test'] })
@@ -19,9 +19,10 @@ describe('normalizeToolInput keeps `then`', () => {
       file_path: '/w/c.ts',
       old_string: 'a',
       new_string: 'b',
+      until: 'c',
       then: ['bun test'],
     })
-    expect(out).toMatchObject({ old_string: 'a', new_string: 'b', then: ['bun test'] })
+    expect(out).toMatchObject({ old_string: 'a', new_string: 'b', until: 'c', then: ['bun test'] })
   })
 
   test('and adds none where the model sent none', () => {

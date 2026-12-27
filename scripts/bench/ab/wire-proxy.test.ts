@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { bashCommandOf, type ProxyRecord, readKindedRequests, requestKind, ResponseReader } from './wire-proxy.ts'
+import { bashCommandOf, lendLogin, type ProxyRecord, readKindedRequests, requestKind, ResponseReader, type WireProxy, withCredentialOf } from './wire-proxy.ts'
 
 // Synthetic bodies shaped like what each request builder puts on the wire; the
 // markers requestKind reads are cited beside it in wire-proxy.ts.
@@ -225,6 +225,34 @@ describe('bashCommandOf — the command of a judged Bash action', () => {
     expect(bashCommandOf('{"Read":{"file_path":"/w/src/a.ts"}}\n')).toBeNull()
     expect(bashCommandOf('Bashful {"x":1}\n')).toBeNull()
     expect(bashCommandOf('{"Bash":\n')).toBeNull()
+  })
+})
+
+describe('a client measured on another login', () => {
+  const own = { authorization: 'Bearer placeholder', 'anthropic-beta': 'oauth-2025-04-20', 'user-agent': 'claudin' }
+
+  test('takes the credential and nothing else', () => {
+    expect(withCredentialOf({ authorization: 'Bearer real', 'anthropic-beta': 'other', 'user-agent': 'claude' }, own)).toEqual({
+      ...own,
+      authorization: 'Bearer real',
+    })
+  })
+
+  test('a placeholder never goes out beside the real one', () => {
+    expect(withCredentialOf({ 'x-api-key': 'real' }, own)).toEqual({
+      'anthropic-beta': 'oauth-2025-04-20',
+      'user-agent': 'claudin',
+      'x-api-key': 'real',
+    })
+  })
+
+  test('lendLogin hands out a placeholder per label, and names the CLI that sent nothing', async () => {
+    const proxy = (sent: boolean) => ({ url: (label: string) => `http://127.0.0.1:1/${label}`, hasHeaders: () => sent }) as unknown as WireProxy
+    expect((await lendLogin(proxy(true), 'true'))('arm-1')).toMatchObject({
+      ANTHROPIC_BASE_URL: 'http://127.0.0.1:1/arm-1',
+      CLAUDE_CODE_OAUTH_TOKEN: 'lent-by-the-proxy',
+    })
+    await expect(lendLogin(proxy(false), 'true')).rejects.toThrow('true -p (exit 0) sent no /v1/messages request: is it logged in?')
   })
 })
 
