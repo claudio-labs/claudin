@@ -99,11 +99,10 @@ export class LogUpdate {
    * (repaintTailInPlace keeps the block on the bottom rows), and nothing takes
    * them out of the scrollback. The next rows to arrive then pushed them out a
    * second time: every spinner or tip row that went away left a repeated line
-   * in the transcript (2026-12-27). So render() deletes the rows that are in
-   * both places from the screen before the frame grows, and so do the blank
-   * ones that repaint leaves over a frame that fits. Until it grows, whoever
-   * scrolls up still sees them twice, right where the scrollback meets the
-   * screen.
+   * in the transcript (2026-12-27). So before the frame grows, render() deletes
+   * from the screen the rows that are in both places, and the blank ones that
+   * repaint leaves over a frame that fits. Until it grows, whoever scrolls up
+   * still sees them twice, right where the scrollback meets the screen.
    *
    * It follows what was printed, not what the frame has above the screen: a
    * row inserted up there is in every later frame and never went out, and
@@ -111,9 +110,10 @@ export class LogUpdate {
    *
    * Null while the cursor may not be on the last viewport row, from where
    * everything here is counted: a terminal that gets taller can leave blank
-   * rows under it. The next repaint on the last rows ends that.
+   * rows under it. The next repaint on the last rows ends that. Ink puts it
+   * back after a visit to the alt screen, which leaves the main one untouched.
    */
-  private scrolledOff: RowRange | null = NO_ROWS
+  scrolledOff: RowRange | null = NO_ROWS
 
   constructor(private readonly options: Options) {
     this.state = {

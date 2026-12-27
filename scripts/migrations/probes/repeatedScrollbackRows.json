@@ -1,6 +1,7 @@
 {
   "test": [
-    "src/terminal/ink/log-update.test.ts"
+    "src/terminal/ink/log-update.test.ts",
+    "src/terminal/ink/ink.altScreenVisit.test.tsx"
   ],
   "_note": "Rows a shrink brings back from the scrollback are deleted before the frame grows (2026-12-27). Each probe breaks one rule the tests claim to guard.",
   "source": "src/terminal/ink/log-update.ts",
@@ -89,6 +90,24 @@
       "name": "the incremental path skips the deletion",
       "find": "      ? [...makeRoom, ...scrollPatch, ...screen.diff]",
       "replace": "      ? [...scrollPatch, ...screen.diff]"
+    },
+    {
+      "name": "a visit to the alt screen forgets them",
+      "source": "src/terminal/ink/ink.tsx",
+      "find": "    this.log.scrolledOff = snapshot.scrolledOff;\n",
+      "replace": ""
+    },
+    {
+      "name": "a resize under a visit does not make it unknown",
+      "source": "src/terminal/ink/ink.tsx",
+      "find": "    // The main screen under a visit moves too, even if the size comes back.\n    if (this.mainScreenSnapshot !== null) this.mainScreenSnapshot.scrolledOff = null;\n",
+      "replace": ""
+    },
+    {
+      "name": "a suspend under a visit does not make it unknown",
+      "source": "src/terminal/ink/ink.tsx",
+      "find": "    // So the main screen may not be as a visit found it, either.\n    if (this.mainScreenSnapshot !== null) this.mainScreenSnapshot.scrolledOff = null;\n",
+      "replace": ""
     }
   ]
 }
