@@ -21,8 +21,8 @@
     {
       "name": "review B4: hunkAtRow fails closed when rows and segments disagree",
       "source": "src/vcs/diff/ui/rowLines.ts",
-      "find": "  if (logicalIndex !== owners.length - 1) return null\n",
-      "replace": ""
+      "find": "  return current === lines.length - 1 ? shown : null\n",
+      "replace": "  return shown\n"
     },
     {
       "name": "review UX: staged is refused before the question",
@@ -74,8 +74,8 @@
     {
       "name": "hunkAtRow: a gap marker is one logical line",
       "source": "src/vcs/diff/ui/rowLines.ts",
-      "find": "    const lines = segment.kind === 'gap' ? 1 : segment.hunk.lines.length\n",
-      "replace": "    const lines = segment.kind === 'gap' ? 0 : segment.hunk.lines.length\n"
+      "find": "      out.push({ segment, newLine: null, opening: GAP_PREFIX, gutterWidth: Infinity })\n",
+      "replace": ""
     },
     {
       "name": "the DiffDialog keys stand down during the question",

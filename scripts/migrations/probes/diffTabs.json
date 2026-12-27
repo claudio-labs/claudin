@@ -83,16 +83,28 @@
       "replace": "const isMajorChange = changeRatio > CHANGE_THRESHOLD;"
     },
     {
-      "name": "a number in a wrapped line is a line number in /diff",
-      "source": "src/vcs/diff/ui/rowLines.ts",
-      "find": "if (gutter === undefined || gutter > gutterEnd + 2) return false",
-      "replace": "if (gutter === undefined) return false"
+      "name": "the plain diff drops the row of an empty line",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "  if (wrappedLines.length === 0) {\n    return null; // An empty line has no part to draw, only its row\n  }\n",
+      "replace": ""
     },
     {
-      "name": "a gap in /diff does not start the count again",
+      "name": "any number at the start of a row opens the next line in /diff",
       "source": "src/vcs/diff/ui/rowLines.ts",
-      "find": "      gutterEnd = Infinity\n      return true",
-      "replace": "      return true"
+      "find": "if (next && plain.startsWith(next.opening)) current += 1",
+      "replace": "if (next && /^\\s*(\\d+\\s|···)/.test(plain)) current += 1"
+    },
+    {
+      "name": "the gutter in /diff is as wide as the first number of the hunk",
+      "source": "src/vcs/diff/ui/rowLines.ts",
+      "find": "const digits = String(lastLine).length",
+      "replace": "const digits = String(newStart).length"
+    },
+    {
+      "name": "a row that fits no line of /diff is let through",
+      "source": "src/vcs/diff/ui/rowLines.ts",
+      "find": "else if (!above || plain.slice(0, above.gutterWidth).trim() !== '') return null",
+      "replace": "else if (!above) return null"
     }
   ]
 }

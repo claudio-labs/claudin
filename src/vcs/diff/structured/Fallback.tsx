@@ -328,6 +328,9 @@ function generateWordDiffElements(item: DiffLine, width: number, maxWidth: numbe
       contentWidth: currentLineWidth
     });
   }
+  if (wrappedLines.length === 0) {
+    return null; // An empty line has no part to draw, only its row
+  }
 
   // Render each wrapped line as a separate Text element
   return wrappedLines.map(({

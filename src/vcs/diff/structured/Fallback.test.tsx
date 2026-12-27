@@ -38,6 +38,15 @@ test('names lined up with tabs stay lined up under an indentation', async () => 
   expect(short!.indexOf('a;')).toBe(long!.indexOf('b;'))
 })
 
+// Word by word there is nothing to draw on the empty side, but it is a line too.
+test.each([
+  ['loses its spaces', '-    ', '+'],
+  ['gets spaces', '-', '+    '],
+  ['loses a tab', '-\t', '+'],
+])('a blank line that %s is drawn on both sides', async (_, removed, added) => {
+  expect((await rows([removed, added])).map(row => row.trimEnd())).toEqual([' 1 -', ' 1 +'])
+})
+
 describe('with colors', () => {
   const savedLevel = chalk.level
   beforeAll(() => {

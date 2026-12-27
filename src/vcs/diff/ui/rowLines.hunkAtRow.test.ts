@@ -3,6 +3,7 @@
 // used to read as a new line, and turned the mapping off for the whole file.
 import { describe, expect, test } from 'bun:test'
 import type { StructuredPatchHunk } from 'diff'
+import { buildDiffRenderModel } from 'src/vcs/diff/ui/collapse.js'
 import { renderDiffRows } from 'src/vcs/diff/ui/DiffPane.js'
 import { buildRowLineIndex, hunkAtRow } from 'src/vcs/diff/ui/rowLines.js'
 import type { DiffSegment } from 'src/vcs/diff/ui/types.js'
@@ -77,4 +78,49 @@ test('a hunk far below a gap, with much longer line numbers, is still read', () 
     { kind: 'hunk', hunk: at(10_000) },
   ]
   expect(buildRowLineIndex(of, render(of, 60))).toEqual([null, 9, null, null, 10_000])
+})
+
+// `a` opens every gap. The hunk of lines 1 to 6 has a gutter for one digit, and
+// the rest of the file, right under it, one for four.
+describe('a file of 1,000 lines, edited at line 3 and open to the end', () => {
+  const edited = (line6 = 'line 6'): StructuredPatchHunk => ({
+    oldStart: 1,
+    oldLines: 6,
+    newStart: 1,
+    newLines: 6,
+    lines: [' line 1', ' line 2', '-was 3', '+line 3', ' line 4', ' line 5', ` ${line6}`],
+  })
+  const open = (hunk: StructuredPatchHunk, line7 = 'line 7') => {
+    const file = Array.from({ length: 1000 }, (_, i) => (i === 6 ? line7 : `line ${i + 1}`))
+    return buildDiffRenderModel([hunk], file.join('\n'), new Map(), true)
+  }
+  const hunkOfEachRow = (of: DiffSegment[], rows: string[]) =>
+    rows.map((_, row) => {
+      const hunk = hunkAtRow(of, rows, row)
+      return hunk && of.findIndex(segment => segment.kind === 'hunk' && segment.hunk === hunk)
+    })
+
+  test('every line is mapped', () => {
+    const of = open(edited())
+    const rows = render(of, 40)
+    expect(buildRowLineIndex(of, rows)?.filter(line => line !== null)).toEqual(rows.slice(1).map((_, i) => i + 1))
+    expect(hunkOfEachRow(of, rows)).toEqual(rows.map((_, row) => (row < 7 ? 0 : 1)))
+  })
+
+  test('a wrapped line that goes on like a gap marker names its own hunk', () => {
+    const of = open(edited(), `${'x'.repeat(33)} ··· and the rest`)
+    const rows = render(of, 40)
+    expect(rows).toHaveLength(1002)
+    expect(hunkOfEachRow(of, rows)).toEqual(rows.map((_, row) => (row < 7 ? 0 : 1)))
+  })
+
+  // `    7 more` can be line 7 or the rest of line 6. The row that has to come
+  // after it tells, and then nothing is mapped.
+  test('a wrapped line that goes on exactly like the next one names nothing', () => {
+    const of = open(edited(`${'x'.repeat(35)} 7 more`))
+    const rows = render(of, 40)
+    expect(rows).toHaveLength(1002)
+    expect(buildRowLineIndex(of, rows)).toBeNull()
+    expect(hunkOfEachRow(of, rows)).toEqual(rows.map(() => null))
+  })
 })
