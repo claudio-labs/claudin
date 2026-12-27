@@ -4,49 +4,69 @@
   "source": "src/terminal/ink/log-update.ts",
   "probes": [
     {
-      "name": "the repeated rows are never deleted",
-      "find": "makeRoom = deleteTopRows(prev, deleted)",
+      "name": "the rows in both places are never deleted",
+      "find": "makeRoom = deleteTopRows(prev, Math.min(repeated, next.screen.height - prev.screen.height))",
       "replace": "makeRoom = deleteTopRows(prev, 0)"
     },
     {
-      "name": "a row that never went out counts as repeated",
-      "find": "y < 0 || (y >= first && rowsEqual(prev.screen, next.screen, y))",
-      "replace": "y < 0 || rowsEqual(prev.screen, next.screen, y)"
-    },
-    {
-      "name": "a row that changed still counts as repeated",
-      "find": "y < 0 || (y >= first && rowsEqual(prev.screen, next.screen, y))",
-      "replace": "y < 0 || y >= first"
-    },
-    {
-      "name": "the blank rows over a frame that fits are not deleted",
-      "find": "y < 0 || (y >= first && rowsEqual(prev.screen, next.screen, y))",
-      "replace": "y >= first && rowsEqual(prev.screen, next.screen, y)"
-    },
-    {
-      "name": "a shrink of a frame that fits does not forget them",
-      "find": "    this.scrolledOff = NOTHING_SCROLLED_OFF\n\n    // Ink.repaint() zeroed",
-      "replace": "    // Ink.repaint() zeroed"
-    },
-    {
-      "name": "a taller terminal does not forget them",
-      "find": "if (next.viewport.height !== prev.viewport.height) {",
-      "replace": "if (false) {"
-    },
-    {
-      "name": "coming back from a suspend does not forget them",
-      "find": "    this.state.previousOutput = ''\n    this.scrolledOff = NOTHING_SCROLLED_OFF\n",
-      "replace": "    this.state.previousOutput = ''\n"
+      "name": "what scrolls off is not remembered",
+      "find": "this.scrolledOff = { from, to: Math.max(to, topRow(next)) }",
+      "replace": "this.scrolledOff = { from, to }"
     },
     {
       "name": "a growth smaller than the shrink forgets the rest",
-      "find": "repeated: repeated - deleted,",
-      "replace": "repeated: 0,"
+      "find": "this.scrolledOff = { from, to: Math.max(to, topRow(next)) }",
+      "replace": "this.scrolledOff = { from: Math.min(from, topRow(next)), to: topRow(next) }"
     },
     {
-      "name": "what scrolled off is not remembered",
-      "find": "above: Math.max(0, Math.min(above + arriving, topRow(next), next.viewport.height)),",
-      "replace": "above: 0,"
+      "name": "only the last screen that scrolled off is remembered",
+      "find": "Math.max(rows.from, start - MAX_REMEMBERED_ROWS)",
+      "replace": "Math.max(rows.from, start - prev.viewport.height)"
+    },
+    {
+      "name": "a row that never went out counts",
+      "find": "if (rows.from <= start && start <= rows.to) {",
+      "replace": "if (start <= rows.to) {"
+    },
+    {
+      "name": "a row on screen that changed still counts",
+      "find": "while (to < end && rowsEqual(prev.screen, next.screen, to)) to++",
+      "replace": "while (to < end) to++"
+    },
+    {
+      "name": "a row above the screen that changed still counts",
+      "find": "while (from > first && rowsEqual(prev.screen, next.screen, from - 1)) from--",
+      "replace": "while (from > first) from--"
+    },
+    {
+      "name": "a row that moved up is taken for one that looks the same",
+      "find": "if (scrolledOff && shrankBelow(prev.screen, next.screen, top)) {",
+      "replace": "if (scrolledOff) {"
+    },
+    {
+      "name": "the blank rows over a frame that fits are not deleted",
+      "find": "const repeated = to > from ? to - top : 0",
+      "replace": "const repeated = to > from ? to - Math.max(0, top) : 0"
+    },
+    {
+      "name": "a frame that fits leaves the last rows when it shrinks",
+      "find": "prevHadScrollback || (scrolledOff !== null && scrolledOff.to > scrolledOff.from)",
+      "replace": "prevHadScrollback"
+    },
+    {
+      "name": "a taller terminal does not make it unknown",
+      "find": "if (next.viewport.height > prev.viewport.height) {",
+      "replace": "if (next.viewport.height < 0) {"
+    },
+    {
+      "name": "unknown does not last until the next repaint on the last rows",
+      "find": "    if (scrolledOff === null) {\n      this.scrolledOff = null\n    } else if (",
+      "replace": "    scrolledOff ??= NO_ROWS\n    if ("
+    },
+    {
+      "name": "coming back from a suspend does not forget them",
+      "find": "    this.state.previousOutput = ''\n    this.scrolledOff = null\n",
+      "replace": "    this.state.previousOutput = ''\n"
     },
     {
       "name": "the Ghostty rewrite path skips the deletion",
