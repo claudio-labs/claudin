@@ -2,46 +2,97 @@
   "test": [
     "src/native-ts/color-diff/index.test.ts",
     "src/vcs/diff/structured/Fallback.test.tsx",
-    "src/tools/ApplyPatchTool/UI.test.tsx"
+    "src/tools/ApplyPatchTool/UI.test.tsx",
+    "src/vcs/diff/ui/rowLines.hunkAtRow.test.ts"
   ],
-  "_note": "Tabs drawn as spaces before a diff row is measured (2026-12-27). Each probe breaks one rule the tests claim to guard.",
+  "_note": "Tabs drawn as spaces before a diff row is measured, and what follows from it in /diff (2026-12-27). Each probe breaks one rule the tests claim to guard.",
   "source": "src/native-ts/color-diff/index.ts",
   "probes": [
     {
       "name": "a diff keeps the tabs of the file",
-      "find": "      applyBackground(h, theme, ranges[i]!)\n      expandTabs(h)\n",
+      "find": "      applyBackground(h, theme, ranges[i]!)\n      drawTabsAsSpaces(h)\n",
       "replace": "      applyBackground(h, theme, ranges[i]!)\n"
     },
     {
       "name": "a whole file keeps its tabs",
-      "find": "      removeNewlines(h)\n      expandTabs(h)\n",
+      "find": "      removeNewlines(h)\n      drawTabsAsSpaces(h)\n",
       "replace": "      removeNewlines(h)\n"
     },
     {
       "name": "tabs are drawn before the changed words are painted",
-      "find": "      applyBackground(h, theme, ranges[i]!)\n      expandTabs(h)\n",
-      "replace": "      expandTabs(h)\n      applyBackground(h, theme, ranges[i]!)\n"
+      "find": "      applyBackground(h, theme, ranges[i]!)\n      drawTabsAsSpaces(h)\n",
+      "replace": "      drawTabsAsSpaces(h)\n      applyBackground(h, theme, ranges[i]!)\n"
     },
     {
       "name": "an indenting tab takes a whole tab stop",
-      "find": "indenting ? INDENT_TAB_WIDTH : TAB_STOP - (col % TAB_STOP)",
-      "replace": "TAB_STOP - (col % TAB_STOP)"
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "if (code[i] === '\\t') drawn[i] = '  '",
+      "replace": "if (code[i] === '\\t') drawn[i] = '        '"
     },
     {
       "name": "a tab after text takes the width of an indenting one",
-      "find": "indenting ? INDENT_TAB_WIDTH : TAB_STOP - (col % TAB_STOP)",
-      "replace": "INDENT_TAB_WIDTH"
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "const width = DEFAULT_TAB_INTERVAL - (column % DEFAULT_TAB_INTERVAL)",
+      "replace": "const width = 2"
     },
     {
       "name": "the column counts characters instead of cells",
-      "find": "          col += stringWidth(part)\n",
-      "replace": "          col += part.length\n"
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "column += stringWidth(code.slice(start, i))",
+      "replace": "column += i - start"
     },
     {
-      "name": "the plain diff keeps the tabs of the file",
+      "name": "the tab stops count the indentation",
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "  let column = 0\n  for (let i = code.indexOf(",
+      "replace": "  let column = drawn.slice(0, start).join('').length\n  for (let i = code.indexOf("
+    },
+    {
+      "name": "spaces in the indentation are taken for text",
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "const INDENT_RE = /^[ \\t]*/",
+      "replace": "const INDENT_RE = /^\\t*/"
+    },
+    {
+      "name": "a short line hides a change of spacing",
+      "find": "    oldStr.replace(SPACING_RE, '') !== newStr.replace(SPACING_RE, '')\n",
+      "replace": "    true\n"
+    },
+    {
+      "name": "the plain diff keeps the tabs of an added line",
       "source": "src/vcs/diff/structured/Fallback.tsx",
-      "find": "transformLinesToObjects(lines.map(drawTabsAsSpaces))",
-      "replace": "transformLinesToObjects(lines)"
+      "find": "wrapText(drawCodeTabs(code).join(''), availableContentWidth, 'wrap')",
+      "replace": "wrapText(code, availableContentWidth, 'wrap')"
+    },
+    {
+      "name": "the plain diff keeps the tabs of a changed line",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "const drawn = drawCodeTabs(originalCode);",
+      "replace": "const drawn = originalCode.split('');"
+    },
+    {
+      "name": "the plain diff loses its place between two parts",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "drawn.slice(drawnUpTo, drawnUpTo += part.value.length)",
+      "replace": "drawn.slice(0, part.value.length)"
+    },
+    {
+      "name": "a short line hides a change of spacing in the plain diff",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "const isMajorChange = changeRatio > CHANGE_THRESHOLD && removedLineText.replace(SPACING_RE, '') !== addedLineText.replace(SPACING_RE, '');",
+      "replace": "const isMajorChange = changeRatio > CHANGE_THRESHOLD;"
+    },
+    {
+      "name": "a number in a wrapped line is a line number in /diff",
+      "source": "src/vcs/diff/ui/rowLines.ts",
+      "find": "if (gutter === undefined || gutter > gutterEnd + 2) return false",
+      "replace": "if (gutter === undefined) return false"
+    },
+    {
+      "name": "a gap in /diff does not start the count again",
+      "source": "src/vcs/diff/ui/rowLines.ts",
+      "find": "      gutterEnd = Infinity\n      return true",
+      "replace": "      return true"
     }
   ]
 }

@@ -24,9 +24,30 @@ import type { DiffSegment } from 'src/vcs/diff/ui/types.js'
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\u001B\[[0-9;]*m/g
 /** `  123 + code` / `  123   code` — the gutter a rendered diff row starts with. */
-const GUTTER_RE = /^\s*(\d+)\s/
+const GUTTER_RE = /^\s*\d+\s/
 /** A collapsed-gap marker row (`··· 8 lines ────`). */
 const GAP_PREFIX = '···'
+
+/**
+ * For each rendered row, whether it starts a logical line or continues the one
+ * above it. A continuation can start with a number of its own, but further
+ * right: past the marker, while line numbers end where the last one did (or a
+ * digit later).
+ */
+function lineStarts(rows: string[]): boolean[] {
+  let gutterEnd = Infinity
+  return rows.map(row => {
+    const plain = row.replace(ANSI_RE, '')
+    if (plain.trimStart().startsWith(GAP_PREFIX)) {
+      gutterEnd = Infinity
+      return true
+    }
+    const gutter = GUTTER_RE.exec(plain)?.[0].length
+    if (gutter === undefined || gutter > gutterEnd + 2) return false
+    gutterEnd = gutter
+    return true
+  })
+}
 
 /**
  * New-file line number per logical line, in render order. `null` where the
@@ -66,10 +87,7 @@ export function buildRowLineIndex(
   const logical = logicalLineNumbers(segments)
   const index: (number | null)[] = []
   let logicalIndex = -1
-  for (const row of rows) {
-    const plain = row.replace(ANSI_RE, '')
-    const startsLogicalLine =
-      plain.trimStart().startsWith(GAP_PREFIX) || GUTTER_RE.test(plain)
+  for (const startsLogicalLine of lineStarts(rows)) {
     if (startsLogicalLine) logicalIndex += 1
     if (logicalIndex < 0 || logicalIndex >= logical.length) return null
     index.push(startsLogicalLine ? (logical[logicalIndex] ?? null) : null)
@@ -158,14 +176,12 @@ export function hunkAtRow(
   })
   let logicalIndex = -1
   let atRow = -1
-  for (let r = 0; r < rows.length; r++) {
-    const plain = rows[r]!.replace(ANSI_RE, '')
-    if (plain.trimStart().startsWith(GAP_PREFIX) || GUTTER_RE.test(plain)) logicalIndex += 1
+  lineStarts(rows).forEach((starts, r) => {
+    if (starts) logicalIndex += 1
     if (r === row) atRow = logicalIndex
-  }
+  })
   // Every row counted must land on exactly the segments' logical lines: a
-  // wrapped line whose continuation looks like a gutter shifts every row after
-  // it, and a guess there would revert a hunk the cursor is not on.
+  // guess would revert a hunk the cursor is not on.
   if (logicalIndex !== owners.length - 1) return null
   const owner = atRow < 0 ? undefined : owners[atRow]
   const segment = owner === undefined ? undefined : segments[owner]

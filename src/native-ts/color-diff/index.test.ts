@@ -63,10 +63,27 @@ describe('tabs', () => {
     expect(stringWidth(wide!.slice(GUTTER, wide!.indexOf('=')))).toBe(8)
   })
 
-  test('a change from a tab to spaces is still highlighted', () => {
-    const rows = diffRows(['-\tcall(one, two)', '+  call(one, two)'])
+  test('names lined up with tabs stay lined up under an indentation', () => {
+    // As the file has it, and as an Edit's patch does.
+    for (const indent of ['\t', '  ']) {
+      const [short, long] = shown(diffRows([`+${indent}int\ta;`, `+${indent}struct\tb;`]))
+      expect(short!.indexOf('a;')).toBe(long!.indexOf('b;'))
+    }
+  })
+
+  // Both sides are drawn alike, so the highlight is all there is to see. The
+  // short line is mostly spacing, more than a changed word may take.
+  test.each(['call(one, two)', '}'])('a tab that became two spaces is highlighted before %s', code => {
+    const rows = diffRows([`-\t${code}`, `+  ${code}`])
     // The indentation is a block of its own, on the changed-word background.
     for (const row of rows) expect(row).toMatch(/\x1b\[48;[\d;]+m {2}\x1b\[/)
+  })
+
+  test('a tab stop is counted on the whole text, however the highlight cuts it', () => {
+    // The changed word ends inside the emoji: skin tones differ.
+    const [before, after] = shown(diffRows(['-ok \u{1F44D}\u{1F3FB}\t= a', '+ok \u{1F44D}\u{1F3FF}\t= a']))
+    expect(before!.slice(GUTTER)).toStartWith('ok \u{1F44D}\u{1F3FB}   = a')
+    expect(after!.slice(GUTTER)).toStartWith('ok \u{1F44D}\u{1F3FF}   = a')
   })
 
   test('a whole file is drawn the same way', () => {

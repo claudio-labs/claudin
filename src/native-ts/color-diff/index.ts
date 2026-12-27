@@ -93,6 +93,7 @@ function hljs(): HLJSApi {
 }
 
 import { stringWidth } from 'src/terminal/ink/stringWidth.js'
+import { drawCodeTabs } from 'src/terminal/ink/tabstops.js'
 import { logError } from 'src/shared/log.js'
 
 // ---------------------------------------------------------------------------
@@ -882,6 +883,7 @@ function highlightLine(
 type Range = { start: number; end: number }
 
 const CHANGE_THRESHOLD = 0.4
+const SPACING_RE = /\s+/g
 
 // Tokenize into word runs, whitespace runs, and single punctuation chars —
 // matches the Rust tokenize() which mirrors diffWordsWithSpace's splitting.
@@ -967,7 +969,13 @@ function wordDiffStrings(oldStr: string, newStr: string): [Range[], Range[]] {
     }
   }
 
-  if (totalLen > 0 && changedLen / totalLen > CHANGE_THRESHOLD) {
+  if (
+    totalLen > 0 &&
+    changedLen / totalLen > CHANGE_THRESHOLD &&
+    // A change of spacing alone is always marked: an indenting tab and the two
+    // spaces that replace it are drawn alike, and nothing else shows it.
+    oldStr.replace(SPACING_RE, '') !== newStr.replace(SPACING_RE, '')
+  ) {
     return [[], []]
   }
   return [oldRanges, newRanges]
@@ -998,37 +1006,19 @@ function charWidth(ch: string): number {
   return stringWidth(ch)
 }
 
-// An indenting tab takes two columns, as convertLeadingTabsToSpaces draws it
-// in an Edit's patch. A tab after text goes to the next 8-column stop, as on
-// the terminal, so text aligned with tabs stays aligned.
-const INDENT_TAB_WIDTH = 2
-const TAB_STOP = 8
-
 // Draw tabs as spaces before wrapText measures the line: stringWidth counts a
 // tab as 0 columns, while the screen writer (ink/output.ts) moves it to a tab
 // stop over unstyled cells. Left in, the row overflows the width it was
 // wrapped to, its end is cut, and the tab is a hole in the background.
-function expandTabs(h: Highlight): void {
+function drawTabsAsSpaces(h: Highlight): void {
   h.lines = h.lines.map(line => {
     if (!line.some(([, text]) => text.includes('\t'))) return line
-    let col = 0
-    let indenting = true
-    return line.map(([style, text]): Block => {
-      let out = ''
-      for (const [i, part] of text.split('\t').entries()) {
-        if (i > 0) {
-          const width = indenting ? INDENT_TAB_WIDTH : TAB_STOP - (col % TAB_STOP)
-          out += ' '.repeat(width)
-          col += width
-        }
-        if (part !== '') {
-          indenting = false
-          out += part
-          col += stringWidth(part)
-        }
-      }
-      return [style, out]
-    })
+    const drawn = drawCodeTabs(line.map(([, text]) => text).join(''))
+    let at = 0
+    return line.map(([style, text]): Block => [
+      style,
+      drawn.slice(at, (at += text.length)).join(''),
+    ])
   })
 }
 
@@ -1292,7 +1282,7 @@ export class ColorDiff {
       const h: Highlight = { marker, lineNumber, lines: [tokens] }
       removeNewlines(h)
       applyBackground(h, theme, ranges[i]!)
-      expandTabs(h)
+      drawTabsAsSpaces(h)
       wrapText(h, effectiveWidth, theme)
       if (mode === 'ansi' && marker === '-') {
         dimContent(h)
@@ -1332,7 +1322,7 @@ export class ColorFile {
       const tokens = highlightLine(hlState, lines[i]!, theme)
       const h: Highlight = { marker: null, lineNumber: i + 1, lines: [tokens] }
       removeNewlines(h)
-      expandTabs(h)
+      drawTabsAsSpaces(h)
       wrapText(h, effectiveWidth, theme)
       addLineNumber(h, theme, maxDigits, dim)
       out.push(...intoLines(h, dim, true, mode))
