@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.2.11 — 2026-12-28
+
+### ✨ Features
+
+- feat(tui): show running tools live and collapse bash, git and waits (#438) (f0333231)
+
+### 🐛 Bug Fixes
+
+- fix(tui): keep tab-indented diffs whole and stop repeating lines (#440) (da38d2be)
+- fix(tools): cut whole declarations and edit long blocks by their ends (#439) (79851e25)
+- fix(agent): count usage once and drop the stale result cache (#437) (fd920f2c)
+
+### ⚡ Performance
+
+- perf(tools): shrink Bash and Git results without hiding errors (#436) (643df365)
+
+### 👥 Contributors
+
+- <a href="https://github.com/andersonviudes"><img src="https://github.com/andersonviudes.png?size=40" width="20" height="20" alt="@andersonviudes"></a> <a href="https://github.com/andersonviudes">@andersonviudes</a>
+
+
 ## v1.2.10 — 2026-12-25
 
 ### ✨ Features
