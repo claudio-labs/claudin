@@ -93,6 +93,7 @@ function hljs(): HLJSApi {
 }
 
 import { stringWidth } from 'src/terminal/ink/stringWidth.js'
+import { drawCodeTabs } from 'src/terminal/ink/tabstops.js'
 import { logError } from 'src/shared/log.js'
 
 // ---------------------------------------------------------------------------
@@ -882,6 +883,7 @@ function highlightLine(
 type Range = { start: number; end: number }
 
 const CHANGE_THRESHOLD = 0.4
+const SPACING_RE = /\s+/g
 
 // Tokenize into word runs, whitespace runs, and single punctuation chars —
 // matches the Rust tokenize() which mirrors diffWordsWithSpace's splitting.
@@ -967,7 +969,13 @@ function wordDiffStrings(oldStr: string, newStr: string): [Range[], Range[]] {
     }
   }
 
-  if (totalLen > 0 && changedLen / totalLen > CHANGE_THRESHOLD) {
+  if (
+    totalLen > 0 &&
+    changedLen / totalLen > CHANGE_THRESHOLD &&
+    // A change of spacing alone is always marked: an indenting tab and the two
+    // spaces that replace it are drawn alike, and nothing else shows it.
+    oldStr.replace(SPACING_RE, '') !== newStr.replace(SPACING_RE, '')
+  ) {
     return [[], []]
   }
   return [oldRanges, newRanges]
@@ -996,6 +1004,22 @@ function removeNewlines(h: Highlight): void {
 
 function charWidth(ch: string): number {
   return stringWidth(ch)
+}
+
+// Draw tabs as spaces before wrapText measures the line: stringWidth counts a
+// tab as 0 columns, while the screen writer (ink/output.ts) moves it to a tab
+// stop over unstyled cells. Left in, the row overflows the width it was
+// wrapped to, its end is cut, and the tab is a hole in the background.
+function drawTabsAsSpaces(h: Highlight): void {
+  h.lines = h.lines.map(line => {
+    if (!line.some(([, text]) => text.includes('\t'))) return line
+    const drawn = drawCodeTabs(line.map(([, text]) => text).join(''))
+    let at = 0
+    return line.map(([style, text]): Block => [
+      style,
+      drawn.slice(at, (at += text.length)).join(''),
+    ])
+  })
 }
 
 function wrapText(h: Highlight, width: number, theme: Theme): void {
@@ -1258,6 +1282,7 @@ export class ColorDiff {
       const h: Highlight = { marker, lineNumber, lines: [tokens] }
       removeNewlines(h)
       applyBackground(h, theme, ranges[i]!)
+      drawTabsAsSpaces(h)
       wrapText(h, effectiveWidth, theme)
       if (mode === 'ansi' && marker === '-') {
         dimContent(h)
@@ -1297,6 +1322,7 @@ export class ColorFile {
       const tokens = highlightLine(hlState, lines[i]!, theme)
       const h: Highlight = { marker: null, lineNumber: i + 1, lines: [tokens] }
       removeNewlines(h)
+      drawTabsAsSpaces(h)
       wrapText(h, effectiveWidth, theme)
       addLineNumber(h, theme, maxDigits, dim)
       out.push(...intoLines(h, dim, true, mode))

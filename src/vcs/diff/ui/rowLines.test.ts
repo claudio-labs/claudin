@@ -3,7 +3,7 @@ import type { StructuredPatchHunk } from 'diff'
 import {
   buildRowLineIndex,
   hunkAtRow,
-  logicalLineNumbers,
+  logicalLines,
   rangeFromScreenRows,
   selectionRange,
 } from 'src/vcs/diff/ui/rowLines.js'
@@ -35,16 +35,18 @@ const SEGMENTS: DiffSegment[] = [
 
 /** What ColorDiff emits: a numbered gutter, blank on a wrap continuation. */
 const ROWS = [
-  '    6   export function formatRelative(ts) {',
-  '    7     const diff = Date.now() - ts',
-  "    8 -   if (diff < 60000) return 'just now'",
-  "    8 +   if (diff < MINUTE) return 'just now'",
-  '    9 +   if (diff < HOUR) return mins(diff)',
+  ' 6    export function formatRelative(ts) {',
+  ' 7      const diff = Date.now() - ts',
+  " 8 -    if (diff < 60000) return 'just now'",
+  " 8 +    if (diff < MINUTE) return 'just now'",
+  ' 9 +    if (diff < HOUR) return mins(diff)',
 ]
 
-describe('logicalLineNumbers', () => {
+describe('logicalLines', () => {
+  const newLines = (segments: DiffSegment[]) => logicalLines(segments).map(line => line.newLine)
+
   test('context and additions advance the new-file cursor, removals do not', () => {
-    expect(logicalLineNumbers(SEGMENTS)).toEqual([6, 7, null, 8, 9])
+    expect(newLines(SEGMENTS)).toEqual([6, 7, null, 8, 9])
   })
 
   test('a collapsed gap is one entry with no line number', () => {
@@ -52,7 +54,7 @@ describe('logicalLineNumbers', () => {
       { kind: 'gap', id: 'g', startLine: 1, lineCount: 8 },
       ...SEGMENTS,
     ]
-    expect(logicalLineNumbers(withGap)).toEqual([null, 6, 7, null, 8, 9])
+    expect(newLines(withGap)).toEqual([null, 6, 7, null, 8, 9])
   })
 })
 
@@ -64,8 +66,8 @@ describe('buildRowLineIndex', () => {
   test('a wrapped line contributes one numbered row and one continuation', () => {
     const wrapped = [
       ...ROWS.slice(0, 4),
-      '    9 +   if (diff < HOUR) return',
-      '        + mins(diff)',
+      ' 9 +    if (diff < HOUR) return',
+      '   + mins(diff)',
     ]
     expect(buildRowLineIndex(SEGMENTS, wrapped)).toEqual([6, 7, null, 8, 9, null])
   })
@@ -85,7 +87,7 @@ describe('buildRowLineIndex', () => {
   })
 
   test('returns null when the rows run past the segments', () => {
-    expect(buildRowLineIndex(SEGMENTS, [...ROWS, '   10   one too many'])).toBeNull()
+    expect(buildRowLineIndex(SEGMENTS, [...ROWS, ' 10   one too many'])).toBeNull()
   })
 
   test('returns null when the rows stop short of the segments', () => {
@@ -93,7 +95,7 @@ describe('buildRowLineIndex', () => {
   })
 
   test('returns null when the first row is a continuation', () => {
-    expect(buildRowLineIndex(SEGMENTS, ['      + orphan', ...ROWS])).toBeNull()
+    expect(buildRowLineIndex(SEGMENTS, ['   + orphan', ...ROWS])).toBeNull()
   })
 })
 
@@ -181,10 +183,10 @@ describe('hunkAtRow', () => {
   const rows = [
     ...ROWS,
     '··· 30 lines ────',
-    '   40   a',
-    '   41 - b',
-    '      continued',
-    '   41 + c',
+    ' 40   a',
+    ' 41 -b',
+    '    -continued',
+    ' 41 +c',
   ]
 
   test('each row belongs to the hunk it renders, a wrap continuation included', () => {
@@ -202,7 +204,7 @@ describe('hunkAtRow', () => {
   test('null outside the rows, or when the rows run past the segments', () => {
     expect(hunkAtRow(segments, rows, -1)).toBeNull()
     expect(hunkAtRow(segments, rows, rows.length)).toBeNull()
-    expect(hunkAtRow(SEGMENTS, [...ROWS, '   10 + extra'], 5)).toBeNull()
+    expect(hunkAtRow(SEGMENTS, [...ROWS, ' 10 +extra'], 5)).toBeNull()
     expect(hunkAtRow(SEGMENTS, ['  header without a gutter'], 0)).toBeNull()
   })
 })

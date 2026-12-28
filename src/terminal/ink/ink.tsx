@@ -177,6 +177,7 @@ export default class Ink {
       x: number;
       y: number;
     } | null;
+    scrolledOff: LogUpdate['scrolledOff'];
   } | null = null;
   private reportRenderError = (label: string, error: unknown): void => {
     const message =
@@ -335,6 +336,8 @@ export default class Ink {
     this.terminalColumns = cols;
     this.terminalRows = rows;
     this.altScreenParkPatch = makeAltScreenParkPatch(this.terminalRows);
+    // The main screen under a visit moves too, even if the size comes back.
+    if (this.mainScreenSnapshot !== null) this.mainScreenSnapshot.scrolledOff = null;
 
     // Alt screen: reset frame buffers so the next render repaints from
     // scratch (prevFrameContaminated → every cell written, wrapped in
@@ -919,7 +922,8 @@ export default class Ink {
       // screen: diffing from it on the way back would re-emit the whole frame.
       this.mainScreenSnapshot = preserveMainScreen && this.frontFrame.screen.height > 0 ? {
         frame: this.frontFrame,
-        displayCursor: this.displayCursor
+        displayCursor: this.displayCursor,
+        scrolledOff: this.log.scrolledOff
       } : null;
       this.resetFramesForAltScreen();
     } else if (!this.restoreMainScreen()) {
@@ -949,6 +953,7 @@ export default class Ink {
     this.frontFrame = snapshot.frame;
     this.backFrame = emptyFrame(viewport.height, viewport.width, this.stylePool, this.charPool, this.hyperlinkPool);
     this.displayCursor = snapshot.displayCursor;
+    this.log.scrolledOff = snapshot.scrolledOff;
     // The restored screen is not the buffer the renderer last wrote into, so
     // the next frame must not blit from it.
     this.prevFrameContaminated = true;
@@ -1066,6 +1071,8 @@ export default class Ink {
    * stays true. ENTER_ALT_SCREEN is a terminal-side no-op if already in alt.
    */
   private reenterAltScreen(): void {
+    // So the main screen may not be as a visit found it, either.
+    if (this.mainScreenSnapshot !== null) this.mainScreenSnapshot.scrolledOff = null;
     this.options.stdout.write(ENTER_ALT_SCREEN + ERASE_SCREEN + CURSOR_HOME + (this.altScreenMouseTracking ? ENABLE_MOUSE_TRACKING : ''));
     this.resetFramesForAltScreen();
   }

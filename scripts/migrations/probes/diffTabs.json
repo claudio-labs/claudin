@@ -1,0 +1,110 @@
+{
+  "test": [
+    "src/native-ts/color-diff/index.test.ts",
+    "src/vcs/diff/structured/Fallback.test.tsx",
+    "src/tools/ApplyPatchTool/UI.test.tsx",
+    "src/vcs/diff/ui/rowLines.hunkAtRow.test.ts"
+  ],
+  "_note": "Tabs drawn as spaces before a diff row is measured, and what follows from it in /diff (2026-12-27). Each probe breaks one rule the tests claim to guard.",
+  "source": "src/native-ts/color-diff/index.ts",
+  "probes": [
+    {
+      "name": "a diff keeps the tabs of the file",
+      "find": "      applyBackground(h, theme, ranges[i]!)\n      drawTabsAsSpaces(h)\n",
+      "replace": "      applyBackground(h, theme, ranges[i]!)\n"
+    },
+    {
+      "name": "a whole file keeps its tabs",
+      "find": "      removeNewlines(h)\n      drawTabsAsSpaces(h)\n",
+      "replace": "      removeNewlines(h)\n"
+    },
+    {
+      "name": "tabs are drawn before the changed words are painted",
+      "find": "      applyBackground(h, theme, ranges[i]!)\n      drawTabsAsSpaces(h)\n",
+      "replace": "      drawTabsAsSpaces(h)\n      applyBackground(h, theme, ranges[i]!)\n"
+    },
+    {
+      "name": "an indenting tab takes a whole tab stop",
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "if (code[i] === '\\t') drawn[i] = '  '",
+      "replace": "if (code[i] === '\\t') drawn[i] = '        '"
+    },
+    {
+      "name": "a tab after text takes the width of an indenting one",
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "const width = DEFAULT_TAB_INTERVAL - (column % DEFAULT_TAB_INTERVAL)",
+      "replace": "const width = 2"
+    },
+    {
+      "name": "the column counts characters instead of cells",
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "column += stringWidth(code.slice(start, i))",
+      "replace": "column += i - start"
+    },
+    {
+      "name": "the tab stops count the indentation",
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "  let column = 0\n  for (let i = code.indexOf(",
+      "replace": "  let column = drawn.slice(0, start).join('').length\n  for (let i = code.indexOf("
+    },
+    {
+      "name": "spaces in the indentation are taken for text",
+      "source": "src/terminal/ink/tabstops.ts",
+      "find": "const INDENT_RE = /^[ \\t]*/",
+      "replace": "const INDENT_RE = /^\\t*/"
+    },
+    {
+      "name": "a short line hides a change of spacing",
+      "find": "    oldStr.replace(SPACING_RE, '') !== newStr.replace(SPACING_RE, '')\n",
+      "replace": "    true\n"
+    },
+    {
+      "name": "the plain diff keeps the tabs of an added line",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "wrapText(drawCodeTabs(code).join(''), availableContentWidth, 'wrap')",
+      "replace": "wrapText(code, availableContentWidth, 'wrap')"
+    },
+    {
+      "name": "the plain diff keeps the tabs of a changed line",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "const drawn = drawCodeTabs(originalCode);",
+      "replace": "const drawn = originalCode.split('');"
+    },
+    {
+      "name": "the plain diff loses its place between two parts",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "drawn.slice(drawnUpTo, drawnUpTo += part.value.length)",
+      "replace": "drawn.slice(0, part.value.length)"
+    },
+    {
+      "name": "a short line hides a change of spacing in the plain diff",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "const isMajorChange = changeRatio > CHANGE_THRESHOLD && removedLineText.replace(SPACING_RE, '') !== addedLineText.replace(SPACING_RE, '');",
+      "replace": "const isMajorChange = changeRatio > CHANGE_THRESHOLD;"
+    },
+    {
+      "name": "the plain diff drops the row of an empty line",
+      "source": "src/vcs/diff/structured/Fallback.tsx",
+      "find": "  if (wrappedLines.length === 0) {\n    return null; // An empty line has no part to draw, only its row\n  }\n",
+      "replace": ""
+    },
+    {
+      "name": "any number at the start of a row opens the next line in /diff",
+      "source": "src/vcs/diff/ui/rowLines.ts",
+      "find": "if (next && plain.startsWith(next.opening)) current += 1",
+      "replace": "if (next && /^\\s*(\\d+\\s|···)/.test(plain)) current += 1"
+    },
+    {
+      "name": "the gutter in /diff is as wide as the first number of the hunk",
+      "source": "src/vcs/diff/ui/rowLines.ts",
+      "find": "const digits = String(lastLine).length",
+      "replace": "const digits = String(newStart).length"
+    },
+    {
+      "name": "a row that fits no line of /diff is let through",
+      "source": "src/vcs/diff/ui/rowLines.ts",
+      "find": "else if (!above || plain.slice(0, above.gutterWidth).trim() !== '') return null",
+      "replace": "else if (!above) return null"
+    }
+  ]
+}

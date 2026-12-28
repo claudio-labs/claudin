@@ -1,0 +1,113 @@
+{
+  "test": [
+    "src/terminal/ink/log-update.test.ts",
+    "src/terminal/ink/ink.altScreenVisit.test.tsx"
+  ],
+  "_note": "Rows a shrink brings back from the scrollback are deleted before the frame grows (2026-12-27). Each probe breaks one rule the tests claim to guard.",
+  "source": "src/terminal/ink/log-update.ts",
+  "probes": [
+    {
+      "name": "the rows in both places are never deleted",
+      "find": "makeRoom = deleteTopRows(prev, Math.min(to - top, next.screen.height - prev.screen.height))",
+      "replace": "makeRoom = deleteTopRows(prev, 0)"
+    },
+    {
+      "name": "what scrolls off is not remembered",
+      "find": "this.scrolledOff = { from, to: Math.max(to, topRow(next)) }",
+      "replace": "this.scrolledOff = { from, to }"
+    },
+    {
+      "name": "a growth smaller than the shrink forgets the rest",
+      "find": "this.scrolledOff = { from, to: Math.max(to, topRow(next)) }",
+      "replace": "this.scrolledOff = { from: Math.min(from, topRow(next)), to: topRow(next) }"
+    },
+    {
+      "name": "only the last screen that scrolled off is remembered",
+      "find": "Math.max(rows.from, at - MAX_REMEMBERED_ROWS)",
+      "replace": "Math.max(rows.from, at - prev.viewport.height)"
+    },
+    {
+      "name": "a row that never went out counts",
+      "find": "if (rows.from <= at && at <= rows.to) {",
+      "replace": "if (at <= rows.to) {"
+    },
+    {
+      "name": "a row on screen that changed still counts",
+      "find": "while (to < end && same(to)) to++",
+      "replace": "while (to < end) to++"
+    },
+    {
+      "name": "a row above the screen that changed still counts",
+      "find": "while (from > first && same(from - 1)) from--",
+      "replace": "while (from > first) from--"
+    },
+    {
+      "name": "a row that moved up is taken for one that looks the same",
+      "find": "          scrolledOff && shrankBelow(prev.screen, next.screen, top)\n",
+      "replace": "          scrolledOff\n"
+    },
+    {
+      "name": "in doubt, a row is taken for a copy",
+      "find": "      return true\n    }\n  }\n  return false\n",
+      "replace": "      return true\n    }\n  }\n  return true\n"
+    },
+    {
+      "name": "the blank rows over a frame that fits are not deleted",
+      "find": "this.scrolledOff = { from: Math.min(from, top), to }",
+      "replace": "this.scrolledOff = { from, to }"
+    },
+    {
+      "name": "a frame that fits is always taken to be on the last rows",
+      "find": "Math.max(topRow(prev), Math.min(0, scrolledOff.from))",
+      "replace": "topRow(prev)"
+    },
+    {
+      "name": "a frame that fits leaves the last rows when it shrinks",
+      "find": "prevHadScrollback || (scrolledOff !== null && scrolledOff.to > scrolledOff.from)",
+      "replace": "prevHadScrollback"
+    },
+    {
+      "name": "a taller terminal does not make it unknown",
+      "find": "if (next.viewport.height > prev.viewport.height) {",
+      "replace": "if (next.viewport.height < 0) {"
+    },
+    {
+      "name": "unknown does not last until the next repaint on the last rows",
+      "find": "    if (scrolledOff === null) {\n      this.scrolledOff = null\n    } else if (",
+      "replace": "    scrolledOff ??= NO_ROWS\n    if ("
+    },
+    {
+      "name": "coming back from a suspend does not forget them",
+      "find": "    this.state.previousOutput = ''\n    this.scrolledOff = null\n",
+      "replace": "    this.state.previousOutput = ''\n"
+    },
+    {
+      "name": "the Ghostty rewrite path skips the deletion",
+      "find": "return [...makeRoom, ...rewriteMainScreenFrame(prev, next, stylePool, rewriteStartY)]",
+      "replace": "return rewriteMainScreenFrame(prev, next, stylePool, rewriteStartY)"
+    },
+    {
+      "name": "the incremental path skips the deletion",
+      "find": "      ? [...makeRoom, ...scrollPatch, ...screen.diff]",
+      "replace": "      ? [...scrollPatch, ...screen.diff]"
+    },
+    {
+      "name": "a visit to the alt screen forgets them",
+      "source": "src/terminal/ink/ink.tsx",
+      "find": "    this.log.scrolledOff = snapshot.scrolledOff;\n",
+      "replace": ""
+    },
+    {
+      "name": "a resize under a visit does not make it unknown",
+      "source": "src/terminal/ink/ink.tsx",
+      "find": "    // The main screen under a visit moves too, even if the size comes back.\n    if (this.mainScreenSnapshot !== null) this.mainScreenSnapshot.scrolledOff = null;\n",
+      "replace": ""
+    },
+    {
+      "name": "a suspend under a visit does not make it unknown",
+      "source": "src/terminal/ink/ink.tsx",
+      "find": "    // So the main screen may not be as a visit found it, either.\n    if (this.mainScreenSnapshot !== null) this.mainScreenSnapshot.scrolledOff = null;\n",
+      "replace": ""
+    }
+  ]
+}

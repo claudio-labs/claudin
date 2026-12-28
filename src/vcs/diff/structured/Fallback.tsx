@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useMemo } from 'react';
 import type { ThemeName } from 'src/terminal/theme/theme.js';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
+import { drawCodeTabs } from 'src/terminal/ink/tabstops.js';
 import { Box, NoSelect, Text, useTheme, wrapText } from 'src/terminal/ink.js';
 
 /*
@@ -78,6 +79,7 @@ type Props = {
 
 // Threshold for when we show a full-line diff instead of word-level diffing
 const CHANGE_THRESHOLD = 0.4;
+const SPACING_RE = /\s+/g;
 export function StructuredDiffFallback(t0: Props) {
   const $ = _c(10);
   const {
@@ -253,7 +255,9 @@ function generateWordDiffElements(item: DiffLine, width: number, maxWidth: numbe
   const totalLength = removedLineText.length + addedLineText.length;
   const changedLength = wordDiffs.filter(part => part.added || part.removed).reduce((sum, part) => sum + part.value.length, 0);
   const changeRatio = changedLength / totalLength;
-  if (changeRatio > CHANGE_THRESHOLD || dim) {
+  // A change of spacing alone is always marked, as in native-ts/color-diff.
+  const isMajorChange = changeRatio > CHANGE_THRESHOLD && removedLineText.replace(SPACING_RE, '') !== addedLineText.replace(SPACING_RE, '');
+  if (isMajorChange || dim) {
     return null; // Fall back to standard rendering for major changes
   }
 
@@ -269,6 +273,10 @@ function generateWordDiffElements(item: DiffLine, width: number, maxWidth: numbe
   }[] = [];
   let currentLine: React.ReactNode[] = [];
   let currentLineWidth = 0;
+  // Tabs are drawn as spaces: stringWidth counts one as 0 columns and Ink as up
+  // to 8, so a row padded with a tab in it wraps.
+  const drawn = drawCodeTabs(originalCode);
+  let drawnUpTo = 0;
   wordDiffs.forEach((part, partIndex) => {
     // Determine if this part should be shown for this line type
     let shouldShow = false;
@@ -291,7 +299,8 @@ function generateWordDiffElements(item: DiffLine, width: number, maxWidth: numbe
     if (!shouldShow) return;
 
     // Use wrapText to wrap this individual part if it's long
-    const partWrapped = wrapText(part.value, availableContentWidth, 'wrap');
+    const partText = drawn.slice(drawnUpTo, drawnUpTo += part.value.length).join('');
+    const partWrapped = wrapText(partText, availableContentWidth, 'wrap');
     const partLines = partWrapped.split('\n');
     partLines.forEach((partLine, lineIdx) => {
       if (!partLine) return;
@@ -318,6 +327,9 @@ function generateWordDiffElements(item: DiffLine, width: number, maxWidth: numbe
       content: currentLine,
       contentWidth: currentLineWidth
     });
+  }
+  if (wrappedLines.length === 0) {
+    return null; // An empty line has no part to draw, only its row
   }
 
   // Render each wrapped line as a separate Text element
@@ -390,7 +402,7 @@ function formatDiff(lines: string[], startingLineNumber: number, width: number, 
     // Calculate available width accounting for line number + space + diff prefix
     const diffPrefixWidth = 2; // "  " for unchanged, "+ " or "- " for changes
     const availableContentWidth = Math.max(1, safeWidth - maxWidth - 1 - diffPrefixWidth); // -1 for space after line number
-    const wrappedText = wrapText(code, availableContentWidth, 'wrap');
+    const wrappedText = wrapText(drawCodeTabs(code).join(''), availableContentWidth, 'wrap');
     const wrappedLines = wrappedText.split('\n');
     return wrappedLines.map((line, lineIndex) => {
       const key = `${type}-${i}-${lineIndex}`;

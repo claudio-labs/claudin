@@ -1,8 +1,24 @@
 ---
 name: inline-fullreset-per-message
-description: "In-place repaint of fitting frames (#182) was REVERSED 10-16: it stacked ghost banner/prompt copies"
+description: "In-place repaint: a frame that fits takes it only when known to be on the last rows (#182, #304, #440); how to prove a log-update.ts change"
 type: project
 ---
+
+**Since #440 (2026-12-27)** a frame that fits takes `repaintTailInPlace` again,
+but only when an earlier shrink left it on the last viewport rows.
+`LogUpdate.scrolledOff` is what knows: it holds the frame rows that are in the
+scrollback too, with rows below 0 for the blank ones over a short frame, and the
+renderer deletes both before the frame grows. Any other frame that fits still
+shrinks on the incremental path, so the ghost rows below stay fixed (probe "a
+frame that fits is always taken to be on the last rows").
+
+**To prove a change in `log-update.ts`,** play random sessions against the file
+from `main` on a small emulator with a scrollback. Give every row a unique id, so
+a repeat, a loss and a blank row can be counted. Then run it with rows that look
+alike, with shell output above the session, and with resizes on terminals that
+pull their scrollback back and on ones that don't. In #440 the hand-written tests
+stayed green on versions that lost or repeated lines, and only runs like these
+showed it.
 
 **REVERSED 2026-10-16 (`fix/tui-at-list-ghost-rows`).** Routing a frame that
 FITS through `repaintTailInPlace` bottom-anchored it and kept the rows above —

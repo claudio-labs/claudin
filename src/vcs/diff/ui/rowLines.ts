@@ -10,12 +10,12 @@ import type { DiffSegment } from 'src/vcs/diff/ui/types.js'
  * several rows. The authoritative numbers live in the segments
  * (`StructuredPatchHunk.newStart` plus the `+`/`-`/` ` prefixes on `lines`), so
  * they come from there; the rendered rows are only asked the much weaker
- * question "does this row start a new logical line, or continue the previous
- * one?", which its gutter answers by carrying a number or not.
+ * question "does this row start the next logical line, or continue the previous
+ * one?", which its gutter answers: the number that line must have, or blank.
  *
- * Fails closed rather than guessing: if the two sides disagree on how many
- * logical lines there are, it returns `null` and the caller disables selection
- * for that file instead of attaching a wrong range.
+ * Fails closed rather than guessing: if the two sides disagree on any row, it
+ * returns `null` and the caller disables selection for that file instead of
+ * attaching a wrong range.
  *
  * Pure (no React/ink imports) so it is unit-testable — importing the `.tsx`
  * would pull in `ink.js` → the build-time-stubbed analytics module.
@@ -23,35 +23,66 @@ import type { DiffSegment } from 'src/vcs/diff/ui/types.js'
 
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\u001B\[[0-9;]*m/g
-/** `  123 + code` / `  123   code` — the gutter a rendered diff row starts with. */
-const GUTTER_RE = /^\s*(\d+)\s/
 /** A collapsed-gap marker row (`··· 8 lines ────`). */
 const GAP_PREFIX = '···'
 
-/**
- * New-file line number per logical line, in render order. `null` where the
- * line has none: a removed (`-`) line, or a collapsed-gap marker.
- */
-export function logicalLineNumbers(segments: DiffSegment[]): (number | null)[] {
-  const out: (number | null)[] = []
+type LogicalLine = {
+  segment: DiffSegment
+  /** New-file line number. `null` for a removed (`-`) line or a collapsed gap. */
+  newLine: number | null
+  /** How its first row starts: the gutter with its number, or the gap marker. */
+  opening: string
+  /** Columns its wrap continuations leave blank. A gap has no continuation. */
+  gutterWidth: number
+}
+
+/** The lines of the diff in render order, with the gutter ColorDiff gives each. */
+export function logicalLines(segments: DiffSegment[]): LogicalLine[] {
+  const out: LogicalLine[] = []
   for (const segment of segments) {
     if (segment.kind === 'gap') {
-      out.push(null)
+      out.push({ segment, newLine: null, opening: GAP_PREFIX, gutterWidth: Infinity })
       continue
     }
-    let newLine = segment.hunk.newStart
-    for (const raw of segment.hunk.lines) {
-      const marker = raw[0]
-      if (marker === '-') {
-        out.push(null)
-        continue
-      }
-      // Context and additions both advance the new-file cursor.
-      out.push(newLine)
-      newLine += 1
+    const { oldStart, oldLines, newStart, newLines, lines } = segment.hunk
+    const lastLine = Math.max(0, oldStart + oldLines - 1, newStart + newLines - 1)
+    const digits = String(lastLine).length
+    let oldLine = oldStart
+    let newLine = newStart
+    for (const raw of lines) {
+      const removed = raw[0] === '-'
+      const number = String(removed ? oldLine : newLine).padStart(digits)
+      out.push({
+        segment,
+        newLine: removed ? null : newLine,
+        opening: ` ${number} `,
+        gutterWidth: digits + 2,
+      })
+      // Context advances both cursors.
+      if (raw[0] !== '+') oldLine += 1
+      if (!removed) newLine += 1
     }
   }
   return out
+}
+
+/**
+ * Index of the logical line each rendered row shows, or `null` when the rows
+ * are not those of the segments. What a wrapped line goes on with, such as a
+ * number, is past its gutter and does not count.
+ */
+function lineOfEachRow(lines: LogicalLine[], rows: string[]): number[] | null {
+  const shown: number[] = []
+  let current = -1
+  for (const row of rows) {
+    const plain = row.replace(ANSI_RE, '')
+    const above = lines[current]
+    const next = lines[current + 1]
+    if (next && plain.startsWith(next.opening)) current += 1
+    else if (!above || plain.slice(0, above.gutterWidth).trim() !== '') return null
+    shown.push(current)
+  }
+  return current === lines.length - 1 ? shown : null
 }
 
 /**
@@ -63,21 +94,10 @@ export function buildRowLineIndex(
   segments: DiffSegment[],
   rows: string[],
 ): (number | null)[] | null {
-  const logical = logicalLineNumbers(segments)
-  const index: (number | null)[] = []
-  let logicalIndex = -1
-  for (const row of rows) {
-    const plain = row.replace(ANSI_RE, '')
-    const startsLogicalLine =
-      plain.trimStart().startsWith(GAP_PREFIX) || GUTTER_RE.test(plain)
-    if (startsLogicalLine) logicalIndex += 1
-    if (logicalIndex < 0 || logicalIndex >= logical.length) return null
-    index.push(startsLogicalLine ? (logical[logicalIndex] ?? null) : null)
-  }
-  // A row count that never reached the last logical line means the two sides
-  // disagree — bail rather than attach a range built on a guess.
-  if (rows.length > 0 && logicalIndex !== logical.length - 1) return null
-  return index
+  const lines = logicalLines(segments)
+  const shown = lineOfEachRow(lines, rows)
+  if (shown === null) return null
+  return shown.map((line, row) => (line === shown[row - 1] ? null : lines[line]!.newLine))
 }
 
 /**
@@ -150,24 +170,8 @@ export function hunkAtRow(
   rows: string[],
   row: number,
 ): StructuredPatchHunk | null {
-  if (row < 0 || row >= rows.length) return null
-  const owners: number[] = []
-  segments.forEach((segment, i) => {
-    const lines = segment.kind === 'gap' ? 1 : segment.hunk.lines.length
-    for (let k = 0; k < lines; k++) owners.push(i)
-  })
-  let logicalIndex = -1
-  let atRow = -1
-  for (let r = 0; r < rows.length; r++) {
-    const plain = rows[r]!.replace(ANSI_RE, '')
-    if (plain.trimStart().startsWith(GAP_PREFIX) || GUTTER_RE.test(plain)) logicalIndex += 1
-    if (r === row) atRow = logicalIndex
-  }
-  // Every row counted must land on exactly the segments' logical lines: a
-  // wrapped line whose continuation looks like a gutter shifts every row after
-  // it, and a guess there would revert a hunk the cursor is not on.
-  if (logicalIndex !== owners.length - 1) return null
-  const owner = atRow < 0 ? undefined : owners[atRow]
-  const segment = owner === undefined ? undefined : segments[owner]
+  const lines = logicalLines(segments)
+  const line = lineOfEachRow(lines, rows)?.[row]
+  const segment = line === undefined ? undefined : lines[line]!.segment
   return segment?.kind === 'hunk' ? segment.hunk : null
 }

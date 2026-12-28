@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { emptyFrame, type Frame } from 'src/terminal/ink/frame.ts'
 import {
@@ -794,4 +794,290 @@ test('the first frame of a session still prints the whole frame', () => {
   expect(stdout).toContain('ROW00xxxxx')
   expect(stdout).toContain('ROW19xxxxx')
   expect(countNewlines(stdout)).toBe(20)
+})
+
+// Reported 2026-12-27 from the inline renderer: a diff in the transcript had
+// lines 33 and 41 twice. A row that goes away under an overflowing frame (the
+// spinner, its tip) brings one row back from the scrollback to the top of the
+// screen, and the next rows to arrive pushed it out a second time.
+//
+// Plays whole sessions, frame by frame, on a terminal that keeps its
+// scrollback: an LF on the last row pushes the top row into it, and a deleted
+// line (CSI M) is gone. Returns everything the user can scroll through.
+function playSession(frames: string[][], viewportHeight: number, rewriteMainScreen = false): string[] {
+  const { stylePool, charPool, hyperlinkPool, log } = createHarness()
+  const width = 24
+  const scrollback: string[] = []
+  const screen: string[][] = Array.from({ length: viewportHeight }, () => Array<string>(width).fill(' '))
+  let row = 0
+  let col = 0
+  const play = (ansi: string) => {
+    let i = 0
+    while (i < ansi.length) {
+      const control = /^\x1b\[(\d*)([A-Z])/.exec(ansi.slice(i, i + 12))
+      if (control) {
+        const n = Number(control[1] || '1')
+        if (control[2] === 'A') row = Math.max(0, row - n)
+        else if (control[2] === 'B') row = Math.min(viewportHeight - 1, row + n)
+        else if (control[2] === 'C') col = Math.min(width - 1, col + n)
+        else if (control[2] === 'D') col = Math.max(0, col - n)
+        else if (control[2] === 'G') col = n - 1
+        else if (control[2] === 'K') screen[row]!.fill(' ', control[1] === '2' ? 0 : col)
+        else if (control[2] === 'M') {
+          screen.splice(row, n)
+          while (screen.length < viewportHeight) screen.push(Array<string>(width).fill(' '))
+        } else throw new Error(`unexpected ${JSON.stringify(control[0])}`)
+        i += control[0].length
+        continue
+      }
+      const char = ansi[i++]!
+      if (char === '\r') col = 0
+      else if (char !== '\n') screen[row]![col++] = char
+      else if (row < viewportHeight - 1) row++
+      else {
+        scrollback.push(screen.shift()!.join('').trimEnd())
+        screen.push(Array<string>(width).fill(' '))
+      }
+    }
+  }
+  let prev: Frame = {
+    ...emptyFrame(viewportHeight, width, stylePool, charPool, hyperlinkPool),
+    viewport: { width, height: viewportHeight },
+  }
+  for (const lines of frames) {
+    const next = fixedWidthFrame(stylePool, charPool, hyperlinkPool, lines, width, viewportHeight)
+    const frame = { ...next, cursor: { x: 0, y: lines.length, visible: true } }
+    let ansi = ''
+    for (const p of log.render(prev, frame, false, true, rewriteMainScreen)) {
+      if (p.type === 'stdout') ansi += p.content
+      else if (p.type === 'clear') ansi += eraseLines(p.count)
+      else if (p.type === 'cursorMove') ansi += cursorMove(p.x, p.y)
+      else if (p.type === 'cursorTo') ansi += cursorTo(p.col)
+      else if (p.type === 'carriageReturn') ansi += '\r'
+      else if (p.type === 'clearTerminal') throw new Error('unexpected reset')
+    }
+    play(ansi)
+    prev = frame
+  }
+  return [...scrollback, ...screenRows(screen)].join('\n').trimEnd().split('\n')
+}
+
+const SESSION_VP = 12
+const chat = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `line ${from + i}`)
+const PROMPT = ['-----', '>', '-----']
+
+for (const rewriteMainScreen of [false, true]) {
+  const where = rewriteMainScreen ? 'on Ghostty' : 'elsewhere'
+
+  test(`a status row that comes and goes repeats no line in the scrollback, ${where}`, () => {
+    const last = [...chat(1, 60), ...PROMPT]
+    const seen = playSession(
+      [
+        [...chat(1, 3), 'spinner', ...PROMPT],
+        [...chat(1, 40), 'spinner', 'tip', ...PROMPT],
+        [...chat(1, 40), 'spinner', ...PROMPT],
+        [...chat(1, 49), 'spinner', ...PROMPT],
+        [...chat(1, 49), ...PROMPT],
+        [...chat(1, 49), 'spinner', ...PROMPT],
+        [...chat(1, 49), ...PROMPT],
+        last,
+      ],
+      SESSION_VP,
+      rewriteMainScreen,
+    )
+    expect(seen).toEqual(last)
+  })
+
+  // Two shrinks before the next growth, and a growth smaller than both: what
+  // is still repeated has to be remembered from one frame to the next.
+  test(`rows brought back by several shrinks are all deleted, however few arrive, ${where}`, () => {
+    const last = [...chat(1, 45), ...PROMPT]
+    const seen = playSession(
+      [
+        [...chat(1, 40), 'spinner', 'tip', 'todo 1', 'todo 2', ...PROMPT],
+        [...chat(1, 40), 'spinner', 'tip', ...PROMPT],
+        [...chat(1, 40), ...PROMPT],
+        [...chat(1, 41), ...PROMPT],
+        [...chat(1, 42), ...PROMPT],
+        last,
+      ],
+      SESSION_VP,
+      rewriteMainScreen,
+    )
+    expect(seen).toEqual(last)
+  })
+
+  // The closing `@` list above, followed by a reply. The rows the open list
+  // pushed out are in the scrollback for good; the head of the chat is not
+  // pushed out again.
+  test(`a list that closes over a frame that fits again leaves no copy of its head, ${where}`, () => {
+    const closed = [...chat(1, 4), ...PROMPT]
+    const list = Array.from({ length: 12 }, (_, i) => `+ dir${i}`)
+    const seen = playSession(
+      [closed, [...closed, ...list], closed, [...chat(1, 30), ...PROMPT]],
+      SESSION_VP,
+      rewriteMainScreen,
+    )
+    expect(seen).toEqual([...closed, '+ dir0', ...chat(5, 30), ...PROMPT])
+  })
+}
+
+// A dialog or a list taller than the screen pushes rows out that sit further up
+// than one screen; closing it brings those back too.
+for (const rows of [SESSION_VP + 1, SESSION_VP * 3]) {
+  test(`closing a list of ${rows} rows on a screen of ${SESSION_VP} repeats no line of the chat`, () => {
+    const closed = [...chat(1, 60), ...PROMPT]
+    const open = [...closed, ...Array.from({ length: rows }, (_, i) => `+ dir${i}`)]
+    // A key moves the selection while it is open.
+    const moved = [...open.slice(0, -1), '> the last one']
+    const seen = playSession([closed, open, moved, closed, [...chat(1, 90), ...PROMPT]], SESSION_VP)
+    expect(seen.filter(line => line.startsWith('line '))).toEqual(chat(1, 90))
+  })
+}
+
+// A row that left ABOVE the screen moves the others up: what is on the top row
+// then is not in the scrollback yet, and deleting it would lose it.
+test('a row removed above the screen costs no line when the chat grows again', () => {
+  const seen = playSession(
+    [
+      [...chat(1, 40), ...PROMPT],
+      [...chat(2, 40), ...PROMPT],
+      [...chat(2, 60), ...PROMPT],
+    ],
+    SESSION_VP,
+  )
+  expect(seen).toEqual([...chat(1, 60), ...PROMPT])
+})
+
+// A line that arrives above the screen (under a list taller than it) is in
+// every later frame but was never printed. Closing the list shows it for the
+// first time: it only looks like one of the rows brought back.
+test('a line that arrived above the screen is not taken for a repeated one', () => {
+  const list = Array.from({ length: 12 }, (_, i) => `+ dir${i}`)
+  const seen = playSession(
+    [
+      [...chat(1, 20), ...PROMPT, ...list],
+      [...chat(1, 21), ...PROMPT, ...list],
+      [...chat(1, 21), ...PROMPT],
+      [...chat(1, 40), ...PROMPT],
+    ],
+    SESSION_VP,
+  )
+  expect(seen.filter(line => line === 'line 21')).toEqual(['line 21'])
+})
+
+// The same, with rows that look alike: moved up by two, the blank row under one
+// message lands where the blank row under another was.
+test('messages stay apart when one above the screen goes away', () => {
+  const messages = (from: number, to: number) => chat(from, to).flatMap(line => [line, ''])
+  const without3 = (to: number) => [...messages(1, 2), ...messages(4, to)]
+  const seen = playSession(
+    [
+      [...messages(1, 12), 'spinner', ...PROMPT],
+      [...without3(12), 'spinner', ...PROMPT],
+      [...without3(15), 'spinner', ...PROMPT],
+    ],
+    SESSION_VP,
+  )
+  expect(seen).toEqual([...messages(1, 15), 'spinner', ...PROMPT])
+})
+
+test('two rows that look the same are both kept when one above the screen goes away', () => {
+  const rows = (from: number, to: number) => [...chat(from, 20), 'ok', 'ok', ...chat(21, to)]
+  const seen = playSession([[...rows(1, 27), ...PROMPT], [...rows(2, 27), ...PROMPT], [...rows(2, 40), ...PROMPT]], SESSION_VP)
+  expect(seen).toEqual([...rows(1, 40), ...PROMPT])
+})
+
+// Nothing on the screen tells whether the row went away above it or on it: a
+// line too many is better than one lost.
+test('rows that all look the same are kept when one goes away', () => {
+  const same = (rows: number) => Array<string>(rows).fill('ok')
+  expect(playSession([same(20), same(19), same(25)], SESSION_VP)).toHaveLength(26)
+})
+
+// The scrollback holds the old text of that row, so the new one is not a copy.
+test('a repeated row that changes is kept', () => {
+  const running = [...chat(1, 40), 'spinner', ...PROMPT]
+  const top = running.length - 1 - (SESSION_VP - 1)
+  const done = [...running.filter(line => line !== 'spinner')]
+  done[top] = `${done[top]} done`
+  const seen = playSession(
+    [running, running.filter(line => line !== 'spinner'), done, [...done.slice(0, 40), ...chat(41, 60), ...PROMPT]],
+    SESSION_VP,
+  )
+  expect(seen).toContain(done[top]!)
+  expect(seen.filter(line => line === 'line 60')).toEqual(['line 60'])
+})
+
+// The second shrink here is of a frame that fits. The first one left it on the
+// last rows, and it stays there: the head of the chat is not pushed out again.
+test('a list that closes in two steps leaves the screen in order', () => {
+  const closed = [...chat(1, 4), ...PROMPT]
+  const list = (rows: number) => Array.from({ length: rows }, (_, i) => `+ dir${i}`)
+  const last = [...chat(1, 5), ...PROMPT]
+  const seen = playSession(
+    [closed, [...closed, ...list(12)], [...closed, ...list(3)], closed, last],
+    SESSION_VP,
+  )
+  // What the open list pushed out, the blank rows over the frame, the frame.
+  expect(seen).toEqual([...closed, '+ dir0', '', '', '', ...last])
+})
+
+// Nothing pushed this frame to the last rows, so nothing over it is known to be
+// blank: treated as if it were there, it would jump to the bottom.
+test('a short frame that grows and shrinks stays where the session began', () => {
+  const short = [...chat(1, 2), ...PROMPT]
+  expect(playSession([short, [...short, 'tip', 'of the day'], short], SESSION_VP)).toEqual(short)
+})
+
+// The blank rows over a short frame only keep the prompt at the bottom. They
+// used to go out with the next output when the first row had changed as well.
+test('a frame that shrinks from its first row on leaves no blank rows in the scrollback', () => {
+  const closed = [...chat(1, 6), ...PROMPT]
+  const list = Array.from({ length: 12 }, (_, i) => `+ dir${i}`)
+  const last = ['summary', ...chat(7, 30), ...PROMPT]
+  const seen = playSession([closed, [...closed, ...list], closed, ['summary', ...PROMPT], last], SESSION_VP)
+  expect(seen).toEqual([...closed, '+ dir0', ...last])
+})
+
+describe('between a shrink that brings two rows back and the next growth', () => {
+  const DELETES_TWO_ROWS = '\x1b[2M'
+
+  function growthAfter(between: (log: LogUpdate) => void, viewportHeight = TALL_VIEWPORT): string {
+    const { stylePool, charPool, hyperlinkPool, log } = createHarness()
+    const frame = (rows: number, height = TALL_VIEWPORT) =>
+      scrollbackFrame(stylePool, charPool, hyperlinkPool, GROWN_LINES.slice(0, rows), height)
+    log.render(frame(18), frame(20), false, true, false)
+    log.render(frame(20), frame(18), false, true, false)
+    between(log)
+    return collectStdout(log.render(frame(18), frame(30, viewportHeight), false, true, false))
+  }
+
+  test('nothing happens: the two rows are deleted', () => {
+    expect(growthAfter(() => {})).toContain(DELETES_TWO_ROWS)
+  })
+
+  test('the terminal got taller: its rows moved, so none is deleted', () => {
+    expect(growthAfter(() => {}, TALL_VIEWPORT + 2)).not.toContain(DELETES_TWO_ROWS)
+  })
+
+  // Until something paints the block on the last rows again, blank rows may
+  // sit under the cursor, and what scrolled off since is a guess.
+  test('the terminal got taller while rows arrived: the next rows brought back are not deleted', () => {
+    const { stylePool, charPool, hyperlinkPool, log } = createHarness()
+    const frame = (rows: number, height: number) =>
+      scrollbackFrame(stylePool, charPool, hyperlinkPool, GROWN_LINES.slice(0, rows), height)
+    const taller = TALL_VIEWPORT + 2
+    log.render(frame(18, TALL_VIEWPORT), frame(22, taller), false, true, false)
+    log.render(frame(22, taller), frame(25, taller), false, true, false)
+    log.render(frame(25, taller), frame(24, taller), false, true, false)
+    expect(collectStdout(log.render(frame(24, taller), frame(33, taller), false, true, false))).not.toContain('\x1b[1M')
+    // That shrink painted the block on the last rows: known again.
+    log.render(frame(33, taller), frame(32, taller), false, true, false)
+    expect(collectStdout(log.render(frame(32, taller), frame(35, taller), false, true, false))).toContain('\x1b[1M')
+  })
+
+  test('the process was suspended: the shell wrote on the screen, so none is deleted', () => {
+    expect(growthAfter(log => log.reset())).not.toContain(DELETES_TWO_ROWS)
+  })
 })
