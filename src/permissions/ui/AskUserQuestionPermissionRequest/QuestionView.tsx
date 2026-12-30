@@ -173,29 +173,18 @@ export function QuestionView(t0: Props) {
 
   const hasAnyPreview = !question.multiSelect && question.options.some(_temp3);
   const notes = questionStates[question.question]?.notes;
-  const closeNote = () => {
-    setNoteTarget(null);
-    onTextInputFocus(false);
-  };
 
   // n notes the focused option. The Other row is excluded: n types there, and
   // its focus also stands for the submit button below it.
   useInput(
     (input, key, event) => {
-      if (noteTarget !== null) {
-        if (key.escape) {
-          event.stopImmediatePropagation();
-          closeNote();
-        }
-        return;
-      }
       if (input === 'n' && !key.ctrl && !key.meta && focusedValue !== undefined && focusedValue !== '__other__') {
         event.stopImmediatePropagation();
         setNoteTarget(focusedValue);
         onTextInputFocus(true);
       }
     },
-    { isActive: !isFooterFocused && !hasAnyPreview },
+    { isActive: !isFooterFocused && !hasAnyPreview && noteTarget === null },
   );
 
   let handleOpenEditor;

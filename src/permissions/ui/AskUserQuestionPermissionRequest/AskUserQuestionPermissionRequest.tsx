@@ -317,7 +317,7 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
 
     Questions asked:\n${questionsWithAnswers}`;
       const imageBlocks = await convertImagesToBlocks(allImageAttachments);
-      return () => toolUseConfirm.onReject(feedback, imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
+      return () => toolUseConfirm.onReject(feedback, imageBlocks);
     });
     $[32] = allImageAttachments;
     $[33] = answers;
@@ -346,7 +346,7 @@ Stop asking clarifying questions and proceed to finish the plan with the informa
 
 Questions asked and answers provided:\n${questionsWithAnswers_0}`;
       const imageBlocks_0 = await convertImagesToBlocks(allImageAttachments);
-      return () => toolUseConfirm.onReject(feedback_0, imageBlocks_0 && imageBlocks_0.length > 0 ? imageBlocks_0 : undefined);
+      return () => toolUseConfirm.onReject(feedback_0, imageBlocks_0);
     });
     $[40] = allImageAttachments;
     $[41] = answers;
@@ -395,7 +395,7 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
         })
       };
       const contentBlocks = await convertImagesToBlocks([...allImageAttachments, ...images].sort((a, b) => a.id - b.id));
-      return () => toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined);
+      return () => toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks);
     });
     $[48] = allImageAttachments;
     $[49] = isInPlanMode;

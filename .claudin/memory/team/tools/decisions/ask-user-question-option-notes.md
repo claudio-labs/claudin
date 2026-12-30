@@ -54,6 +54,14 @@ imagem de exemplo"):
 - The dialog on screen takes only its own request off the REPL's queue, told apart by its `onAllow`.
   `onDone` used to take the first one, so two Enters closed two dialogs, and the request behind the second
   was never answered.
+- Left as they are:
+  - The request is only claimed when the answer goes. A PermissionRequest hook that allows the question while the
+    images are read wins, and the answer is lost. Of two answers sent in one read of the keyboard, either can win.
+    Claiming at Enter needs a new step in `interactiveHandler.ts`, which every tool shares, for a gap that only
+    lasts while an image is read.
+  - Nothing stops that wait for a teammate in another process, if the clipboard never answers.
+  - With the cursor at the start of a marker, backspace takes the image out, as in the prompt. The prompt shows the
+    marker selected there; a note does not.
 - Probes: `askUserQuestionImages.json` for the notes, `pasteNumbers.json` for the count.
 
 **Rejected:**

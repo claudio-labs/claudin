@@ -69,8 +69,6 @@ export function NoteInput({
     };
     if (offset !== cursorOffset) setCursorOffset(offset);
   });
-  // While a note is typed, Esc belongs to it: it would cancel the whole turn.
-  useRegisterOverlay('option-note');
   const gap = WORD_BEFORE_RE.test(value.slice(0, cursorOffset)) ? ' ' : '';
 
   // A dropped file is typed by the terminal as its path.
@@ -88,8 +86,11 @@ export function NoteInput({
   useKeybinding('chat:imagePaste', pasteFromClipboard, {
     context: 'Chat'
   });
-  // cmd+v with only an image on the clipboard: the terminal pastes nothing.
-  useInput((input, _key, event) => {
+  // While a note is typed, Esc belongs to it: it would cancel the whole turn.
+  useRegisterOverlay('option-note');
+  useInput((input, key, event) => {
+    if (key.escape) onClose();
+    // cmd+v with only an image on the clipboard: the terminal pastes nothing.
     if (input === '' && event.keypress.isPasted) pasteFromClipboard();
   });
   useKeybinding('chat:externalEditor', async () => {

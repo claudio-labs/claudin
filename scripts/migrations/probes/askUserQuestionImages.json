@@ -35,7 +35,7 @@
     {
       "name": "\"Chat about this\" drops the images on Other",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
-      "find": "toolUseConfirm.onReject(feedback, imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined)",
+      "find": "toolUseConfirm.onReject(feedback, imageBlocks)",
       "replace": "toolUseConfirm.onReject(feedback, undefined)"
     },
     {

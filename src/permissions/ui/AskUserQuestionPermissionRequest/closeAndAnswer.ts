@@ -3,11 +3,9 @@ import { logError } from 'src/shared/log.js'
 
 /**
  * Closes the dialog and answers its request once `prepare` is done, which can
- * take a while: the images of the answer may still be being read.
- *
- * In that order, because a dialog has to close on the key that answers it. One
- * that waited for its images closed under whatever was typed next, and the keys
- * after that went to the request behind it. They approved a command.
+ * take a while: the images of the answer may still be being read. In that
+ * order: a dialog left up for its images closes under whatever is typed
+ * meanwhile, and the next keys answer the request behind it.
  */
 export async function closeAndAnswer(
   request: ToolUseConfirm,

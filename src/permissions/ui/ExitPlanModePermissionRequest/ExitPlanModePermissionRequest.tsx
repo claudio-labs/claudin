@@ -391,7 +391,7 @@ export function ExitPlanModePermissionRequest({
       const imageBlocks = await convertImagesToBlocks(imageAttachments);
       onDone();
       onReject();
-      toolUseConfirm.onReject(trimmedFeedback || (hasImages ? '(See attached image)' : undefined), imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
+      toolUseConfirm.onReject(trimmedFeedback || (hasImages ? '(See attached image)' : undefined), imageBlocks);
     }
   }
   const editor = getExternalEditor();

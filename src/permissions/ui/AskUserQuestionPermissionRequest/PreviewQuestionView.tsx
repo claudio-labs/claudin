@@ -182,14 +182,7 @@ export function PreviewQuestionView({
       }
       return;
     }
-    if (isInNotesInput) {
-      // In notes input mode, handle escape to exit back to option navigation
-      if (e.key === 'escape') {
-        e.preventDefault();
-        handleNotesExit();
-      }
-      return;
-    }
+    if (isInNotesInput) return;
 
     // Handle option navigation (vertical)
     if (e.key === 'up' || e.ctrl && e.key === 'p') {
@@ -223,7 +216,7 @@ export function PreviewQuestionView({
         handleNavigate(idx_0);
       }
     }
-  }, [isFooterFocused, footerIndex, isInPlanMode, isInNotesInput, focusedIndex, allOptions.length, handleUpFromFooter, handleDownFromPreview, handleNavigate, handleSelectOption, handleNotesExit, onRespondToClaude, onFinishPlanInterview, onCancel, onTextInputFocus]);
+  }, [isFooterFocused, footerIndex, isInPlanMode, isInNotesInput, focusedIndex, allOptions.length, handleUpFromFooter, handleDownFromPreview, handleNavigate, handleSelectOption, onRespondToClaude, onFinishPlanInterview, onCancel, onTextInputFocus]);
   const previewContent = focusedOption?.preview || null;
 
   // The right panel's available width is terminal minus the left panel and gap.

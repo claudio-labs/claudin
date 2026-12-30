@@ -2220,14 +2220,15 @@ export function REPL({
   // agent — displayedMessages is a different array there, and onAgentSubmit
   // doesn't use the placeholder anyway.
   const placeholderText = userInputOnProcessing && !viewedAgentTask && fullDisplayedMessages.length <= userInputBaselineRef.current ? userInputOnProcessing : undefined;
-  // By its callback, not its place or its `toolUseID`: two Enters can close a
-  // dialog twice, when another request is already first, and some providers
-  // repeat the ids between agents.
+  // `onAllow` tells the requests apart. Their place does not: two Enters can
+  // close a dialog twice, when another request is already first. Nor does
+  // `toolUseID`, which some providers repeat between agents, nor the object,
+  // which queue updates copy.
   const shownRequest = toolUseConfirmQueue[0];
   const removeShownRequest = () => setToolUseConfirmQueue(queue => queue.filter(({
     onAllow
   }) => onAllow !== shownRequest?.onAllow));
-  const toolPermissionOverlay = focusedInputDialog === 'tool-permission' ? <PermissionRequest key={toolUseConfirmQueue[0]?.toolUseID} onDone={removeShownRequest} onReject={handleQueuedCommandOnCancel} toolUseConfirm={toolUseConfirmQueue[0]!} toolUseContext={getToolUseContext(messages, messages, abortController ?? createAbortController(), mainLoopModel)} verbose={verbose} workerBadge={toolUseConfirmQueue[0]?.workerBadge} setStickyFooter={isFullscreenEnvEnabled() ? setPermissionStickyFooter : undefined} /> : null;
+  const toolPermissionOverlay = focusedInputDialog === 'tool-permission' ? <PermissionRequest key={shownRequest?.toolUseID} onDone={removeShownRequest} onReject={handleQueuedCommandOnCancel} toolUseConfirm={shownRequest!} toolUseContext={getToolUseContext(messages, messages, abortController ?? createAbortController(), mainLoopModel)} verbose={verbose} workerBadge={shownRequest?.workerBadge} setStickyFooter={isFullscreenEnvEnabled() ? setPermissionStickyFooter : undefined} /> : null;
 
   // Narrow terminals: companion collapses to a one-liner that REPL stacks
   // on its own row (above input in fullscreen, below in scrollback) instead

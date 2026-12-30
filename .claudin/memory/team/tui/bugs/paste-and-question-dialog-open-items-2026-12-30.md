@@ -1,6 +1,6 @@
 ---
 name: paste-and-question-dialog-open-items-2026-12-30
-description: "Open after #445: image links after /resume, ctrl+g hint, 34 columns, pastes, repeated call ids, teammate images"
+description: "Open after #445: image links after /resume, ctrl+g hint, 34 columns, pastes, repeated ids, teammates, ctrl+u"
 type: project
 paths:
   - "src/terminal/hooks/usePasteHandler.ts"
@@ -10,9 +10,10 @@ paths:
   - "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx"
   - "src/permissions/toolPermission/PermissionContext.ts"
   - "src/agent/coordinator/useInboxPoller.ts"
+  - "src/terminal/input/Cursor.ts"
 ---
 
-Six defects that are on main and that #445 leaves as they are.
+Seven defects that are on main and that #445 leaves as they are.
 
 1. **Symptom:** after a `/resume` inside the app, `[Image #1]` of the resumed conversation opens the file of the
    session before it. **Where:** `storedImagePaths` in `imageStore.ts` is keyed by the image's number alone, and that
@@ -40,6 +41,10 @@ Six defects that are on main and that #445 leaves as they are.
    on Other or in a note. The path of a dropped file does reach it, in the note's marker. **Where:** `onAllow` in
    `useInboxPoller.ts` takes no `contentBlocks`, and the mailbox message has no field for them. **Repro:** none, by
    reading.
+7. **Symptom:** ctrl+u or ctrl+k on an `[Image #N]` that wraps over two lines cuts it in half, and the image is not
+   sent. The prompt, Other and the notes share the code. **Where:** `deleteToLineStart` and `deleteToLineEnd` in
+   `Cursor.ts` go by the wrapped line and do not keep a marker whole, as `deleteWordBefore` does. **Repro:**
+   `Cursor.fromText(text, 60, offset)` with the marker on the wrap.
 
 **Status:** open, 2026-12-30.
 

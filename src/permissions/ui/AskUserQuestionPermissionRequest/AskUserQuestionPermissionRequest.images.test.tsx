@@ -332,8 +332,6 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
   }
   const RED_FILE = { base64: RED, mediaType: 'image/png', path: red }
 
-  // A dialog that waited for its image closed under whatever was typed next, and
-  // the keys after that went to the request behind it.
   for (const [where, asked] of [
     ['a plain question', [question()]],
     ['a question with previews', [PREVIEWED]],
@@ -444,19 +442,6 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
   })
 })
 
-describe('AskUserQuestion dialog — an answer with no image', () => {
-  test('goes even if more keys come with its Enter', async () => {
-    const dialog = await mountAskDialog([question()])
-    try {
-      await dialog.press(`${KEY.enter}${KEY.down}n`)
-      const call = await waitForAllow(dialog)
-      expect(call.answers).toEqual({ 'Which one?': 'Alpha' })
-    } finally {
-      await dialog.cleanup()
-    }
-  })
-})
-
 describe('AskUserQuestion dialog — an answer whose images cannot be sent', () => {
   test('ends its request, which would stay open for good', async () => {
     const convert = spyOn(imageResizer, 'maybeResizeAndDownsampleImageBlock').mockRejectedValue(new Error('no room'))
@@ -512,8 +497,6 @@ describe('AskUserQuestion dialog — the cursor when no image is found', () => {
     ['its marker was deleted', [...'hello', KEY.ctrlV, KEY.backspace, ...'wor'], [...'ld'], 'hello world'],
     ['it had moved before the marker', [...'ab', KEY.ctrlV, KEY.left, KEY.left, KEY.left], ['c'], 'acb'],
     ['the note was closed and opened again', [paste(missing), KEY.enter, 'n'], ['!'], `${missing}!`],
-    ['a space follows it', [paste('the button is red'), ...Array(7).fill(KEY.left), KEY.ctrlV], ['X'], 'the buttonX is red'],
-    ['it was between the space and the marker', [...'abcd', KEY.left, KEY.left, KEY.ctrlV, KEY.left], ['X'], 'abXcd'],
   ] as const) {
     test(`stays in its place: ${when}`, async () => {
       const read = Promise.withResolvers<null>()

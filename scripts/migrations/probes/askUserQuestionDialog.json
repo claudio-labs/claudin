@@ -81,8 +81,8 @@
     {
       "name": "Escape in the preview notes cancels the dialog",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx",
-      "find": "        e.preventDefault();\n        handleNotesExit();\n",
-      "replace": "        e.preventDefault();\n        onCancel();\n"
+      "find": "    if (isInNotesInput) return;\n\n    // Handle option navigation (vertical)\n",
+      "replace": "    // Handle option navigation (vertical)\n"
     },
     {
       "name": "the preview footer stops chatting",
@@ -150,9 +150,15 @@
     },
     {
       "name": "Escape leaves the note open",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    if (key.escape) onClose();\n",
+      "replace": ""
+    },
+    {
+      "name": "an n typed in a note is taken for the key that opens one",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx",
-      "find": "          event.stopImmediatePropagation();\n          closeNote();\n",
-      "replace": "          event.stopImmediatePropagation();\n"
+      "find": " && noteTarget === null },",
+      "replace": " },"
     },
     {
       "name": "the list keeps taking keys while a note is typed",
