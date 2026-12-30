@@ -1,6 +1,6 @@
 ---
 name: ask-user-question-option-notes
-description: AskUserQuestion takes a note on ANY option via `n` (PR #335, 2026-11-01); not a `type:'input'` row
+description: AskUserQuestion takes a note on ANY option via `n`, images included; not a `type:'input'` row
 type: project
 scope: AskUserQuestion (permissions/ui + tools/AskUserQuestionTool)
 impact: functional
@@ -32,12 +32,27 @@ their own screenshot), notes in Review + transcript, and the two Other bugs fixe
   on an untracked promise, and a key sent to the Suspense fallback is lost) and waits 50 ms after
   the first frame (the Select reports its initial focus from a passive effect).
 
+**Images in a note (2026-12-30).** The user asked for them ("às vezes quero adicionar uma nota e uma
+imagem de exemplo"):
+- A pasted or dropped image stays in the note's text as `[Image #N]`, as in the prompt. The dialog sends
+  the images its notes still name, so deleting the marker leaves the image out. Both views type notes in
+  `NoteInput.tsx`.
+- N also names the image's file, so every paste takes it from `nextFreeImageId` (`imageStore.ts`). The
+  dialog used to count from 1 and wrote over the session's `[Image #1]`; the prompt, back on screen before
+  the answer lands, could take a dialog's number. `ExitPlanModePermissionRequest` still counts on its own.
+- The API block cannot carry N, so `agent/messages/imagePasteIds.ts` keeps it in a WeakMap for
+  `toolExecution`. Numbered by position, a deleted image shifted the labels and the transcript drew the
+  wrong file.
+- "Chat about this" and "Skip interview" send no notes, so no note images either.
+- Probes: `askUserQuestionImages.json`.
+
 **Rejected:**
 - A per-question "Notes:" line (the old preview shape) — the user wanted it per option.
 - Bash's "Tab to amend" — Tab and ←/→ already switch questions in this dialog.
 - Turning the option into a `type:'input'` row like "Yes, and tell Claude…" — in `SelectMulti` Esc
   inside an input cancels the whole dialog, and typing/clearing toggles the option's checkbox.
 - A new `annotations.optionNotes` field — it grows the model-facing schema and diverges from upstream.
+- An attachment row under the note, like Other's: it cannot say which option the image belongs to.
 
 **Evidence:** session 2026-11-01 (plan `iterative-mixing-pudding`). Fixed alongside, own commits:
 the Other text was sent twice (as answer and again as `user notes`), and a multi-select Other

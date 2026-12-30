@@ -10,8 +10,8 @@ import { getExternalEditor } from 'src/shared/editor.js';
 import { toIDEDisplayName } from 'src/platform/ide/ide.js';
 import { editPromptInEditor } from 'src/terminal/input/promptEditor.js';
 import { Divider } from 'src/terminal/design-system/Divider.js';
-import TextInput from 'src/terminal/text-input/TextInput.js';
 import { PermissionRequestTitle } from 'src/permissions/ui/PermissionRequestTitle.js';
+import { type AttachNoteImage, NoteInput } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
 import { PreviewBox } from 'src/permissions/ui/AskUserQuestionPermissionRequest/PreviewBox.js';
 import { QuestionNavigationBar } from 'src/permissions/ui/AskUserQuestionPermissionRequest/QuestionNavigationBar.js';
 import type { QuestionState } from 'src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.js';
@@ -32,6 +32,7 @@ type Props = {
   onTabNext?: () => void;
   onRespondToClaude: () => void;
   onFinishPlanInterview: () => void;
+  onAttachNoteImage: AttachNoteImage;
 };
 
 /**
@@ -54,7 +55,8 @@ export function PreviewQuestionView({
   onTabPrev,
   onTabNext,
   onRespondToClaude,
-  onFinishPlanInterview
+  onFinishPlanInterview,
+  onAttachNoteImage
 }: Props): React.ReactNode {
   const isInPlanMode =
     useAppState((s: AppState) => s.toolPermissionContext.mode) === 'plan';
@@ -296,7 +298,7 @@ export function PreviewQuestionView({
               <PreviewBox content={previewContent || 'No preview available'} maxLines={previewMaxLines} minWidth={minContentWidth} maxWidth={previewMaxWidth} />
               <Box marginTop={1} flexDirection="row" gap={1}>
                 <Text color="suggestion">Notes:</Text>
-                {isInNotesInput ? <TextInput value={notesValue} placeholder="Add notes on this design…" onChange={updateFocusedNote} onSubmit={handleNotesExit} onExit={handleNotesExit} focus={true} showCursor={true} columns={60} cursorOffset={cursorOffset} onChangeCursorOffset={setCursorOffset} /> : <Text dimColor italic>
+                {isInNotesInput ? <NoteInput value={notesValue} placeholder="Add notes on this design, or paste an image…" onChange={updateFocusedNote} onSubmit={handleNotesExit} onExit={handleNotesExit} columns={60} cursorOffset={cursorOffset} onChangeCursorOffset={setCursorOffset} onAttachImage={onAttachNoteImage} /> : <Text dimColor italic>
                     {notesValue || 'press n to add notes'}
                   </Text>}
               </Box>

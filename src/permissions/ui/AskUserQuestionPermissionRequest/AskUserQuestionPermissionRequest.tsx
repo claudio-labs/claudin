@@ -17,10 +17,12 @@ import { maybeResizeAndDownsampleImageBlock } from 'src/terminal/image/imageResi
 import { cacheImagePath, nextFreeImageId, storeImage } from 'src/terminal/image/imageStore.js';
 import { logError } from 'src/shared/log.js';
 import { applyMarkdown } from 'src/shared/text/markdown.js';
+import { formatImageRef } from 'src/agent/history.js';
 import { getNextImagePasteId, setImagePasteId } from 'src/agent/messages/imagePasteIds.js';
 import { isPlanModeInterviewPhaseEnabled } from 'src/agent/plans/planModeV2.js';
 import { getPlanFilePath } from 'src/agent/plans/plans.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
+import type { AttachNoteImage } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
 import { QuestionView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.js';
 import { formatOptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js';
 import { SubmitQuestionsView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/SubmitQuestionsView.js';
@@ -78,7 +80,7 @@ type AskUserQuestionBodyProps = PermissionRequestProps & {
   highlight: CliHighlight | null;
 };
 function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
-  const $ = _c(116);
+  const $ = _c(117);
   const {
     toolUseConfirm,
     toolUseContext,
@@ -176,6 +178,14 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   }
   const [pastedContentsByQuestion, setPastedContentsByQuestion] = useState(t6);
   const [firstImageId] = useState(() => getNextImagePasteId(toolUseContext.messages));
+  // Nothing draws from these: a note shows an image as the `[Image #N]` in its
+  // text, and submitting looks up the ones still named.
+  const noteImagesRef = useRef<Record<number, PastedContent>>({});
+  const attachNoteImage = useCallback<AttachNoteImage>((base64Image, mediaType, filename, dimensions) => {
+    const image = keepPastedImage(firstImageId, base64Image, mediaType, filename, dimensions);
+    noteImagesRef.current[image.id] = image;
+    return formatImageRef(image.id);
+  }, [firstImageId]);
   let t7;
   if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
     t7 = function onImagePaste(questionText: string, base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, _sourcePath?: string) {
@@ -367,7 +377,7 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
           annotations
         })
       };
-      const contentBlocks = await convertImagesToBlocks(allImageAttachments);
+      const contentBlocks = await convertImagesToBlocks(imagesToSend(allImageAttachments, noteImagesRef.current, annotations));
       onDone();
       toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined);
     };
@@ -526,8 +536,8 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
       t25 = $[84];
     }
     let t26;
-    if ($[85] !== answers || $[86] !== currentQuestion || $[87] !== currentQuestionIndex || $[88] !== globalContentHeight || $[89] !== globalContentWidth || $[90] !== handleCancel || $[91] !== handleFinishPlanInterview || $[92] !== handleQuestionAnswer || $[93] !== handleRespondToClaude || $[94] !== handleTabNext || $[95] !== handleTabPrev || $[96] !== hideSubmitTab || $[97] !== nextQuestion || $[98] !== planFilePath || $[99] !== questionStates || $[100] !== questions || $[101] !== setTextInputMode || $[102] !== t23 || $[103] !== t24 || $[104] !== t25 || $[105] !== updateQuestionState) {
-      t26 = <><QuestionView question={currentQuestion} questions={questions} currentQuestionIndex={currentQuestionIndex} answers={answers} questionStates={questionStates} hideSubmitTab={hideSubmitTab} minContentHeight={globalContentHeight} minContentWidth={globalContentWidth} planFilePath={planFilePath} onUpdateQuestionState={updateQuestionState} onAnswer={handleQuestionAnswer} onTextInputFocus={setTextInputMode} onCancel={handleCancel} onSubmit={nextQuestion} onTabPrev={handleTabPrev} onTabNext={handleTabNext} onRespondToClaude={handleRespondToClaude} onFinishPlanInterview={handleFinishPlanInterview} onImagePaste={t23} pastedContents={t24} onRemoveImage={t25} /></>;
+    if ($[85] !== answers || $[86] !== currentQuestion || $[87] !== currentQuestionIndex || $[88] !== globalContentHeight || $[89] !== globalContentWidth || $[90] !== handleCancel || $[91] !== handleFinishPlanInterview || $[92] !== handleQuestionAnswer || $[93] !== handleRespondToClaude || $[94] !== handleTabNext || $[95] !== handleTabPrev || $[96] !== hideSubmitTab || $[97] !== nextQuestion || $[98] !== planFilePath || $[99] !== questionStates || $[100] !== questions || $[101] !== setTextInputMode || $[102] !== t23 || $[103] !== t24 || $[104] !== t25 || $[105] !== updateQuestionState || $[116] !== attachNoteImage) {
+      t26 = <><QuestionView question={currentQuestion} questions={questions} currentQuestionIndex={currentQuestionIndex} answers={answers} questionStates={questionStates} hideSubmitTab={hideSubmitTab} minContentHeight={globalContentHeight} minContentWidth={globalContentWidth} planFilePath={planFilePath} onUpdateQuestionState={updateQuestionState} onAnswer={handleQuestionAnswer} onTextInputFocus={setTextInputMode} onCancel={handleCancel} onSubmit={nextQuestion} onTabPrev={handleTabPrev} onTabNext={handleTabNext} onRespondToClaude={handleRespondToClaude} onFinishPlanInterview={handleFinishPlanInterview} onImagePaste={t23} pastedContents={t24} onRemoveImage={t25} onAttachNoteImage={attachNoteImage} /></>;
       $[85] = answers;
       $[86] = currentQuestion;
       $[87] = currentQuestionIndex;
@@ -549,6 +559,7 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
       $[103] = t24;
       $[104] = t25;
       $[105] = updateQuestionState;
+      $[116] = attachNoteImage;
       $[106] = t26;
     } else {
       t26 = $[106];
@@ -607,6 +618,12 @@ function keepPastedImage(firstId: number, base64Image: string, mediaType?: strin
   cacheImagePath(image);
   void storeImage(image);
   return image;
+}
+/** The images on Other and the ones a note still names, in the order of their numbers. */
+function imagesToSend(onOther: PastedContent[], inNotes: Record<number, PastedContent>, annotations: Record<string, { notes?: string }>): PastedContent[] {
+  const notes = Object.values(annotations).map(annotation => annotation.notes).join('\n');
+  const named = Object.values(inNotes).filter(image => notes.includes(formatImageRef(image.id)));
+  return [...onOther, ...named].sort((a, b) => a.id - b.id);
 }
 async function convertImagesToBlocks(images: PastedContent[]): Promise<ImageBlockParam[] | undefined> {
   if (images.length === 0) return undefined;

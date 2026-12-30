@@ -12,12 +12,12 @@ import { editPromptInEditor } from 'src/terminal/input/promptEditor.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
 import { useKeybinding } from 'src/terminal/keybindings/useKeybinding.js';
-import TextInput from 'src/terminal/text-input/TextInput.js';
 import { type OptionWithDescription, Select, SelectMulti } from 'src/terminal/custom-select/index.js';
 import { Divider } from 'src/terminal/design-system/Divider.js';
 import { FilePathLink } from 'src/terminal/FilePathLink.js';
 import { PermissionRequestTitle } from 'src/permissions/ui/PermissionRequestTitle.js';
 import { normalizeNote, type OptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js';
+import { type AttachNoteImage, NoteInput } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
 import { PreviewQuestionView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.js';
 import { QuestionNavigationBar } from 'src/permissions/ui/AskUserQuestionPermissionRequest/QuestionNavigationBar.js';
 import type { QuestionState } from 'src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.js';
@@ -43,9 +43,10 @@ type Props = {
   onFinishPlanInterview: () => void;
   onImagePaste?: (base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, sourcePath?: string) => void;
   onRemoveImage?: (id: number) => void;
+  onAttachNoteImage: AttachNoteImage;
 };
 export function QuestionView(t0: Props) {
-  const $ = _c(126);
+  const $ = _c(128);
   const {
     question,
     questions,
@@ -67,7 +68,8 @@ export function QuestionView(t0: Props) {
     onFinishPlanInterview,
     onImagePaste,
     pastedContents,
-    onRemoveImage
+    onRemoveImage,
+    onAttachNoteImage
   } = t0;
   const hideSubmitTab = t1 === undefined ? false : t1;
   const isInPlanMode = useAppState(_temp) === "plan";
@@ -289,8 +291,8 @@ export function QuestionView(t0: Props) {
   const options = t7;
   if (hasAnyPreview) {
     let t8;
-    if ($[30] !== answers || $[31] !== currentQuestionIndex || $[32] !== hideSubmitTab || $[33] !== minContentHeight || $[34] !== minContentWidth || $[35] !== onAnswer || $[36] !== onCancel || $[37] !== onFinishPlanInterview || $[38] !== onRespondToClaude || $[39] !== onTabNext || $[40] !== onTabPrev || $[41] !== onTextInputFocus || $[42] !== onUpdateQuestionState || $[43] !== question || $[44] !== questionStates || $[45] !== questions) {
-      t8 = <PreviewQuestionView question={question} questions={questions} currentQuestionIndex={currentQuestionIndex} answers={answers} questionStates={questionStates} hideSubmitTab={hideSubmitTab} minContentHeight={minContentHeight} minContentWidth={minContentWidth} onUpdateQuestionState={onUpdateQuestionState} onAnswer={onAnswer} onTextInputFocus={onTextInputFocus} onCancel={onCancel} onTabPrev={onTabPrev} onTabNext={onTabNext} onRespondToClaude={onRespondToClaude} onFinishPlanInterview={onFinishPlanInterview} />;
+    if ($[30] !== answers || $[31] !== currentQuestionIndex || $[32] !== hideSubmitTab || $[33] !== minContentHeight || $[34] !== minContentWidth || $[35] !== onAnswer || $[36] !== onCancel || $[37] !== onFinishPlanInterview || $[38] !== onRespondToClaude || $[39] !== onTabNext || $[40] !== onTabPrev || $[41] !== onTextInputFocus || $[42] !== onUpdateQuestionState || $[43] !== question || $[44] !== questionStates || $[45] !== questions || $[126] !== onAttachNoteImage) {
+      t8 = <PreviewQuestionView question={question} questions={questions} currentQuestionIndex={currentQuestionIndex} answers={answers} questionStates={questionStates} hideSubmitTab={hideSubmitTab} minContentHeight={minContentHeight} minContentWidth={minContentWidth} onUpdateQuestionState={onUpdateQuestionState} onAnswer={onAnswer} onTextInputFocus={onTextInputFocus} onCancel={onCancel} onTabPrev={onTabPrev} onTabNext={onTabNext} onRespondToClaude={onRespondToClaude} onFinishPlanInterview={onFinishPlanInterview} onAttachNoteImage={onAttachNoteImage} />;
       $[30] = answers;
       $[31] = currentQuestionIndex;
       $[32] = hideSubmitTab;
@@ -307,6 +309,7 @@ export function QuestionView(t0: Props) {
       $[43] = question;
       $[44] = questionStates;
       $[45] = questions;
+      $[126] = onAttachNoteImage;
       $[46] = t8;
     } else {
       t8 = $[46];
@@ -470,9 +473,9 @@ export function QuestionView(t0: Props) {
     t23 = $[100];
   }
   let tNoteEditor;
-  if ($[114] !== columns || $[115] !== noteCursorOffset || $[116] !== noteTarget || $[117] !== notes || $[118] !== onTextInputFocus || $[119] !== onUpdateQuestionState || $[120] !== question.multiSelect || $[121] !== questionText) {
+  if ($[114] !== columns || $[115] !== noteCursorOffset || $[116] !== noteTarget || $[117] !== notes || $[118] !== onTextInputFocus || $[119] !== onUpdateQuestionState || $[120] !== question.multiSelect || $[121] !== questionText || $[127] !== onAttachNoteImage) {
     const noteLabel = `Note on "${noteTarget}":`;
-    tNoteEditor = noteTarget !== null && <Box marginTop={1} marginLeft={2} flexDirection="row" gap={1}><Text color="suggestion">{noteLabel}</Text><TextInput value={notes?.[noteTarget] ?? ""} placeholder="Add a note on this option…" onChange={value_2 => {
+    tNoteEditor = noteTarget !== null && <Box marginTop={1} marginLeft={2} flexDirection="row" gap={1}><Text color="suggestion">{noteLabel}</Text><NoteInput value={notes?.[noteTarget] ?? ""} placeholder="Add a note on this option, or paste an image…" onChange={value_2 => {
         onUpdateQuestionState(questionText, {
           notes: {
             ...notes,
@@ -482,7 +485,7 @@ export function QuestionView(t0: Props) {
       }} onSubmit={() => {
         setNoteTarget(null);
         onTextInputFocus(false);
-      }} focus={true} showCursor={true} columns={Math.max(20, columns - stringWidth(noteLabel) - 4)} cursorOffset={noteCursorOffset} onChangeCursorOffset={setNoteCursorOffset} /></Box>;
+      }} columns={Math.max(20, columns - stringWidth(noteLabel) - 4)} cursorOffset={noteCursorOffset} onChangeCursorOffset={setNoteCursorOffset} onAttachImage={onAttachNoteImage} /></Box>;
     $[114] = columns;
     $[115] = noteCursorOffset;
     $[116] = noteTarget;
@@ -491,6 +494,7 @@ export function QuestionView(t0: Props) {
     $[119] = onUpdateQuestionState;
     $[120] = question.multiSelect;
     $[121] = questionText;
+    $[127] = onAttachNoteImage;
     $[122] = tNoteEditor;
   } else {
     tNoteEditor = $[122];
