@@ -16,6 +16,8 @@ type Snapshot = { lines: string[]; cursor: Cursor }
 
 export type EditorState = {
   lines: string[]
+  /** The lines as they are on disk, which is how undo knows it is back to them. */
+  saved: string[]
   cursor: Cursor
   /** Preferred column for vertical motion (j/k), so passing a short line keeps it. */
   colDesired: number
@@ -42,8 +44,10 @@ export type EditorState = {
 const UNDO_LIMIT = 200
 
 export function createEditorState(text: string): EditorState {
+  const lines = splitLines(text)
   return {
-    lines: splitLines(text),
+    lines,
+    saved: lines,
     cursor: { row: 0, col: 0 },
     colDesired: 0,
     mode: 'normal',
@@ -56,6 +60,11 @@ export function createEditorState(text: string): EditorState {
     undo: [],
     redo: [],
   }
+}
+
+/** The buffer once it has been written to disk. */
+export function markSaved(state: EditorState): EditorState {
+  return { ...state, saved: state.lines, dirty: false }
 }
 
 /** Split file text into editable lines (a trailing newline is NOT a line). */
@@ -377,6 +386,10 @@ export function openAbove(state: EditorState): EditorState {
 
 // ── undo / redo ──────────────────────────────────────────────────────────────
 
+function differsFromSaved({ lines, saved }: EditorState): boolean {
+  return lines.length !== saved.length || lines.some((line, i) => line !== saved[i])
+}
+
 export function undo(state: EditorState): EditorState {
   if (state.undo.length === 0) {
     const s = clone(state)
@@ -389,7 +402,7 @@ export function undo(state: EditorState): EditorState {
   s.undo = s.undo.slice(0, -1)
   s.lines = snap.lines.slice()
   s.cursor = { ...snap.cursor }
-  s.dirty = true
+  s.dirty = differsFromSaved(s)
   return clamp(s)
 }
 
@@ -405,7 +418,7 @@ export function redo(state: EditorState): EditorState {
   s.redo = s.redo.slice(0, -1)
   s.lines = snap.lines.slice()
   s.cursor = { ...snap.cursor }
-  s.dirty = true
+  s.dirty = differsFromSaved(s)
   return clamp(s)
 }
 

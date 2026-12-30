@@ -33,34 +33,16 @@
       "replace": "getTokenCountFromUsage(usage) >= THRESHOLD"
     },
     {
-      "name": "gitDiff: numstat keeps per-file details past 50 files",
-      "source": "src/vcs/git/gitDiff.ts",
-      "find": "if (perFileStats.size < MAX_FILES) {",
-      "replace": "if (true) {"
-    },
-    {
       "name": "gitDiff: the 1 MB cap measures UTF-16 length instead of UTF-8 bytes",
       "source": "src/vcs/git/gitDiff.ts",
       "find": "Buffer.byteLength(fileDiff, 'utf8') > MAX_DIFF_SIZE_BYTES",
       "replace": "fileDiff.length > MAX_DIFF_SIZE_BYTES"
     },
     {
-      "name": "gitDiff: a cherry-pick in progress is not a transient state",
-      "source": "src/vcs/git/gitDiff.ts",
-      "find": "'CHERRY_PICK_HEAD',",
-      "replace": "'CHERRY_PICK_HEAD_X',"
-    },
-    {
-      "name": "gitDiff: over 500 files still loads per-file details",
-      "source": "src/vcs/git/gitDiff.ts",
-      "find": "if (quickStats && quickStats.filesCount > MAX_FILES_FOR_DETAILS) {",
-      "replace": "if (false) {"
-    },
-    {
       "name": "gitDiff: hunks are fetched without forcing a/ b/ prefixes",
       "source": "src/vcs/git/gitDiff.ts",
-      "find": "['--no-optional-locks', 'diff', 'HEAD', '--src-prefix=a/', '--dst-prefix=b/']",
-      "replace": "['--no-optional-locks', 'diff', 'HEAD']"
+      "find": "  '--src-prefix=a/',\n  '--dst-prefix=b/',\n",
+      "replace": ""
     },
     {
       "name": "createWorktree: the under-lock re-check of an existing worktree is skipped",

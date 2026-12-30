@@ -698,13 +698,19 @@ const applyBorderStyles = (
   resolvedStyle?: Styles,
 ): void => {
   // resolvedStyle is the full current style (already set on the DOM node).
-  // style may be a diff with only changed properties. For border side props,
-  // we need the resolved value because `borderStyle` in a diff may not include
-  // unchanged border side values (e.g. borderTop stays false but isn't in the diff).
+  // style may be a diff with only changed properties, a removed one being
+  // undefined there. Every edge is read from the resolved style, by the rule
+  // renderBorder draws with: a side is there unless it is false.
   const resolved = resolvedStyle ?? style
 
-  if ('borderStyle' in style) {
-    const borderWidth = style.borderStyle ? 1 : 0
+  if (
+    'borderStyle' in style ||
+    'borderTop' in style ||
+    'borderBottom' in style ||
+    'borderLeft' in style ||
+    'borderRight' in style
+  ) {
+    const borderWidth = resolved.borderStyle ? 1 : 0
 
     node.setBorder(
       LayoutEdge.Top,
@@ -722,22 +728,6 @@ const applyBorderStyles = (
       LayoutEdge.Right,
       resolved.borderRight !== false ? borderWidth : 0,
     )
-  } else {
-    // Handle individual border property changes (when only borderX changes without borderStyle).
-    // Skip undefined values — they mean the prop was removed or never set,
-    // not that a border should be enabled.
-    if ('borderTop' in style && style.borderTop !== undefined) {
-      node.setBorder(LayoutEdge.Top, style.borderTop === false ? 0 : 1)
-    }
-    if ('borderBottom' in style && style.borderBottom !== undefined) {
-      node.setBorder(LayoutEdge.Bottom, style.borderBottom === false ? 0 : 1)
-    }
-    if ('borderLeft' in style && style.borderLeft !== undefined) {
-      node.setBorder(LayoutEdge.Left, style.borderLeft === false ? 0 : 1)
-    }
-    if ('borderRight' in style && style.borderRight !== undefined) {
-      node.setBorder(LayoutEdge.Right, style.borderRight === false ? 0 : 1)
-    }
   }
 }
 

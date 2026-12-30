@@ -232,6 +232,17 @@ describe('diff rendering', () => {
     expect(out).not.toContain('git diff -- <path>')
   })
 
+  test('a file two commits touch has the hunks of each under its own', () => {
+    // Asking for that one file would pivot to the same table.
+    const second = makeDiff('src/a.ts', 1, 3).replaceAll('added line', 'second commit')
+    const out = summarizeGitOutput('git show A B', `${makeDiff('src/a.ts', 14, 5)}\n${second}\n`)
+    const [, first, last] = out.split(/^src\/a\.ts /m)
+    expect(first).toContain('added line')
+    expect(first).not.toContain('second commit')
+    expect(last).toContain('second commit 0-2')
+    expect(last).not.toContain('added line')
+  })
+
   test('git show routes through the same renderer', () => {
     const diff = makeDiff('src/a.ts', 40, 8)
     expect(summarizeGitOutput('git show HEAD', diff)).toBe(

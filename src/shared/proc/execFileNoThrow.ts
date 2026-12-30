@@ -256,11 +256,7 @@ export function execFileNoThrowWithCwd(
       void resolve(result)
     }
 
-    const appendOutput = (
-      chunk: string | Buffer,
-      target: 'stdout' | 'stderr',
-    ) => {
-      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+    const appendOutput = (text: string, target: 'stdout' | 'stderr') => {
       combinedBufferSize += Buffer.byteLength(text, 'utf8')
       if (combinedBufferSize > maxBuffer) {
         child.kill()
@@ -280,8 +276,10 @@ export function execFileNoThrowWithCwd(
       }
     }
 
-    child.stdout?.on('data', chunk => appendOutput(chunk, 'stdout'))
-    child.stderr?.on('data', chunk => appendOutput(chunk, 'stderr'))
+    // Decoded by the stream: chunk by chunk, a character split between two of
+    // them would come out as two broken ones.
+    child.stdout?.setEncoding('utf8').on('data', text => appendOutput(text, 'stdout'))
+    child.stderr?.setEncoding('utf8').on('data', text => appendOutput(text, 'stderr'))
 
     child.once('spawn', () => {
       if (stdinMode === 'pipe' && child.stdin) {

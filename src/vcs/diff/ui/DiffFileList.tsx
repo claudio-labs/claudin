@@ -31,10 +31,10 @@ type Props = {
   /** Left-pane content width. */
   width: number
   /**
-   * Optional per-path git status (relative path → color). When set, matching
+   * Optional per-path git status (relative path → tint). When set, matching
    * file rows are tinted (used by /explorer; /diff leaves it undefined).
    */
-  statusByPath?: Map<string, string>
+  statusByPath?: Map<string, TextColor>
   /**
    * Indent file rows by the folder caret width so file names line up under
    * sibling folder names (a real file tree). /explorer sets this; /diff (where
@@ -95,14 +95,7 @@ export function DiffFileList({
         width={width}
         glyphs={glyphs}
         alignFiles={alignFiles}
-        statusColor={
-          row.kind === 'file'
-            ? // The map is only ever filled with theme colour names (see
-              // STATUS_COLORS in ExplorerDialog); its declared value type is
-              // the wider `string` because the Map is built there.
-              (statusByPath?.get(row.file.path) as TextColor)
-            : undefined
-        }
+        statusColor={row.kind === 'file' ? statusByPath?.get(row.file.path) : undefined}
       />,
     )
   }

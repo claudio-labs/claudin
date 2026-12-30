@@ -62,6 +62,8 @@ export async function mountScreen(node: React.ReactNode, columns = 120): Promise
     stdout: stdout as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
     patchConsole: false,
+    // As the REPL mounts it: otherwise Ink takes ctrl+c before the screen does.
+    exitOnCtrlC: false,
   })
   root.render(
     <AppStateProvider>
