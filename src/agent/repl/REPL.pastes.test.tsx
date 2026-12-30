@@ -96,6 +96,21 @@ function askingTurn({ asks = [ask('Which one?')], start, landed, results, answer
   }
 }
 
+/** Another agent's request behind the one on screen; how it ends goes in `answered`. */
+function queueBehind(question: string, answered: string[]): void {
+  getLeaderToolUseConfirmQueue()!(queue => [
+    ...queue,
+    {
+      ...queue[0]!,
+      toolUseID: 'toolu_teammate',
+      input: ask(question).input,
+      onAbort: () => void answered.push('abort'),
+      onReject: () => void answered.push('reject'),
+      onAllow: () => void answered.push('allow'),
+    },
+  ])
+}
+
 /** How many times the last request to the model says `word`. */
 const timesSent = (word: string): number =>
   JSON.stringify(env.model.calls.at(-1)!.messages).split(word).length - 1
@@ -247,17 +262,7 @@ describe('<REPL> the question after one whose answer was slow', () => {
       await submitPrompt(repl, 'ask me')
       await repl.waitFor(f => f.includes('Which one?'), 'the question')
       const answered: string[] = []
-      getLeaderToolUseConfirmQueue()!(queue => [
-        ...queue,
-        {
-          ...queue[0]!,
-          toolUseID: 'toolu_teammate',
-          input: ask('What does the teammate do?').input,
-          onAbort: () => void answered.push('abort'),
-          onReject: () => void answered.push('reject'),
-          onAllow: () => void answered.push('allow'),
-        },
-      ])
+      queueBehind('What does the teammate do?', answered)
       await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
       repl.write('\x16')
       await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
@@ -266,6 +271,117 @@ describe('<REPL> the question after one whose answer was slow', () => {
       await repl.waitFor(f => f.includes('What does the teammate do?'), "the teammate's question")
       await repl.pressUntil(KEY.enter, () => answered.length > 0, 'its answer')
       expect(answered).toEqual(['allow'])
+    } finally {
+      clipboard.mockRestore()
+    }
+  }, 30_000)
+
+  test("is another agent's, and what is typed while the first is on its way does not answer it", async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const read = gate()
+    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
+      await read.promise
+      return { base64: RED, mediaType: 'image/png' }
+    })
+    env.model.next(askingTurn({ answer: 'got the example' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the question')
+      const answered: string[] = []
+      queueBehind('What does the teammate do?', answered)
+      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+      repl.write('\x16')
+      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
+
+      // One more thing to say, with the image landing in the middle of it.
+      repl.write('n')
+      await repl.waitFor(f => f.includes('Note on "Alpha"'), 'the note again')
+      read.open()
+      await Bun.sleep(100)
+      repl.write('2')
+      await repl.waitFor(f => f.includes('[Image #1]2'), 'what was typed')
+      repl.write(KEY.enter)
+      await repl.waitFor(f => !f.includes('Note on'), 'the note saved')
+      expect(answered).toEqual([])
+      await repl.pressUntil(KEY.enter, f => f.includes('What does the teammate do?'), "the teammate's question")
+      expect(answered).toEqual([])
+    } finally {
+      clipboard.mockRestore()
+    }
+  }, 30_000)
+
+  test("is another agent's, and stays when the first was withdrawn and its answer still lands", async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const read = gate()
+    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
+      await read.promise
+      return { base64: RED, mediaType: 'image/png' }
+    })
+    const results: UserMessage[] = []
+    env.model.next(askingTurn({ results, answer: 'got the example' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the question')
+      const answered: string[] = []
+      queueBehind('What does the teammate do?', answered)
+      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+      repl.write('\x16')
+      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
+      // As a hook or the remote control does when it answers first.
+      getLeaderToolUseConfirmQueue()!(queue => queue.slice(1))
+      await repl.waitFor(f => f.includes('What does the teammate do?'), "the teammate's question")
+      read.open()
+      await repl.waitUntil(() => results.length === 1, 'the late answer')
+      await Bun.sleep(50)
+      expect(repl.frame()).toContain('What does the teammate do?')
+      await repl.pressUntil(KEY.enter, () => answered.length > 0, 'its answer')
+      expect(answered).toEqual(['allow'])
+    } finally {
+      clipboard.mockRestore()
+    }
+  }, 30_000)
+
+  test('can be taken back in the dialog that ctrl+o brings back', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const read = gate()
+    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
+      await read.promise
+      return { base64: RED, mediaType: 'image/png' }
+    })
+    const results: UserMessage[] = []
+    env.model.next(askingTurn({ results, answer: 'got the answer' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the question')
+      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+      repl.write('\x16')
+      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
+      repl.write(KEY.ctrlO)
+      await repl.waitFor(f => !f.includes('Which one?'), 'the transcript')
+      repl.write(KEY.ctrlO)
+      await repl.waitFor(f => f.includes('Reading pasted images before sending…'), 'the question, still on its way')
+      repl.write(KEY.down)
+      await repl.waitFor(f => !f.includes('Reading pasted images'), 'the answer taken back')
+      read.open()
+      await Bun.sleep(100)
+      expect(results).toEqual([])
+      await repl.pressUntil(KEY.enter, f => f.includes('got the answer'), 'the answer')
+      expect(JSON.stringify(results[0]?.message.content)).toContain('=\\"Beta\\"')
     } finally {
       clipboard.mockRestore()
     }

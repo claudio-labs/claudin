@@ -2,6 +2,8 @@ import { formatImageRef } from 'src/agent/history.js'
 import type { PastedContent } from 'src/platform/config/config.js'
 import type { OptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js'
 
+const MARKERS_RE = /\[Image #\d+\]/g
+
 /** What stands in a note for an image pasted there. */
 export type NoteMarker = {
   /** `[Image #N]` */
@@ -27,29 +29,31 @@ export function withoutMarker(notes: OptionNotes, { marker, gap, typed }: NoteMa
   )
 }
 
+/** The images the notes still name. */
+export function imagesNamedIn(notesByQuestion: Record<string, OptionNotes>, pasted: NoteImage[]): NoteImage[] {
+  const text = Object.values(notesByQuestion).flatMap(notes => Object.values(notes)).join('\n')
+  return pasted.filter(({ marker }) => text.includes(marker))
+}
+
 /**
- * The notes, by question, and the images they still name, once those were
- * read. A marker with no image behind it goes back to what was typed.
+ * The notes, by question, and the images they name, once those were read. A
+ * marker with no image behind it goes back to what was typed.
  */
 export async function settleNoteImages(
   notesByQuestion: Record<string, OptionNotes>,
-  pasted: NoteImage[],
+  named: NoteImage[],
 ): Promise<{ notesByQuestion: Record<string, OptionNotes>; images: PastedContent[] }> {
-  const settled = { ...notesByQuestion }
+  let settled = notesByQuestion
   const images: PastedContent[] = []
-  for (const noteImage of pasted) {
-    const naming = Object.keys(settled).filter(question =>
-      Object.values(settled[question]!).some(note => note.includes(noteImage.marker)),
-    )
-    if (naming.length === 0) continue
+  for (const noteImage of named) {
     const read = await noteImage.image
     if (read) {
       images.push(read)
       continue
     }
-    for (const question of naming) {
-      settled[question] = withoutMarker(settled[question]!, noteImage)
-    }
+    settled = Object.fromEntries(
+      Object.entries(settled).map(([question, notes]) => [question, withoutMarker(notes, noteImage)]),
+    )
   }
   return { notesByQuestion: settled, images }
 }
@@ -64,4 +68,28 @@ export function addImagePaths(notes: string | undefined, images: PastedContent[]
       sourcePath ? text?.replaceAll(formatImageRef(id), () => `[Image #${id}: ${sourcePath}]`) : text,
     notes,
   )
+}
+
+/**
+ * Where the cursor of a note goes when a marker went back to what was typed.
+ * Past the marker, it keeps its distance to the end. Before it, only the gap
+ * put there with the marker can have gone.
+ */
+export function cursorAfterLoss(before: string, after: string, offset: number): number {
+  const lost = before.match(MARKERS_RE)?.find(marker => !after.includes(marker)) ?? ''
+  if (offset > before.indexOf(lost)) return Math.max(0, after.length - (before.length - offset))
+  return after.startsWith(before.slice(0, offset)) ? offset : offset - 1
+}
+
+/**
+ * The nearer end of the marker the cursor is inside of, if it is in one. Up and
+ * down can leave it there, where the next key would break the marker, and its
+ * image would not be sent.
+ */
+export function cursorOutOfMarkers(note: string, offset: number): number {
+  for (const { 0: marker, index: start } of note.matchAll(MARKERS_RE)) {
+    const end = start + marker.length
+    if (offset > start && offset < end) return offset - start < end - offset ? start : end
+  }
+  return offset
 }

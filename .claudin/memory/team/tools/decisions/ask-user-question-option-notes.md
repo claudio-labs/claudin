@@ -47,10 +47,12 @@ imagem de exemplo"):
   `toolExecution`. Numbered by position, a deleted image shifted the labels and the transcript drew the
   wrong file.
 - "Chat about this" and "Skip interview" send no notes, so no note images either.
-- While its images are read the dialog stays up, with a line under it, and the last answer sent counts
-  (`useSendAnswer.ts`). The dialog on screen takes only its own request off the REPL's queue, told apart by
-  its `onAllow`: `onDone` used to take the first one, so two Enters closed two dialogs, and the request
-  behind the second was never answered.
+- While its images are read the dialog stays up, with a line under it, and any key in it takes the answer
+  back, to be sent again with Enter (`useSendAnswer.ts`). A dialog must not close under someone typing: the
+  next keys go to the request behind it, and a "2" typed in a note approved another agent's command.
+- The dialog on screen takes only its own request off the REPL's queue, told apart by its `onAllow`.
+  `onDone` used to take the first one, so two Enters closed two dialogs, and the request behind the second
+  was never answered.
 - Probes: `askUserQuestionImages.json` for the notes, `pasteNumbers.json` for the count.
 
 **Rejected:**

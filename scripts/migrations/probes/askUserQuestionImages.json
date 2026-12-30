@@ -47,14 +47,14 @@
     {
       "name": "an image deleted from its note is waited for and sent",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
-      "find": "    if (naming.length === 0) continue\n",
-      "replace": ""
+      "find": "  return pasted.filter(({ marker }) => text.includes(marker))\n",
+      "replace": "  return pasted\n"
     },
     {
       "name": "a marker with no image behind it is sent",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
-      "find": "      settled[question] = withoutMarker(settled[question]!, noteImage)\n",
-      "replace": ""
+      "find": "[question, withoutMarker(notes, noteImage)]",
+      "replace": "[question, notes]"
     },
     {
       "name": "the path of a dropped image does not reach the model",
@@ -142,15 +142,15 @@
     },
     {
       "name": "the cursor is left inside a path that comes back",
-      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "      if (offset > start) return Math.max(0, value.length - (before.length - offset));\n",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "  if (offset > before.indexOf(lost)) return Math.max(0, after.length - (before.length - offset))\n",
       "replace": ""
     },
     {
       "name": "the cursor moves for a marker that was after it",
-      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "      if (offset > start) return ",
-      "replace": "      if (offset >= 0) return "
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "  if (offset > before.indexOf(lost)) return ",
+      "replace": "  if (offset >= 0) return "
     },
     {
       "name": "what the external editor saved is lost",
@@ -179,13 +179,13 @@
     {
       "name": "an answer overtaken by another is sent too",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/useSendAnswer.ts",
-      "find": "      if (isLast()) deliver()\n",
-      "replace": "      deliver()\n"
+      "find": "        if (isOnItsWay()) deliver()\n",
+      "replace": "        deliver()\n"
     },
     {
       "name": "the dialog does not say it is waiting",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/useSendAnswer.ts",
-      "find": "      if (isLast()) setIsReadingImages(true)\n",
+      "find": "        if (isOnItsWay()) setIsReadingImages(true)\n",
       "replace": ""
     },
     {
@@ -220,21 +220,63 @@
     },
     {
       "name": "an arrow leaves the cursor inside a marker",
-      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "      if (cursorOffset > start && cursorOffset < end) setCursorOffset(cursorOffset - start < end - cursorOffset ? start : end);\n",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "    if (offset > start && offset < end) return offset - start < end - offset ? start : end\n",
       "replace": ""
     },
     {
       "name": "a marker that goes as it came leaves the cursor behind",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "? offset : offset - 1;\n    });\n  });\n",
-      "replace": "? offset : offset - 1;\n    });\n  }, [value]);\n"
+      "find": "    if (offset !== cursorOffset) setCursorOffset(offset);\n  });\n",
+      "replace": "    if (offset !== cursorOffset) setCursorOffset(offset);\n  }, [value]);\n"
     },
     {
       "name": "the cursor forgets the space that went with the marker",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "? offset : offset - 1\n",
+      "replace": "? offset : offset\n"
+    },
+    {
+      "name": "a lost marker sends the cursor to the end of the next one",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "? offset : offset - 1;\n",
-      "replace": "? offset : offset;\n"
+      "find": "cursorOutOfMarkers(value, kept)",
+      "replace": "cursorOutOfMarkers(value, cursorOffset)"
+    },
+    {
+      "name": "a key in the dialog leaves the answer on its way",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "  useInput(onKey);\n",
+      "replace": "  useInput(() => {});\n"
+    },
+    {
+      "name": "the dialog hears a key before the answer is taken back",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "<>{keyListener}{t26}{readingImages}</>",
+      "replace": "<>{t26}{readingImages}{keyListener}</>"
+    },
+    {
+      "name": "the review hears a key before the answer is taken back",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "<>{keyListener}{t23}{readingImages}</>",
+      "replace": "<>{t23}{readingImages}{keyListener}</>"
+    },
+    {
+      "name": "an answer with no image can be taken back",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/useSendAnswer.ts",
+      "find": "    if (onTheirWay.get(request)?.hasImages) onTheirWay.delete(request)\n",
+      "replace": "    onTheirWay.delete(request)\n"
+    },
+    {
+      "name": "the dialog ctrl+o brings back does not know of the answer",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/useSendAnswer.ts",
+      "find": "useState(() => onTheirWay.get(request)?.hasImages ?? false)",
+      "replace": "useState(false)"
+    },
+    {
+      "name": "closing the note of an answer taken back sends it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx",
+      "find": "    if (selectedValue && !hideSubmitTab) {\n",
+      "replace": "    if (selectedValue) {\n"
     }
   ]
 }

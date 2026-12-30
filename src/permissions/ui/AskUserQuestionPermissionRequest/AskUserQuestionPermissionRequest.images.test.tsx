@@ -300,19 +300,19 @@ describe('AskUserQuestion dialog — an image in a note', () => {
     }
   })
 
-  test('the external editor leaves the cursor past the marker, where typing goes on', async () => {
+  test('the external editor leaves the cursor at the end, where typing goes on', async () => {
     const spies = [
       spyOn(editor, 'getExternalEditor').mockReturnValue('vim'),
-      spyOn(promptEditor, 'editPromptInEditor').mockImplementation(text => ({ content: `see: ${text}` })),
+      spyOn(promptEditor, 'editPromptInEditor').mockImplementation(text => ({ content: `see ${text} here` })),
     ]
     const dialog = await mountAskDialog([question()])
     try {
       await dialog.press('n')
       await drop(dialog, red, '[Image #1]')
       await dialog.press('\x18', '\x05')
-      await dialog.waitForText('see: [Image #1]')
-      await dialog.press(' ', 'o', 'k')
-      await dialog.waitForText('see: [Image #1] ok')
+      await dialog.waitForText('see [Image #1] here')
+      await dialog.press('!')
+      await dialog.waitForText('see [Image #1] here!')
     } finally {
       for (const spy of spies) spy.mockRestore()
       await dialog.cleanup()
@@ -372,6 +372,64 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
     }
   })
 
+  // The dialog must not close under someone typing: the next keys would go to
+  // the one behind it, and could approve a command.
+  for (const [what, asked, keys] of [
+    ['a note is opened', [question()], ['n']],
+    ['a note is opened in a question with previews', [PREVIEWED], ['n']],
+    ['an arrow is pressed', [question()], [KEY.down]],
+    ['an arrow is pressed in a question with previews', [PREVIEWED], [KEY.down]],
+    ['text is typed on Other', [question()], [KEY.down, KEY.down, 'x']],
+    ['an arrow is pressed in the review', [question(), SECOND], [KEY.down]],
+    ['the question before is opened from the review', [question(), SECOND], [KEY.left]],
+  ] as const) {
+    test(`takes the answer back, and is not sent, once ${what}`, async () => {
+      const reads = holdReads()
+      const dialog = await mountAskDialog([...asked])
+      try {
+        await dialog.press('n', KEY.ctrlV, KEY.enter, KEY.enter)
+        if (asked.length > 1) {
+          await dialog.waitForText('Which two?')
+          await dialog.press(KEY.enter)
+          await dialog.waitForText('Review your answers')
+          await dialog.press(KEY.enter)
+        }
+        await dialog.waitForText('Reading pasted images before sending…')
+        await dialog.press(...keys)
+        expect(dialog.frame()).not.toContain('Reading pasted images')
+        reads.land(RED_FILE)
+        await Bun.sleep(50)
+        expect(dialog.allowed).toEqual([])
+        expect(dialog.doneCount()).toBe(0)
+      } finally {
+        reads.restore()
+        await dialog.cleanup()
+      }
+    })
+  }
+
+  test('is sent with what was typed since, by another Enter', async () => {
+    const reads = holdReads()
+    const dialog = await mountAskDialog([PREVIEWED])
+    try {
+      await dialog.press('n', KEY.ctrlV, KEY.enter, KEY.enter)
+      await dialog.waitForText('Reading pasted images before sending…')
+      await dialog.press('n', ' ', '2')
+      reads.land(RED_FILE)
+      await dialog.press('x', KEY.enter)
+      // That only saved the note.
+      await Bun.sleep(50)
+      expect(dialog.allowed).toEqual([])
+      await dialog.press(KEY.enter)
+      const call = await waitForAllow(dialog)
+      expect(call.annotations?.['Which layout?']?.notes).toBe(`"Grid": [Image #1: ${red}] 2x`)
+      expect(sentImages(call.contentBlocks)).toEqual([RED])
+    } finally {
+      reads.restore()
+      await dialog.cleanup()
+    }
+  })
+
   test('leaves alone the note written meanwhile on another option', async () => {
     const reads = holdReads()
     const dialog = await mountAskDialog([question()])
@@ -407,6 +465,19 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
       expect(call.contentBlocks).toBeUndefined()
     } finally {
       reads.restore()
+      await dialog.cleanup()
+    }
+  })
+})
+
+describe('AskUserQuestion dialog — an answer with no image', () => {
+  test('goes even if more keys come with its Enter', async () => {
+    const dialog = await mountAskDialog([question()])
+    try {
+      await dialog.press(`${KEY.enter}${KEY.down}n`)
+      const call = await waitForAllow(dialog)
+      expect(call.answers).toEqual({ 'Which one?': 'Alpha' })
+    } finally {
       await dialog.cleanup()
     }
   })
@@ -487,6 +558,22 @@ describe('AskUserQuestion dialog — the cursor when no image is found', () => {
 })
 
 describe('AskUserQuestion dialog — a marker with no image behind it', () => {
+  test('leaves the cursor where it was when the text after it names an image', async () => {
+    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockResolvedValue(null)
+    const dialog = await mountAskDialog([question()])
+    try {
+      await dialog.press('n', ...'look at')
+      await drop(dialog, red, 'look at [Image #1]')
+      await dialog.press(KEY.ctrlA, ...Array(4).fill(KEY.right), KEY.ctrlV)
+      await waitForCondition(() => clipboard.mock.calls.length === 1 && !dialog.frame().includes('[Image #2]'), { label: 'the marker gone' })
+      await dialog.press('X')
+      await dialog.waitForText('Note on "Alpha": lookX at [Image #1]')
+    } finally {
+      clipboard.mockRestore()
+      await dialog.cleanup()
+    }
+  })
+
   test('takes nothing from the marker of the image after it', async () => {
     const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockResolvedValue(null)
     const dialog = await mountAskDialog([question()])

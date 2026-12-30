@@ -1,5 +1,6 @@
 import { isAbsolute } from 'path';
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { cursorAfterLoss, cursorOutOfMarkers } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js';
 import { getExternalEditor } from 'src/shared/editor.js';
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js';
 import { asImageFilePath, getImageFromClipboard, type ImageWithDimensions, tryReadImageFromPath } from 'src/terminal/image/imagePaste.js';
@@ -29,7 +30,6 @@ type Props = {
 };
 const WORD_BEFORE_RE = /\S$/;
 const SPACE_AFTER_RE = /\s$/;
-const MARKERS_RE = /\[Image #\d+\]/g;
 function isDroppedImage(path: string): boolean {
   const file = asImageFilePath(path);
   return file !== null && isAbsolute(file);
@@ -54,32 +54,14 @@ export function NoteInput({
     written.current = text;
     onChange(text);
   };
-  // Text this input did not write is a marker gone back to what was typed. Past
-  // it, the cursor keeps its distance to the end of the note. Before it, it
-  // stays, but for the gap that went with the marker. Not only when `value`
-  // changes: a marker can go in the same commit that brought it.
+  // On every commit: a marker can go in the one that brought it, and `value` is
+  // then what it was. Text not written here is a marker gone back.
   useLayoutEffect(() => {
-    const before = written.current;
-    if (value === before) return;
+    const kept = value === written.current ? cursorOffset : cursorAfterLoss(written.current, value, cursorOffset);
     written.current = value;
-    const gone = before.match(MARKERS_RE)?.find(marker => !value.includes(marker)) ?? '';
-    const start = before.indexOf(gone);
-    setCursorOffset(offset => {
-      if (offset > start) return Math.max(0, value.length - (before.length - offset));
-      return value.startsWith(before.slice(0, offset)) ? offset : offset - 1;
-    });
+    const offset = cursorOutOfMarkers(value, kept);
+    if (offset !== cursorOffset) setCursorOffset(offset);
   });
-  // As in the prompt: up and down can leave the cursor inside a marker, where
-  // the next key would break it and its image would not be sent.
-  useLayoutEffect(() => {
-    for (const {
-      0: marker,
-      index: start
-    } of value.matchAll(MARKERS_RE)) {
-      const end = start + marker.length;
-      if (cursorOffset > start && cursorOffset < end) setCursorOffset(cursorOffset - start < end - cursorOffset ? start : end);
-    }
-  }, [value, cursorOffset]);
   // While a note is typed, Esc belongs to it: it would cancel the whole turn.
   useRegisterOverlay('option-note');
   const gap = WORD_BEFORE_RE.test(value.slice(0, cursorOffset)) ? ' ' : '';
