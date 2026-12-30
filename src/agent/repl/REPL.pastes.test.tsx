@@ -1,15 +1,15 @@
 /**
- * What is pasted keeps its own `#N` through a live <REPL> (replLiveHarness.tsx)
- * and the real tool execution: an image in a question's note, from the dialog
- * to the model and the transcript, and a text in a prompt that is not new. The
+ * What is pasted, through a live <REPL> (replLiveHarness.tsx) and the real tool
+ * execution: an image in a question's note, from the dialog to the model and
+ * the transcript, and the `#N` of each paste in a prompt that is not new. The
  * dialog alone is in AskUserQuestionPermissionRequest.images.test.tsx.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createAssistantMessage } from 'src/agent/messages/messages.js'
+import { createAssistantMessage, createUserMessage } from 'src/agent/messages/messages.js'
 import {
   type FakeTurn,
   type Gate,
@@ -30,6 +30,8 @@ import {
   settleHighlighter,
 } from 'src/permissions/ui/AskUserQuestionPermissionRequest/__testutils__/askDialogHarness.js'
 import type { UserMessage } from 'src/shared/types/message.js'
+import * as imagePaste from 'src/terminal/image/imagePaste.js'
+import * as imageResizer from 'src/terminal/image/imageResizer.js'
 import { clearStoredImagePaths, getStoredImagePath } from 'src/terminal/image/imageStore.js'
 import { AskUserQuestionTool } from 'src/tools/AskUserQuestionTool/AskUserQuestionTool.js'
 
@@ -43,37 +45,53 @@ const drop = (name: string): string => paste(join(dir, name))
 /** A paste long enough to be folded into a `[Pasted text #N]`. */
 const pasteLong = (word: string): string => paste(`${word} `.repeat(300))
 
-const ASK = {
+const ask = (question: string, preview?: string) => ({
   type: 'tool_use',
-  id: 'toolu_ask',
+  id: `toolu_${question}`,
   name: AskUserQuestionTool.name,
   input: {
     questions: [
       {
-        question: 'Which one?',
+        question,
         header: 'Pick',
         multiSelect: false,
         options: [
-          { label: 'Alpha', description: 'first choice' },
-          { label: 'Beta', description: 'second choice' },
+          { label: 'Alpha', description: 'first choice', preview },
+          { label: 'Beta', description: 'second choice', preview },
         ],
       },
     ],
   },
-} as const
+})
 
-/** A turn that asks the question, runs it once `start` opens, and answers. */
-function askingTurn(options: { start?: Gate; landed?: Gate; results?: UserMessage[]; answer: string }): FakeTurn {
+type AskingTurn = {
+  asks?: ReturnType<typeof ask>[]
+  start?: Gate
+  landed?: Gate
+  results?: UserMessage[]
+  answer: string
+}
+
+/** A turn that asks, all the questions at once, when `start` opens, and answers. */
+function askingTurn({ asks = [ask('Which one?')], start, landed, results, answer }: AskingTurn): FakeTurn {
   return async function* (params) {
-    await options.start?.promise
-    const asked = createAssistantMessage({ content: [ASK] as never })
+    await start?.promise
+    const asked = createAssistantMessage({ content: asks as never })
     yield asked
-    for await (const { message } of runToolUse(ASK as never, asked, params.canUseTool, params.toolUseContext)) {
-      await options.landed?.promise
-      if (message.type === 'user') options.results?.push(message)
-      yield message as QueryEvent
+    const answered = asks.map(async use => {
+      const messages: QueryEvent[] = []
+      for await (const { message } of runToolUse(use as never, asked, params.canUseTool, params.toolUseContext)) {
+        if (message.type === 'user') results?.push(message)
+        messages.push(message as QueryEvent)
+      }
+      return messages
+    })
+    for (const messages of answered) {
+      const landing = await messages
+      await landed?.promise
+      yield* landing
     }
-    yield createAssistantMessage({ content: options.answer })
+    yield createAssistantMessage({ content: answer })
   }
 }
 
@@ -117,7 +135,7 @@ describe('<REPL> an image pasted in a question\'s note', () => {
     const [result] = results
     expect(result?.imagePasteIds).toEqual([2])
     expect(result?.message.content).toEqual([
-      expect.objectContaining({ type: 'tool_result', content: expect.stringMatching(/user notes: "Alpha": .*\[Image #2\]/) }),
+      expect.objectContaining({ type: 'tool_result', content: expect.stringMatching(/user notes: "Alpha": \[Image #2: .*blue\.png\]/) }),
       { type: 'image', source: { type: 'base64', media_type: 'image/png', data: BLUE } },
     ])
     expect(repl.frame()).toMatch(/⎿ "Alpha": .*\[Image #2\]\n\s+⎿ \[Image #2\]/)
@@ -132,6 +150,73 @@ describe('<REPL> an image pasted in a question\'s note', () => {
     repl.write(pasteLong('LONG'))
     await repl.waitFor(f => f.includes('[Pasted text #4]'), 'the text after the image')
   }, 30_000)
+
+  test('is saved by Esc in a preview question, which goes on', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const results: UserMessage[] = []
+    env.model.next(askingTurn({ asks: [ask('Which one?', 'PREVIEW')], results, answer: 'got the example' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    await waitIdle(repl)
+    await submitPrompt(repl, 'ask me')
+    await repl.waitFor(f => f.includes('Which one?'), 'the dialog')
+    await repl.pressUntil('n', f => f.includes('Add a note or an image…'), 'the note')
+    repl.write(drop('red.png'))
+    await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+    repl.write(KEY.escape)
+    // A bare Esc is only read as the key once no sequence follows it.
+    await Bun.sleep(300)
+    await repl.pressUntil(KEY.enter, f => f.includes('got the example'), 'the answer')
+    expect(results[0]?.imagePasteIds).toEqual([1])
+  }, 30_000)
+
+  test('does not take the next question with it when Enter is pressed twice', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const converted = gate()
+    const convert = spyOn(imageResizer, 'maybeResizeAndDownsampleImageBlock').mockImplementation(async block => {
+      await converted.promise
+      return { block }
+    })
+    env.model.next(askingTurn({ asks: [ask('Which one?'), ask('Which two?')], answer: 'got both' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the first question')
+      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+      repl.write(drop('red.png'))
+      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+      await repl.pressUntil(KEY.enter, f => !f.includes('Note on'), 'the note saved')
+      for (const calls of [1, 2]) {
+        repl.write(KEY.enter)
+        await repl.waitUntil(() => convert.mock.calls.length === calls, 'the answer on its way')
+      }
+      converted.open()
+      await repl.waitFor(f => f.includes('Which two?'), 'the second question')
+      await repl.pressUntil(KEY.enter, f => f.includes('got both'), 'the answer')
+    } finally {
+      convert.mockRestore()
+    }
+  }, 30_000)
+})
+
+describe('<REPL> the prompt of a resumed conversation', () => {
+  for (const [what, message, next] of [
+    ['the images it kept the numbers of', createUserMessage({ content: 'look', imagePasteIds: [4] }), 5],
+    ['the ones only its text names', createUserMessage({ content: [{ type: 'text', text: 'look at [Image #7]' }] }), 8],
+  ] as const) {
+    test(`counts on from ${what}`, async () => {
+      clearStoredImagePaths()
+      const repl = await mountLiveRepl({ initialMessages: [message] })
+      await waitIdle(repl)
+      repl.write(drop('red.png'))
+      await repl.waitFor(f => /❯\s\[Image #\d\]/.test(f), 'the image in the prompt')
+      expect(repl.frame()).toMatch(new RegExp(`❯\\s\\[Image #${next}\\]`))
+    }, 30_000)
+  }
 })
 
 describe('<REPL> a text pasted in a prompt that already holds one', () => {
@@ -162,6 +247,40 @@ describe('<REPL> a text pasted in a prompt that already holds one', () => {
     await waitIdle(repl)
     repl.write(pasteLong('THIRD'))
     await repl.waitFor(f => f.includes('[Pasted text #3]'), 'the next prompt')
+  }, 30_000)
+
+  test('an image that lands after the prompt was recalled does not take its number', async () => {
+    clearStoredImagePaths()
+    env.model.next(async function* () {
+      yield createAssistantMessage({ content: 'read it' })
+    })
+    const earlier = await mountLiveRepl()
+    await waitIdle(earlier)
+    earlier.write(pasteLong('FIRST'))
+    await earlier.waitFor(f => f.includes('[Pasted text #1]'), 'the text')
+    await earlier.pressUntil(KEY.enter, f => f.includes('read it'), 'the answer')
+    await waitIdle(earlier)
+    await earlier.unmount()
+    clearStoredImagePaths()
+
+    const landed = gate()
+    const read = spyOn(imagePaste, 'tryReadImageFromPath').mockImplementation(async path => {
+      await landed.promise
+      return { base64: RED, mediaType: 'image/png', path }
+    })
+    try {
+      const repl = await mountLiveRepl()
+      await waitIdle(repl)
+      repl.write(drop('red.png'))
+      await repl.waitUntil(() => read.mock.calls.length === 1, 'the image being read')
+      await repl.pressUntil(KEY.up, f => f.includes('[Pasted text #1]'), 'the recalled prompt')
+      landed.open()
+      await repl.waitFor(f => f.includes('[Image #2]'), 'the image in the prompt')
+      await repl.pressUntil(KEY.enter, () => env.model.calls.length === 2, 'the submit')
+      expect(timesSent('FIRST')).toBe(300)
+    } finally {
+      read.mockRestore()
+    }
   }, 30_000)
 
   test('a prompt recalled in a new session keeps its numbers', async () => {

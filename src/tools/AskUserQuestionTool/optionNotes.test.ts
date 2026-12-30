@@ -48,6 +48,12 @@ describe('noteLines', () => {
     expect(noteLines('"Handler": a\n\n"Live": b')).toEqual(['"Handler": a', '"Live": b'])
   })
 
+  test('leaves out the path of an image, which is for the model', () => {
+    expect(noteLines('"Live": like [Image #1: /tmp/a [1] (2).png], not [Image #2]')).toEqual([
+      '"Live": like [Image #1], not [Image #2]',
+    ])
+  })
+
   test('a free-text note from an older transcript is one line', () => {
     expect(noteLines('preferred')).toEqual(['preferred'])
   })

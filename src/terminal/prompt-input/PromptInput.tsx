@@ -1140,7 +1140,7 @@ function PromptInput({
   }
   function onImagePaste(image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, sourcePath?: string) {
     onModeChange('prompt');
-    const pasteId = takePasteId(getNextPasteId(messages, input));
+    const pasteId = takePasteId(getNextPasteId(messages, lastInternalInputRef.current));
     const newContent: PastedContent = {
       id: pasteId,
       type: 'image',
@@ -1227,7 +1227,7 @@ function PromptInput({
     // Use special handling for long pasted text (>PASTE_THRESHOLD chars)
     // or if it exceeds the number of lines we want to show
     if (text.length > PASTE_THRESHOLD || numLines > maxLines) {
-      const pasteId = takePasteId(getNextPasteId(messages, input));
+      const pasteId = takePasteId(getNextPasteId(messages, lastInternalInputRef.current));
       const newContent: PastedContent = {
         id: pasteId,
         type: 'text',

@@ -1,6 +1,6 @@
 import { useCallback, useReducer } from 'react'
 
-import type { OptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js'
+import { type OptionNotes, replaceInNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js'
 
 export type AnswerValue = string
 
@@ -27,6 +27,7 @@ type Action =
       updates: Partial<QuestionState>
       isMultiSelect: boolean
     }
+  | { type: 'replace-in-notes'; from: string; to: string }
   | {
       type: 'set-answer'
       questionText: string
@@ -60,7 +61,10 @@ export function reducer(state: State, action: Action): State {
           (action.isMultiSelect ? [] : undefined),
         textInputValue:
           action.updates.textInputValue ?? existing?.textInputValue ?? '',
-        notes: action.updates.notes ?? existing?.notes,
+        // By option, so writing one note never undoes another.
+        notes: action.updates.notes
+          ? { ...existing?.notes, ...action.updates.notes }
+          : existing?.notes,
       }
 
       return {
@@ -71,6 +75,19 @@ export function reducer(state: State, action: Action): State {
         },
       }
     }
+
+    case 'replace-in-notes':
+      return {
+        ...state,
+        questionStates: Object.fromEntries(
+          Object.entries(state.questionStates).map(([question, questionState]) => [
+            question,
+            questionState.notes
+              ? { ...questionState, notes: replaceInNotes(questionState.notes, action.from, action.to) }
+              : questionState,
+          ]),
+        ),
+      }
 
     case 'set-answer': {
       const newState = {
@@ -119,6 +136,8 @@ export type MultipleChoiceState = {
     updates: Partial<QuestionState>,
     isMultiSelect: boolean,
   ) => void
+  /** In every note of every question. */
+  replaceInNotes: (from: string, to: string) => void
   setAnswer: (
     questionText: string,
     answer: string,
@@ -154,6 +173,10 @@ export function useMultipleChoiceState(): MultipleChoiceState {
     [],
   )
 
+  const replaceInEveryNote = useCallback((from: string, to: string) => {
+    dispatch({ type: 'replace-in-notes', from, to })
+  }, [])
+
   const setAnswer = useCallback(
     (questionText: string, answer: string, shouldAdvance: boolean = true) => {
       dispatch({
@@ -178,6 +201,7 @@ export function useMultipleChoiceState(): MultipleChoiceState {
     nextQuestion,
     prevQuestion,
     updateQuestionState,
+    replaceInNotes: replaceInEveryNote,
     setAnswer,
     setTextInputMode,
   }

@@ -12,6 +12,7 @@ import { AskUserQuestionTool } from 'src/tools/AskUserQuestionTool/AskUserQuesti
 import { type CliHighlight, getCliHighlightPromise } from 'src/shared/text/cliHighlight.js';
 import type { PastedContent } from 'src/platform/config/config.js';
 import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
+import { takePasteId } from 'src/terminal/image/imageStore.js';
 import { logError } from 'src/shared/log.js';
 import { applyMarkdown } from 'src/shared/text/markdown.js';
 import { formatImageRef } from 'src/agent/history.js';
@@ -21,6 +22,7 @@ import { getPlanFilePath } from 'src/agent/plans/plans.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
 import { convertImagesToBlocks, keepPastedImage } from 'src/permissions/ui/pastedImages.js';
 import type { AttachNoteImage } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
+import { addImagePaths, type NoteImage, settleNoteImages } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js';
 import { QuestionView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.js';
 import { formatOptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js';
 import { SubmitQuestionsView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/SubmitQuestionsView.js';
@@ -176,18 +178,10 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   }
   const [pastedContentsByQuestion, setPastedContentsByQuestion] = useState(t6);
   const [firstImageId] = useState(() => getNextImagePasteId(toolUseContext.messages));
-  // Nothing draws from these: a note shows an image as the `[Image #N]` in its
-  // text, and submitting looks up the ones still named.
-  const noteImagesRef = useRef<Record<number, PastedContent>>({});
-  const attachNoteImage = useCallback<AttachNoteImage>((base64Image, mediaType, filename, dimensions) => {
-    const image = keepPastedImage(firstImageId, base64Image, mediaType, filename, dimensions);
-    noteImagesRef.current[image.id] = image;
-    return formatImageRef(image.id);
-  }, [firstImageId]);
   let t7;
   if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
     t7 = function onImagePaste(questionText: string, base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, _sourcePath?: string) {
-      const newContent = keepPastedImage(firstImageId, base64Image, mediaType, filename, dimensions);
+      const newContent = keepPastedImage(takePasteId(firstImageId), base64Image, mediaType, filename, dimensions);
       setPastedContentsByQuestion(prev => ({
         ...prev,
         [questionText]: {
@@ -249,9 +243,24 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
     nextQuestion,
     prevQuestion,
     updateQuestionState,
+    replaceInNotes,
     setAnswer,
     setTextInputMode
   } = state;
+  // Nothing draws from these: a note shows an image as the marker in its text,
+  // and submitting looks up the ones still named.
+  const noteImagesRef = useRef<NoteImage[]>([]);
+  const attachNoteImage = useCallback<AttachNoteImage>((reading, typed, gap) => {
+    const id = takePasteId(firstImageId);
+    const marker = formatImageRef(id);
+    const image = reading.then(read => {
+      if (read) return keepPastedImage(id, read.base64, read.mediaType, undefined, read.dimensions, read.path);
+      replaceInNotes(gap + marker, typed);
+      return null;
+    });
+    noteImagesRef.current.push({ marker, typed, image });
+    return gap + marker;
+  }, [firstImageId, replaceInNotes]);
   const currentQuestion = currentQuestionIndex < (questions?.length || 0) ? questions?.[currentQuestionIndex] : null;
   const isInSubmitView = currentQuestionIndex === (questions?.length || 0);
   let t11;
@@ -348,13 +357,17 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
   let t15;
   if ($[48] !== allImageAttachments || $[49] !== isInPlanMode || $[50] !== metadataSource || $[51] !== onDone || $[52] !== questionStates || $[53] !== questions || $[54] !== toolUseConfirm) {
     t15 = async (answersToSubmit: Record<string, string>) => {
+      const {
+        notesByQuestion,
+        images
+      } = await settleNoteImages(Object.fromEntries(questions.map(q => [q.question, questionStates[q.question]?.notes ?? {}])), noteImagesRef.current);
       const annotations: Record<string, {
         preview?: string;
         notes?: string;
       }> = {};
       for (const q_3 of questions) {
         const answer_1 = answersToSubmit[q_3.question];
-        const notes = formatOptionNotes(q_3, questionStates[q_3.question]?.notes);
+        const notes = addImagePaths(formatOptionNotes(q_3, notesByQuestion[q_3.question]), images);
         const selectedOption = answer_1 ? q_3.options.find((opt_1: QuestionOption) => opt_1.label === answer_1) : undefined;
         const preview = selectedOption?.preview;
         if (preview || notes) {
@@ -375,7 +388,7 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
           annotations
         })
       };
-      const contentBlocks = await convertImagesToBlocks(imagesToSend(allImageAttachments, noteImagesRef.current, annotations));
+      const contentBlocks = await convertImagesToBlocks([...allImageAttachments, ...images].sort((a, b) => a.id - b.id));
       onDone();
       toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined);
     };
@@ -602,10 +615,4 @@ function _temp2(contents: Record<number, PastedContent>) {
 }
 function _temp(opt: QuestionOption) {
   return opt.preview;
-}
-/** The images on Other and the ones a note still names, in the order of their numbers. */
-function imagesToSend(onOther: PastedContent[], inNotes: Record<number, PastedContent>, annotations: Record<string, { notes?: string }>): PastedContent[] {
-  const notes = Object.values(annotations).map(annotation => annotation.notes).join('\n');
-  const named = Object.values(inNotes).filter(image => notes.includes(formatImageRef(image.id)));
-  return [...onOther, ...named].sort((a, b) => a.id - b.id);
 }

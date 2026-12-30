@@ -19,13 +19,20 @@ export function setImagePasteId(block: ImageBlockParam, id: number): void {
 export function getNextImagePasteId(messages: Message[]): number {
   let maxId = 0
   for (const message of messages) {
-    if (message.type === 'user' && message.imagePasteIds) {
-      for (const id of message.imagePasteIds) {
-        if (id > maxId) maxId = id
-      }
+    for (const id of pastedImageIds(message) ?? []) {
+      if (id > maxId) maxId = id
     }
   }
   return maxId + 1
+}
+
+/** A prompt sent in the middle of a turn is an attachment, not a user message. */
+function pastedImageIds(message: Message): number[] | undefined {
+  if (message.type === 'user') return message.imagePasteIds
+  if (message.type === 'attachment' && message.attachment.type === 'queued_command') {
+    return message.attachment.imagePasteIds
+  }
+  return undefined
 }
 
 /** An id for each image block: the one it was shown with, or the next free one. */

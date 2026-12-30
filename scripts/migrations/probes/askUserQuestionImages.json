@@ -1,158 +1,168 @@
 {
   "test": [
     "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.images.test.tsx",
-    "src/agent/repl/REPL.pastes.test.tsx",
-    "src/agent/messages/imagePasteIds.test.ts",
-    "src/terminal/image/imageStore.test.ts",
-    "src/agent/tools/toolExecution.coverage.test.ts"
+    "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.test.ts",
+    "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.test.ts",
+    "src/tools/AskUserQuestionTool/optionNotes.test.ts",
+    "src/agent/repl/REPL.pastes.test.tsx"
   ],
   "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
   "probes": [
     {
-      "name": "a dialog counts its images from 1 again",
-      "find": "    id: nextFreeImageId(firstId),\n",
-      "replace": "    id: 1,\n"
-    },
-    {
-      "name": "a resumed conversation's numbers are not counted",
-      "find": "useState(() => getNextImagePasteId(toolUseContext.messages))",
-      "replace": "useState(() => 1)"
-    },
-    {
-      "name": "a pasted image never gets its file",
-      "find": "  void storeImage(image);\n",
-      "replace": "  void 0;\n"
-    },
-    {
       "name": "the note images are not sent",
-      "find": "  return [...onOther, ...named].sort(",
-      "replace": "  return [...onOther].sort("
-    },
-    {
-      "name": "an image deleted from its note is still sent",
-      "find": ".filter(image => notes.includes(formatImageRef(image.id)));\n",
-      "replace": ".filter(() => true);\n"
-    },
-    {
-      "name": "the images go by where they were pasted, not by number",
-      "find": ".sort((a, b) => a.id - b.id);\n",
-      "replace": ";\n"
-    },
-    {
-      "name": "the number an image was shown with stays in the dialog",
-      "find": "    setImagePasteId(resized.block, img.id);\n",
-      "replace": ""
-    },
-    {
-      "name": "a note's image also counts as Other's",
-      "find": "          const questionImages = Object.values(pastedContentsByQuestion[questionText_1] ?? {}).filter(_temp5);\n",
-      "replace": "          const questionImages = [...Object.values(pastedContentsByQuestion[questionText_1] ?? {}), ...Object.values(noteImagesRef.current)].filter(_temp5);\n"
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "[...allImageAttachments, ...images]",
+      "replace": "[...allImageAttachments]"
     },
     {
       "name": "the images on Other are not sent with the answer",
-      "find": "imagesToSend(allImageAttachments, noteImagesRef.current, annotations)",
-      "replace": "imagesToSend([], noteImagesRef.current, annotations)"
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "[...allImageAttachments, ...images]",
+      "replace": "[...images]"
+    },
+    {
+      "name": "the images go by where they were pasted, not by number",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": ".sort((a, b) => a.id - b.id));\n",
+      "replace": ");\n"
+    },
+    {
+      "name": "a note's image also counts as Other's",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "          const questionImages = Object.values(pastedContentsByQuestion[questionText_1] ?? {}).filter(_temp5);\n",
+      "replace": "          const questionImages = [...Object.values(pastedContentsByQuestion[questionText_1] ?? {}), ...noteImagesRef.current.map(() => ({ type: 'image' }))];\n"
     },
     {
       "name": "\"Chat about this\" drops the images on Other",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
       "find": "      toolUseConfirm.onReject(feedback, imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);\n",
       "replace": "      toolUseConfirm.onReject(feedback, undefined);\n"
     },
     {
+      "name": "a marker with no image behind it stays in the note",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "      replaceInNotes(gap + marker, typed);\n",
+      "replace": ""
+    },
+    {
+      "name": "an image deleted from its note is waited for and sent",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "    if (naming.length === 0) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "a marker with no image behind it is sent",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "      settled[question] = replaceInNotes(settled[question]!, marker, typed)\n",
+      "replace": ""
+    },
+    {
+      "name": "the path of a dropped image does not reach the model",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "      sourcePath ? text",
+      "replace": "      false ? text"
+    },
+    {
+      "name": "the transcript shows the path of an image",
+      "source": "src/tools/AskUserQuestionTool/optionNotes.ts",
+      "find": "    .map(line => line.replace(IMAGE_WITH_PATH_RE, '$1]'))\n",
+      "replace": ""
+    },
+    {
+      "name": "writing a note wipes the ones on the other options",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.ts",
+      "find": "          ? { ...existing?.notes, ...action.updates.notes }\n",
+      "replace": "          ? action.updates.notes\n"
+    },
+    {
       "name": "an image dropped on a note is typed as its path",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": " onImagePaste={attachImage}",
+      "find": " inputFilter={swapDroppedImages}",
       "replace": ""
     },
     {
       "name": "ctrl+v in a note does nothing",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "    if (image && isMounted.current) {\n",
-      "replace": "    if (false as boolean && image) {\n"
+      "find": "useKeybinding('chat:imagePaste', pasteFromClipboard, {",
+      "replace": "useKeybinding('chat:imagePaste', () => {}, {"
     },
     {
-      "name": "an image read late lands in a closed note",
+      "name": "cmd+v in a note does nothing",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "    if (image && isMounted.current) {\n",
-      "replace": "    if (image) {\n"
+      "find": "    if (input === '' && event.keypress.isPasted) pasteFromClipboard();\n",
+      "replace": ""
     },
     {
       "name": "the marker sticks to the word before it",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": " ? ' ' : '';\n",
-      "replace": " ? '' : '';\n"
+      "find": "test(value.slice(0, cursorOffset)) ? ' ' : '';\n",
+      "replace": "test(value.slice(0, cursorOffset)) ? '' : '';\n"
     },
     {
-      "name": "the second of two dropped images takes the place of the first",
+      "name": "the name of an image is taken for a file",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "      value: newValue,\n      cursorOffset: newOffset\n",
-      "replace": "      value,\n      cursorOffset\n"
+      "find": "  return file !== null && isAbsolute(file);\n",
+      "replace": "  return file !== null;\n"
     },
     {
-      "name": "the cursor stays before what was pasted",
+      "name": "a drop loses the paths that are not an image",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "    onChangeCursorOffset(newOffset);\n",
+      "find": " : path).join(' ');\n",
+      "replace": " : '').join(' ');\n"
+    },
+    {
+      "name": "the cursor stays before what ctrl+v put in",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    setCursorOffset(cursorOffset + pasted.length);\n",
       "replace": ""
     },
     {
-      "name": "text pasted in a note is lost",
+      "name": "the cursor is left inside a path that comes back",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "onPaste={text => insert(stripAnsi(text).replace(CARRIAGE_RETURN_RE, '\\n'))}",
-      "replace": "onPaste={() => {}}"
-    },
-    {
-      "name": "the lines of a pasted text run together",
-      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": ".replace(CARRIAGE_RETURN_RE, '\\n')",
+      "find": "      if (!found) setCursorOffset(offset => Math.max(0, offset + typed.length - pasted.length));\n",
       "replace": ""
     },
     {
-      "name": "the colors of a pasted text reach the model",
+      "name": "the external editor leaves the cursor where it was",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "insert(stripAnsi(text)",
-      "replace": "insert(text"
+      "find": "    setCursorOffset(content.length);\n",
+      "replace": ""
+    },
+    {
+      "name": "what the external editor saved is lost",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    onChange(content);\n",
+      "replace": ""
+    },
+    {
+      "name": "Esc in a note cancels the turn",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "  useRegisterOverlay('option-note');\n",
+      "replace": ""
     },
     {
       "name": "the preview's empty note does not say it takes an image",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx",
-      "find": "Add notes on this design, or paste an image…",
-      "replace": "Add notes on this design…"
+      "find": "Add a note or an image…",
+      "replace": "Add a note…"
     },
     {
       "name": "an option's empty note does not say it takes an image",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx",
-      "find": "Add a note on this option, or paste an image…",
-      "replace": "Add a note on this option…"
+      "find": "Add a note or an image…",
+      "replace": "Add a note…"
     },
     {
-      "name": "only the first number in use is skipped",
-      "source": "src/terminal/image/imageStore.ts",
-      "find": "  while (storedImagePaths.has(id)) id++\n",
-      "replace": "  if (storedImagePaths.has(id)) id++\n"
+      "name": "the preview says Esc cancels while a note is typed",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx",
+      "find": "{isInNotesInput ? <>Enter or Esc",
+      "replace": "{false as boolean ? <>Enter or Esc"
     },
     {
-      "name": "the transcript numbers a dialog's images by position",
-      "source": "src/agent/messages/imagePasteIds.ts",
-      "find": "shownAs.get(image) ?? startId + i",
-      "replace": "startId + i"
-    },
-    {
-      "name": "the next id follows the last image, not the highest",
-      "source": "src/agent/messages/imagePasteIds.ts",
-      "find": "        if (id > maxId) maxId = id\n",
-      "replace": "        maxId = id\n"
-    },
-    {
-      "name": "an approval's images get no number",
-      "source": "src/agent/tools/toolExecution.ts",
-      "find": "          imagePasteIds: imagePasteIdsOf(allowContentBlocks, toolUseContext.messages),\n",
-      "replace": ""
-    },
-    {
-      "name": "a rejection's images get no number",
-      "source": "src/agent/tools/toolExecution.ts",
-      "find": "        imagePasteIds: imagePasteIdsOf(rejectContentBlocks, toolUseContext.messages),\n",
-      "replace": ""
+      "name": "a second Enter answers the next question",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "queue.filter(({ toolUseID }) => toolUseID !== toolUseConfirmQueue[0]?.toolUseID)",
+      "replace": "queue.slice(1)"
     }
   ]
 }

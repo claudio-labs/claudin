@@ -44,6 +44,7 @@ const autoModeStateModule = feature('TRANSCRIPT_CLASSIFIER') ? require('src/perm
 /* eslint-enable @typescript-eslint/no-require-imports */
 import type { PastedContent } from 'src/platform/config/config.js';
 import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
+import { takePasteId } from 'src/terminal/image/imageStore.js';
 import type { BorderTextOptions } from 'src/terminal/ink/render-border.js';
 import { useCwdBranchSegment } from 'src/vcs/hooks/useCwdBranchSegment.js';
 type ResponseValue ='yes-bypass-permissions' | 'yes-accept-edits' | 'yes-accept-edits-keep-context' | 'yes-default-keep-context' | 'yes-resume-auto-mode' | 'yes-auto-clear-context' | 'no';
@@ -143,7 +144,7 @@ export function ExitPlanModePermissionRequest({
     onFeedbackChange: setPlanFeedback
   }), [showClearContext, usage, mode, isAutoModeAvailable, isBypassPermissionsModeAvailable]);
   function onImagePaste(base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, _sourcePath?: string) {
-    const newContent = keepPastedImage(firstImageId, base64Image, mediaType, filename, dimensions);
+    const newContent = keepPastedImage(takePasteId(firstImageId), base64Image, mediaType, filename, dimensions);
     setPastedContents(prev => ({
       ...prev,
       [newContent.id]: newContent

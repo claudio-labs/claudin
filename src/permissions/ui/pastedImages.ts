@@ -2,26 +2,25 @@ import type { Base64ImageSource, ImageBlockParam } from '@anthropic-ai/sdk/resou
 import { setImagePasteId } from 'src/agent/messages/imagePasteIds.js'
 import type { PastedContent } from 'src/platform/config/config.js'
 import { type ImageDimensions, maybeResizeAndDownsampleImageBlock } from 'src/terminal/image/imageResizer.js'
-import { cacheImagePath, storeImage, takePasteId } from 'src/terminal/image/imageStore.js'
+import { cacheImagePath, storeImage } from 'src/terminal/image/imageStore.js'
 
-/**
- * Numbers an image pasted in a dialog and writes its file where the transcript
- * looks for it. `firstId` is the first number the transcript leaves free.
- */
+/** An image pasted in a dialog, its file written where the transcript looks for it. */
 export function keepPastedImage(
-  firstId: number,
+  id: number,
   base64Image: string,
   mediaType?: string,
   filename?: string,
   dimensions?: ImageDimensions,
+  sourcePath?: string,
 ): PastedContent {
   const image: PastedContent = {
-    id: takePasteId(firstId),
+    id,
     type: 'image',
     content: base64Image,
     mediaType: mediaType || 'image/png',
     filename: filename || 'Pasted image',
     dimensions,
+    sourcePath,
   }
   cacheImagePath(image)
   void storeImage(image)

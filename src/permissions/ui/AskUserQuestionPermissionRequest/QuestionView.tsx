@@ -11,7 +11,6 @@ import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
 import { editPromptInEditor } from 'src/terminal/input/promptEditor.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
-import { useKeybinding } from 'src/terminal/keybindings/useKeybinding.js';
 import { type OptionWithDescription, Select, SelectMulti } from 'src/terminal/custom-select/index.js';
 import { Divider } from 'src/terminal/design-system/Divider.js';
 import { FilePathLink } from 'src/terminal/FilePathLink.js';
@@ -82,7 +81,6 @@ export function QuestionView(t0: Props) {
   // The option the Select has focused, and the one whose note is being edited.
   const [focusedValue, setFocusedValue] = useState<string | undefined>(undefined);
   const [noteTarget, setNoteTarget] = useState<string | null>(null);
-  const [noteCursorOffset, setNoteCursorOffset] = useState(0);
   const {
     columns
   } = useTerminalSize();
@@ -194,26 +192,11 @@ export function QuestionView(t0: Props) {
       if (input === 'n' && !key.ctrl && !key.meta && focusedValue !== undefined && focusedValue !== '__other__') {
         event.stopImmediatePropagation();
         setNoteTarget(focusedValue);
-        setNoteCursorOffset((notes?.[focusedValue] ?? '').length);
         onTextInputFocus(true);
       }
     },
     { isActive: !isFooterFocused && !hasAnyPreview },
   );
-
-  useKeybinding('chat:externalEditor', async () => {
-    if (noteTarget === null) return;
-    const currentValue = notes?.[noteTarget] ?? '';
-    const result = await editPromptInEditor(currentValue);
-    if (result.content !== null && result.content !== currentValue) {
-      onUpdateQuestionState(question.question, {
-        notes: { ...notes, [noteTarget]: result.content }
-      }, question.multiSelect ?? false);
-    }
-  }, {
-    context: 'Chat',
-    isActive: noteTarget !== null && editorName !== null
-  });
 
   let handleOpenEditor;
   let questionText: string;
@@ -473,21 +456,19 @@ export function QuestionView(t0: Props) {
     t23 = $[100];
   }
   let tNoteEditor;
-  if ($[114] !== columns || $[115] !== noteCursorOffset || $[116] !== noteTarget || $[117] !== notes || $[118] !== onTextInputFocus || $[119] !== onUpdateQuestionState || $[120] !== question.multiSelect || $[121] !== questionText || $[127] !== onAttachNoteImage) {
+  if ($[114] !== columns || $[116] !== noteTarget || $[117] !== notes || $[118] !== onTextInputFocus || $[119] !== onUpdateQuestionState || $[120] !== question.multiSelect || $[121] !== questionText || $[127] !== onAttachNoteImage) {
     const noteLabel = `Note on "${noteTarget}":`;
-    tNoteEditor = noteTarget !== null && <Box marginTop={1} marginLeft={2} flexDirection="row" gap={1}><Text color="suggestion">{noteLabel}</Text><NoteInput value={notes?.[noteTarget] ?? ""} placeholder="Add a note on this option, or paste an image…" onChange={value_2 => {
+    tNoteEditor = noteTarget !== null && <Box marginTop={1} marginLeft={2} flexDirection="row" gap={1}><Text color="suggestion">{noteLabel}</Text><NoteInput value={notes?.[noteTarget] ?? ""} placeholder="Add a note or an image…" onChange={value_2 => {
         onUpdateQuestionState(questionText, {
           notes: {
-            ...notes,
             [noteTarget]: value_2
           }
         }, question.multiSelect ?? false);
-      }} onSubmit={() => {
+      }} onClose={() => {
         setNoteTarget(null);
         onTextInputFocus(false);
-      }} columns={Math.max(20, columns - stringWidth(noteLabel) - 4)} cursorOffset={noteCursorOffset} onChangeCursorOffset={setNoteCursorOffset} onAttachImage={onAttachNoteImage} /></Box>;
+      }} columns={Math.max(20, columns - stringWidth(noteLabel) - 4)} onAttachImage={onAttachNoteImage} /></Box>;
     $[114] = columns;
-    $[115] = noteCursorOffset;
     $[116] = noteTarget;
     $[117] = notes;
     $[118] = onTextInputFocus;

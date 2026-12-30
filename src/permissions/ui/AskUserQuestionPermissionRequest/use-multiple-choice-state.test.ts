@@ -57,6 +57,30 @@ describe('multiple-choice reducer', () => {
     expect(single.questionStates['Q?']).toEqual({ selectedValue: undefined, textInputValue: '' })
   })
 
+  test('update-question-state writes one note and leaves the others', () => {
+    const write = (state: typeof INITIAL_STATE, notes: Record<string, string>) =>
+      reducer(state, { type: 'update-question-state', questionText: 'q', updates: { notes }, isMultiSelect: false })
+    const state = write(write(INITIAL_STATE, { Alpha: 'a' }), { Beta: 'b' })
+    expect(state.questionStates['q']?.notes).toEqual({ Alpha: 'a', Beta: 'b' })
+    expect(write(state, { Alpha: '' }).questionStates['q']?.notes).toEqual({ Alpha: '', Beta: 'b' })
+  })
+
+  test('replace-in-notes goes over the notes of every question, and only the notes', () => {
+    const state = {
+      ...INITIAL_STATE,
+      questionStates: {
+        one: { textInputValue: 'say X', notes: { Alpha: 'X and X', Beta: 'none' } },
+        two: { textInputValue: '', notes: { Gamma: 'X' } },
+        three: { textInputValue: 'X' },
+      },
+    }
+    expect(reducer(state, { type: 'replace-in-notes', from: 'X', to: '$&' }).questionStates).toEqual({
+      one: { textInputValue: 'say X', notes: { Alpha: '$& and $&', Beta: 'none' } },
+      two: { textInputValue: '', notes: { Gamma: '$&' } },
+      three: { textInputValue: 'X' },
+    })
+  })
+
   test('set-answer records the answer and advances only when asked', () => {
     const stay = reducer(INITIAL_STATE, {
       type: 'set-answer',

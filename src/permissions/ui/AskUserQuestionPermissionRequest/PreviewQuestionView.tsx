@@ -3,12 +3,11 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import type { KeyboardEvent } from 'src/terminal/ink/events/keyboard-event.js';
 import { Box, Text } from 'src/terminal/ink.js';
-import { useKeybinding, useKeybindings } from 'src/terminal/keybindings/useKeybinding.js';
+import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js';
 import { type AppState, useAppState } from 'src/terminal/state/AppState.js';
 import type { Question } from 'src/tools/AskUserQuestionTool/AskUserQuestionTool.js';
 import { getExternalEditor } from 'src/shared/editor.js';
 import { toIDEDisplayName } from 'src/platform/ide/ide.js';
-import { editPromptInEditor } from 'src/terminal/input/promptEditor.js';
 import { Divider } from 'src/terminal/design-system/Divider.js';
 import { PermissionRequestTitle } from 'src/permissions/ui/PermissionRequestTitle.js';
 import { type AttachNoteImage, NoteInput } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
@@ -63,7 +62,6 @@ export function PreviewQuestionView({
   const [isFooterFocused, setIsFooterFocused] = useState(false);
   const [footerIndex, setFooterIndex] = useState(0);
   const [isInNotesInput, setIsInNotesInput] = useState(false);
-  const [cursorOffset, setCursorOffset] = useState(0);
   const editor = getExternalEditor();
   const editorName = editor ? toIDEDisplayName(editor) : null;
   const questionText = question.question;
@@ -92,11 +90,10 @@ export function PreviewQuestionView({
     if (!focusedOption) return;
     onUpdateQuestionState(questionText, {
       notes: {
-        ...notes,
         [focusedOption.label]: value
       }
     }, false);
-  }, [focusedOption, notes, questionText, onUpdateQuestionState]);
+  }, [focusedOption, questionText, onUpdateQuestionState]);
   const handleSelectOption = useCallback((index: number) => {
     const option = allOptions[index];
     if (!option) return;
@@ -120,18 +117,6 @@ export function PreviewQuestionView({
       setFocusedIndex(newIndex);
     }
   }, [focusedIndex, allOptions.length, isInNotesInput]);
-
-  // Handle ctrl+g to open external editor for notes
-  useKeybinding('chat:externalEditor', async () => {
-    const currentValue = notesValue;
-    const result = await editPromptInEditor(currentValue);
-    if (result.content !== null && result.content !== currentValue) {
-      updateFocusedNote(result.content);
-    }
-  }, {
-    context: 'Chat',
-    isActive: isInNotesInput && !!editor
-  });
 
   // Handle left/right arrow and tab for question navigation.
   // This must be in the child component (not just the parent) because child useInput
@@ -226,7 +211,6 @@ export function PreviewQuestionView({
     } else if (e.key === 'n' && !e.ctrl && !e.meta) {
       // Press 'n' to focus the notes input
       e.preventDefault();
-      setCursorOffset(notesValue.length);
       setIsInNotesInput(true);
       onTextInputFocus(true);
     } else if (e.key === 'escape') {
@@ -239,7 +223,7 @@ export function PreviewQuestionView({
         handleNavigate(idx_0);
       }
     }
-  }, [isFooterFocused, footerIndex, isInPlanMode, isInNotesInput, focusedIndex, allOptions.length, notesValue, handleUpFromFooter, handleDownFromPreview, handleNavigate, handleSelectOption, handleNotesExit, onRespondToClaude, onFinishPlanInterview, onCancel, onTextInputFocus]);
+  }, [isFooterFocused, footerIndex, isInPlanMode, isInNotesInput, focusedIndex, allOptions.length, handleUpFromFooter, handleDownFromPreview, handleNavigate, handleSelectOption, handleNotesExit, onRespondToClaude, onFinishPlanInterview, onCancel, onTextInputFocus]);
   const previewContent = focusedOption?.preview || null;
 
   // The right panel's available width is terminal minus the left panel and gap.
@@ -298,7 +282,7 @@ export function PreviewQuestionView({
               <PreviewBox content={previewContent || 'No preview available'} maxLines={previewMaxLines} minWidth={minContentWidth} maxWidth={previewMaxWidth} />
               <Box marginTop={1} flexDirection="row" gap={1}>
                 <Text color="suggestion">Notes:</Text>
-                {isInNotesInput ? <NoteInput value={notesValue} placeholder="Add notes on this design, or paste an image…" onChange={updateFocusedNote} onSubmit={handleNotesExit} onExit={handleNotesExit} columns={60} cursorOffset={cursorOffset} onChangeCursorOffset={setCursorOffset} onAttachImage={onAttachNoteImage} /> : <Text dimColor italic>
+                {isInNotesInput ? <NoteInput value={notesValue} placeholder="Add a note or an image…" onChange={updateFocusedNote} onClose={handleNotesExit} columns={60} onAttachImage={onAttachNoteImage} /> : <Text dimColor italic>
                     {notesValue || 'press n to add notes'}
                   </Text>}
               </Box>
@@ -323,11 +307,12 @@ export function PreviewQuestionView({
           </Box>
           <Box marginTop={1}>
             <Text color="inactive" dimColor>
-              Enter to select · {figures.arrowUp}/{figures.arrowDown} to
-              navigate · n to add notes
-              {questions.length > 1 && <> · Tab to switch questions</>}
-              {isInNotesInput && editorName && <> · ctrl+g to edit in {editorName}</>}{' '}
-              · Esc to cancel
+              {isInNotesInput ? <>Enter or Esc to save the note{editorName && <> · ctrl+g to edit in {editorName}</>}</> : <>
+                  Enter to select · {figures.arrowUp}/{figures.arrowDown} to
+                  navigate · n to add notes
+                  {questions.length > 1 && <> · Tab to switch questions</>}{' '}
+                  · Esc to cancel
+                </>}
             </Text>
           </Box>
         </Box>
