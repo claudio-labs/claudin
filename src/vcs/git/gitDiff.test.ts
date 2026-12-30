@@ -476,6 +476,15 @@ describe('fetchGitDiff', () => {
     expect(await fetchGitDiff(root)).toBeNull()
   })
 
+  test('a name with an accent is that name, with its hunks', async () => {
+    const { root } = makeRepo({ 'relatório.md': 'a\n' })
+    writeFileSync(join(root, 'relatório.md'), 'b\n')
+    writeFileSync(join(root, 'ação.md'), 'c\n')
+    const names = [...(await fetchGitDiff(root))!.perFileStats.keys()].map(name => name.normalize('NFC'))
+    expect(names).toEqual(['relatório.md', 'ação.md'])
+    expect([...(await fetchGitDiffHunks(root)).keys()].map(name => name.normalize('NFC'))).toEqual(['relatório.md'])
+  })
+
   test('no new files is not what a failed listing of them says', async () => {
     const { root } = makeRepo({ 'a.ts': 'x\n' })
     // A git that answers everything but `ls-files`.

@@ -15,6 +15,11 @@
       "replace": "    maxBuffer: 1_000_000,"
     },
     {
+      "name": "a name with an accent comes back escaped",
+      "find": "['-c', 'core.quotePath=false', ...args]",
+      "replace": "args"
+    },
+    {
       "name": "a repo with no commit cannot be read",
       "find": "return head.code === 1 ? diffFrom(EMPTY_TREE) : result",
       "replace": "return result"

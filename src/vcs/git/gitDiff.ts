@@ -58,7 +58,8 @@ export function runGit(
   cwd?: string,
   timeout: number = GIT_TIMEOUT_MS,
 ): Promise<{ stdout: string; code: number }> {
-  return execFileNoThrowWithCwd(gitExe(), args, {
+  // Paths as they are: by default git escapes any accent in them.
+  return execFileNoThrowWithCwd(gitExe(), ['-c', 'core.quotePath=false', ...args], {
     cwd,
     timeout,
     maxBuffer: MAX_GIT_OUTPUT_BYTES,

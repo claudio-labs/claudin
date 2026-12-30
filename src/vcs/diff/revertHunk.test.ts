@@ -34,7 +34,7 @@ function write(name: string, lines: string[], eol = true): void {
 }
 
 function hunksOf(name: string): StructuredPatchHunk[] {
-  return parseGitDiff(git('diff', 'HEAD', '--src-prefix=a/', '--dst-prefix=b/')).get(name) ?? []
+  return parseGitDiff(git('-c', 'core.quotePath=false', 'diff', 'HEAD', '--src-prefix=a/', '--dst-prefix=b/')).get(name) ?? []
 }
 
 const tracked = (path: string): RevertableFile => ({
@@ -111,6 +111,19 @@ describe('revertHunk', () => {
       reason: 'a.txt has staged changes or a conflict — unstage or resolve it first',
     })
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe(changed.join('\n') + '\n')
+  })
+
+  test('takes back one hunk of hundreds of lines, in a file with an accent in its name', async () => {
+    const block = (word: string): string[] => Array.from({ length: 600 }, (_, i) => `${word} ${i}`)
+    write('relatório.md', [...block('a'), ...LINES, ...block('b')])
+    git('add', '.')
+    git('commit', '-qm', 'report')
+    write('relatório.md', [...block('A'), ...LINES, ...block('B')])
+    const hunks = hunksOf('relatório.md')
+    expect(hunks).toHaveLength(2)
+    expect(await revertHunk(repo, tracked('relatório.md'), hunks[1]!)).toEqual({ ok: true })
+    const expected = [...block('A'), ...LINES, ...block('b')]
+    expect(readFileSync(join(repo, 'relatório.md'), 'utf8')).toBe(expected.join('\n') + '\n')
   })
 
   test('refuses a file in conflict: taking a hunk back would drop one side of the merge', async () => {
