@@ -102,7 +102,6 @@ function statusOf(f: DiffFile): string {
 type OpenFile = {
   relPath: string
   fullPath: string
-  root: string
   encoding: BufferEncoding
   lineEnding: 'LF' | 'CRLF'
   finalNewline: boolean
@@ -185,14 +184,11 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   // both reuse the same typing handler and right-pane input line.
   const [prompt, setPrompt] = useState<
     | { kind: 'create'; value: string }
-    | { kind: 'rename'; from: string; root: string; value: string }
+    | { kind: 'rename'; from: string; value: string }
     | null
   >(null)
-  // Pending `d` delete confirmation for a file (null when not confirming).
-  const [confirmDelete, setConfirmDelete] = useState<{
-    relPath: string
-    root: string
-  } | null>(null)
+  // The file a pending `d` is about to delete (null when not confirming).
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   // An action that would drop the open file's unsaved edits, held back until
   // the user says what happens to them (null when nothing is waiting).
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null)
@@ -311,22 +307,22 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       .catch(logError)
   }
 
-  function openFileAt(relPath: string, fileRoot: string): void {
+  function openFileAt(relPath: string): void {
     // Drop any half-typed tree chord (e.g. a lone 'g') so it can't leak into
     // the editor's chord handler and eat the first keystroke after focus moves.
     pendingOpRef.current = null
     // The file being edited is already open: go back to it as it is.
-    if (editor?.dirty && open?.fullPath === resolve(fileRoot, relPath)) {
+    if (editor?.dirty && open?.fullPath === resolve(root, relPath)) {
       setTreeMessage('')
       setFocus('editor')
       return
     }
-    leaveBuffer(() => loadFile(relPath, fileRoot))
+    leaveBuffer(() => loadFile(relPath))
   }
 
   /** Read a file from disk into the editor, in place of the open one. */
-  function loadFile(relPath: string, fileRoot: string): void {
-    const fullPath = resolve(fileRoot, relPath)
+  function loadFile(relPath: string): void {
+    const fullPath = resolve(root, relPath)
     let st
     try {
       st = statSync(fullPath)
@@ -340,7 +336,6 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       setOpen({
         relPath,
         fullPath,
-        root: fileRoot,
         encoding: 'utf8',
         lineEnding: 'LF',
         finalNewline: true,
@@ -370,7 +365,6 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     setOpen({
       relPath,
       fullPath,
-      root: fileRoot,
       encoding: meta.encoding,
       lineEnding: meta.lineEndings,
       finalNewline: raw.endsWith('\n'),
@@ -387,7 +381,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   function createFile(relPath: string, fullPath: string): void {
     // It may exist by now: saving the edits brought it back, or the agent wrote it.
     if (existsSync(fullPath)) {
-      loadFile(relPath, root)
+      loadFile(relPath)
       return
     }
     try {
@@ -399,7 +393,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       setTreeMessage(`Cannot create ${relPath}`)
       return
     }
-    loadFile(relPath, root)
+    loadFile(relPath)
     setEditor(e => (e ? enterInsert(e, 'i') : e))
   }
 
@@ -488,32 +482,28 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       setSelectedIndex(Math.max(0, allRows.length - 1))
     } else if (key.rightArrow || input === 'l') {
       if (!row) return
-      if (row.kind === 'file') openFileAt(row.file.path, row.root)
+      if (row.kind === 'file') openFileAt(row.file.path)
       else if (row.collapsed) toggleDir(row.key)
     } else if (key.leftArrow || input === 'h') {
       if (row && row.kind !== 'file' && !row.collapsed) toggleDir(row.key)
     } else if (key.return) {
       if (!row) return
-      if (row.kind === 'file') openFileAt(row.file.path, row.root)
+      if (row.kind === 'file') openFileAt(row.file.path)
       else toggleDir(row.key)
     } else if (input === '/') {
       setFuzzy({ query: '', selected: 0 })
     } else if (input === '@') {
-      // Mention the path as seen from the explorer root — a nested repo's file
-      // is `inner/site/index.html` here, not the repo-relative `site/index.html`.
-      if (row?.kind === 'file') mentionFile(row.label ?? row.file.path)
+      if (row?.kind === 'file') mentionFile(row.file.path)
     } else if (input === 'a') {
       setPrompt({ kind: 'create', value: createPrefill(row, root) })
     } else if (input === 'd') {
-      if (row?.kind === 'file')
-        setConfirmDelete({ relPath: row.file.path, root: row.root })
+      if (row?.kind === 'file') setConfirmDelete(row.file.path)
       else setTreeMessage('Select a file to delete')
     } else if (input === 'r') {
       if (row?.kind === 'file')
         setPrompt({
           kind: 'rename',
           from: row.file.path,
-          root: row.root,
           value: row.file.path,
         })
       else setTreeMessage('Select a file to rename')
@@ -537,12 +527,12 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       if (prompt.kind === 'create') {
         setPrompt(null)
         // An existing file opens like any other.
-        if (existsSync(res.fullPath)) openFileAt(res.relPath, root)
+        if (existsSync(res.fullPath)) openFileAt(res.relPath)
         else leaveBuffer(() => createFile(res.relPath, res.fullPath))
         return
       }
       // rename
-      const oldFull = resolve(prompt.root, prompt.from)
+      const oldFull = resolve(root, prompt.from)
       if (res.fullPath !== oldFull && existsSync(res.fullPath)) {
         setTreeMessage(`Target exists: ${res.relPath}`)
         setPrompt(null)
@@ -563,11 +553,11 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       }
       if (!wasOpen) return
       if (!editor?.dirty) {
-        loadFile(res.relPath, root)
+        loadFile(res.relPath)
         return
       }
       // Unsaved edits go with the file: reading it again would drop them.
-      setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath, root } : o))
+      setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath } : o))
       setTreeMessage('')
       setFocus('editor')
       return
@@ -588,8 +578,8 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       setConfirmDelete(null)
       return
     }
-    const { relPath, root: fileRoot } = confirmDelete
-    const fullPath = resolve(fileRoot, relPath)
+    const relPath = confirmDelete
+    const fullPath = resolve(root, relPath)
     setConfirmDelete(null)
     try {
       unlinkSync(fullPath)
@@ -814,7 +804,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     if (key.return) {
       const r = fuzzyResults[fuzzy?.selected ?? 0]
       setFuzzy(null)
-      if (r) openFileAt(r.path, root)
+      if (r) openFileAt(r.path)
       return
     }
     if (key.upArrow) {
@@ -910,7 +900,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   const modeLine = (() => {
     if (leaving)
       return `Save changes to "${basename(open?.relPath ?? '')}"? (y save · n discard · esc stay)`
-    if (confirmDelete) return `Delete "${confirmDelete.relPath}"? (y/n)`
+    if (confirmDelete) return `Delete "${confirmDelete}"? (y/n)`
     if (prompt?.kind === 'create') return 'type name · enter create · esc cancel'
     if (prompt?.kind === 'rename') return 'new name · enter rename · esc cancel'
     if (fuzzy) return 'type to find · ↑/↓ select · enter open · esc cancel'

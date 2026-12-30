@@ -1,7 +1,8 @@
 {
   "test": [
-    "src/terminal/explorer/ExplorerDialog.unsaved.test.tsx",
-    "src/terminal/explorer/editorState.test.ts"
+    "src/terminal/explorer/ExplorerDialog.test.tsx",
+    "src/terminal/explorer/editorState.test.ts",
+    "src/terminal/explorer/tree.test.ts"
   ],
   "source": "src/terminal/explorer/ExplorerDialog.tsx",
   "probes": [
@@ -12,8 +13,8 @@
     },
     {
       "name": "opening another file drops the edit without asking",
-      "find": "leaveBuffer(() => loadFile(relPath, fileRoot))",
-      "replace": "loadFile(relPath, fileRoot)"
+      "find": "leaveBuffer(() => loadFile(relPath))",
+      "replace": "loadFile(relPath)"
     },
     {
       "name": "mentioning a file drops the edit without asking",
@@ -27,13 +28,13 @@
     },
     {
       "name": "Enter on the file being edited asks about it",
-      "find": "if (editor?.dirty && open?.fullPath === resolve(fileRoot, relPath)) {",
+      "find": "if (editor?.dirty && open?.fullPath === resolve(root, relPath)) {",
       "replace": "if (false) {"
     },
     {
       "name": "renaming the open file reads it again from disk",
-      "find": "setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath, root } : o))",
-      "replace": "loadFile(res.relPath, root)"
+      "find": "setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath } : o))",
+      "replace": "loadFile(res.relPath)"
     },
     {
       "name": "n does not go on",
@@ -57,7 +58,7 @@
     },
     {
       "name": "a new file goes over one that came up meanwhile",
-      "find": "    if (existsSync(fullPath)) {\n      loadFile(relPath, root)\n      return\n    }\n",
+      "find": "    if (existsSync(fullPath)) {\n      loadFile(relPath)\n      return\n    }\n",
       "replace": ""
     },
     {
@@ -96,6 +97,17 @@
       "name": "a changed file is looked up in the folder, not in the repo",
       "find": "return repo ? [repo] : []",
       "replace": "void repo\n      return [root]"
+    },
+    {
+      "name": "a changed file goes by its path in the repo",
+      "source": "src/terminal/explorer/tree.ts",
+      "find": "        file: { ...file, path },\n",
+      "replace": "        file,\n"
+    },
+    {
+      "name": "a file outside the folder is mentioned by its label",
+      "find": "if (row?.kind === 'file') mentionFile(row.file.path)",
+      "replace": "if (row?.kind === 'file') mentionFile(row.label ?? row.file.path)"
     }
   ]
 }

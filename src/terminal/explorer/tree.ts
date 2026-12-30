@@ -57,33 +57,29 @@ export function collapseKeyOf(row: TreeRow): string | null {
 export const CHANGED_GROUP_KEY = '\u0000explorer-changed'
 
 /**
- * A changed file tagged with the repo it came from. The workspace scan picks up
- * nested repos, so a changed file's OWN root — not the explorer's cwd — is what
- * opens/renames/deletes it, and `label` (its path as seen from the explorer
- * root) is what keeps same-named files apart in the flat list and what matches
- * the project tree's keys for status tinting.
+ * A changed file as the explorer names it: by the path that leads to it from
+ * the explorer root, which every action resolves against, whatever repo it is
+ * in. `label` is what the flat list shows, and what matches the project tree's
+ * keys for status tinting.
  */
 export type ChangedEntry = { file: DiffFile; root: string; label: string }
 
-/** Path of `path` (relative to `repoRoot`) as seen from the explorer root. */
-function labelFor(explorerRoot: string, repoRoot: string, path: string): string {
-  const rel = relative(explorerRoot, resolve(repoRoot, path))
-  // A workspace root outside the cwd (e.g. `/add-dir`) has no sane relative
-  // form — name it by its repo folder instead of a `../../..` chain.
-  return rel && !rel.startsWith('..') ? rel : `${basename(repoRoot)}/${path}`
-}
-
-/** Flatten every repo group's changed files into root-tagged, labelled entries. */
+/** Flatten every repo group's changed files, named from the explorer root. */
 export function collectChangedFiles(
   explorerRoot: string,
   groups: RepoGroup[],
 ): ChangedEntry[] {
   return groups.flatMap(g =>
-    g.files.map(file => ({
-      file,
-      root: g.root,
-      label: labelFor(explorerRoot, g.root, file.path),
-    })),
+    g.files.map(file => {
+      const path = relative(explorerRoot, resolve(g.root, file.path))
+      return {
+        file: { ...file, path },
+        root: explorerRoot,
+        // Outside the explorer root, the repo's folder says more than a
+        // `../../..` chain.
+        label: path.startsWith('..') ? `${basename(g.root)}/${file.path}` : path,
+      }
+    }),
   )
 }
 

@@ -1,5 +1,5 @@
-// Unsaved edits in /explorer: every way out of the open file asks before it
-// drops them. Drives the real dialog over a temp project with real keys.
+// /explorer over a temp project, with real keys. Every way out of the open file
+// asks before it drops unsaved edits, and every action is on the file shown.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'fs'
@@ -254,22 +254,64 @@ test('an edit is still there when the explorer is taken off the screen and put b
   expect(screen.frame()).not.toContain('EDIT')
 }, 30_000)
 
-test('in a folder of a repo, a changed file is that one and not its namesake here', async () => {
-  screen.unmount()
-  const git = (...args: string[]) =>
-    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: project })
-  mkdirSync(file('pkg'))
-  writeFileSync(file('pkg/a.txt'), 'the namesake\n')
-  git('init', '-q')
-  git('add', '-A')
-  expect(git('commit', '-q', '-m', 'base').status).toBe(0)
-  writeFileSync(file('a.txt'), 'changed\n')
-  setCwdState(file('pkg'))
-  await mount(frame => frame.includes('Changed'))
-  await screen.press(ENTER, frame => frame.includes(`${basename(project)}/a.txt`), 'the changed file')
-  screen.write(DOWN)
-  await screen.press('d', frame => frame.includes('Delete "a.txt"?'), 'the question')
-  await screen.press('y', frame => frame.includes('Deleted a.txt'), 'the delete')
-  expect(existsSync(file('a.txt'))).toBe(false)
-  expect(readFileSync(file('pkg/a.txt'), 'utf8')).toBe('the namesake\n')
-}, 30_000)
+describe('in a folder of a repo, a changed file', () => {
+  /** Changes `name` in a repo with an a.txt and a pkg/a.txt, and selects it in an explorer open on pkg/. */
+  async function selectChanged(name: string, label: string): Promise<void> {
+    screen.unmount()
+    const git = (...args: string[]) =>
+      spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: project })
+    mkdirSync(file('pkg'))
+    writeFileSync(file('pkg/a.txt'), 'in pkg\n')
+    git('init', '-q')
+    git('add', '-A')
+    expect(git('commit', '-q', '-m', 'base').status).toBe(0)
+    writeFileSync(file(name), 'changed\n')
+    setCwdState(file('pkg'))
+    await mount(frame => frame.includes('Changed'))
+    // Twice: pkg/a.txt is also in the tree below the group.
+    const names = (frame: string): number => frame.split(label).length - 1
+    const before = names(screen.frame())
+    await screen.press(ENTER, frame => names(frame) > before, 'the changed file')
+    screen.write(DOWN)
+  }
+
+  test('outside it is that one and not its namesake here', async () => {
+    await selectChanged('a.txt', `${basename(project)}/a.txt`)
+    await screen.press('d', frame => frame.includes('Delete "../a.txt"?'), 'the question')
+    await screen.press('y', frame => frame.includes('Deleted ../a.txt'), 'the delete')
+    expect(existsSync(file('a.txt'))).toBe(false)
+    expect(readFileSync(file('pkg/a.txt'), 'utf8')).toBe('in pkg\n')
+  }, 30_000)
+
+  test('outside it is mentioned by a path that leads there', async () => {
+    await selectChanged('a.txt', `${basename(project)}/a.txt`)
+    await screen.press('@', () => closed.length > 0, 'the mention')
+    expect(closed[0]!.nextInput).toBe('@../a.txt ')
+  }, 30_000)
+
+  test('outside it is not renamed into it', async () => {
+    await selectChanged('a.txt', `${basename(project)}/a.txt`)
+    await screen.press('r', frame => frame.includes('rename ❯ ../a.txt'), 'the rename box')
+    screen.write('.bak')
+    await screen.until(frame => frame.includes('a.txt.bak'), 'the new name')
+    await screen.press(ENTER, frame => frame.includes('Path escapes project root'), 'the refusal')
+    expect(readFileSync(file('a.txt'), 'utf8')).toBe('changed\n')
+  }, 30_000)
+
+  test('in it is renamed where it is', async () => {
+    await selectChanged('pkg/a.txt', 'a.txt')
+    await screen.press('r', frame => /rename ❯ \S*a\.txt/.test(frame), 'the rename box')
+    screen.write('.bak')
+    await screen.until(frame => frame.includes('a.txt.bak'), 'the new name')
+    await screen.press(ENTER, frame => frame.includes('Renamed → '), 'the rename')
+    expect(readFileSync(file('pkg/a.txt.bak'), 'utf8')).toBe('changed\n')
+    expect(existsSync(file('pkg/pkg'))).toBe(false)
+  }, 30_000)
+
+  test('in it is mentioned from the editor by a path that leads there', async () => {
+    await selectChanged('pkg/a.txt', 'a.txt')
+    await screen.press(ENTER, inEditor, 'the file open')
+    await screen.press('@', () => closed.length > 0, 'the mention')
+    expect(closed[0]!.nextInput).toBe('@a.txt ')
+  }, 30_000)
+})

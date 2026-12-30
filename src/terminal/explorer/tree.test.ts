@@ -92,28 +92,28 @@ function repoGroup(root: string, paths: string[]): RepoGroup {
 }
 
 describe('collectChangedFiles', () => {
-  test('keeps each file on its OWN repo root and labels it from the explorer root', () => {
+  test('names each file from the explorer root, whatever repo it is in', () => {
     const entries = collectChangedFiles(ROOT, [
       repoGroup(ROOT, ['a.ts']),
       repoGroup(`${ROOT}/inner`, ['site/api/index.html']),
     ])
-    // The nested repo's file must carry the nested root — opening it against
-    // the explorer's root resolves to a path that does not exist.
     expect(entries).toEqual([
       { file: changedFile('a.ts'), root: ROOT, label: 'a.ts' },
       {
-        file: changedFile('site/api/index.html'),
-        root: `${ROOT}/inner`,
+        file: changedFile('inner/site/api/index.html'),
+        root: ROOT,
         label: 'inner/site/api/index.html',
       },
     ])
   })
 
-  test('names a repo outside the explorer root by its folder', () => {
+  test('a file outside the explorer root has a path that leads to it, and the label of its repo', () => {
     const entries = collectChangedFiles(ROOT, [
       repoGroup('/elsewhere/other', ['src/x.ts']),
     ])
-    expect(entries[0]!.label).toBe('other/src/x.ts')
+    expect(entries).toEqual([
+      { file: changedFile('../elsewhere/other/src/x.ts'), root: ROOT, label: 'other/src/x.ts' },
+    ])
   })
 })
 
@@ -137,7 +137,7 @@ describe('buildChangedRows', () => {
       'inner/site/a/index.html',
       'inner/site/b/index.html',
     ])
-    expect(files[0]).toMatchObject({ root: `${ROOT}/inner`, depth: 0 })
+    expect(files[0]).toMatchObject({ root: ROOT, file: { path: 'inner/site/a/index.html' }, depth: 0 })
   })
 
   test('no rows at all when nothing changed', () => {
