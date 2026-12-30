@@ -7,6 +7,7 @@ import {
   getHead,
   getIsGit,
   gitExe,
+  parsePorcelainZ,
 } from 'src/vcs/git/git.js'
 import { getKnownParentBranch } from 'src/vcs/git/ghPrStatus.js'
 
@@ -21,20 +22,26 @@ export type PerFileStats = {
   removed: number
   isBinary: boolean
   isUntracked?: boolean
-  /** Original path when git detected a rename (numstat `old => new`). */
+  /** Original path when git detected a rename. */
   renamedFrom?: string
+  /**
+   * The letters `git status` gives a file that is on disk as it is in HEAD: the
+   * change is in the index alone, or inside a submodule.
+   */
+  statusOnly?: string
 }
 
 export type GitDiffResult = {
   stats: GitDiffStats
   perFileStats: Map<string, PerFileStats>
   hunks: Map<string, StructuredPatchHunk[]>
+  /** Git failed to list the index or the new files, so some of them may be missing. */
+  isPartial: boolean
 }
 
 const GIT_TIMEOUT_MS = 5000
-/** Changed files listed one by one; past it only their number is known. */
-const MAX_FILES = 500
-const MAX_DIFF_SIZE_BYTES = 1_000_000 // 1 MB - skip files larger than this
+/** 1 MB for one file: a diff over it is skipped, a new file is cut there. */
+const MAX_DIFF_SIZE_BYTES = 1_000_000
 /** Lines kept of one file's diff: 10,000 take about 0.1 s to draw. */
 const MAX_LINES_PER_FILE = 10_000
 /**
@@ -42,11 +49,16 @@ const MAX_LINES_PER_FILE = 10_000
  * fails as a whole, so one generated file would hide all the small ones.
  */
 const MAX_GIT_OUTPUT_BYTES = 20_000_000
-/** The tree with nothing in it, which git knows by this name in any repo. */
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
-const RENAME_BRACE_RE = /\{(.*?) => (.*?)\}/
-const RENAME_ARROW = ' => '
+/** The patch parseGitDiff reads, whatever the user's git config asks for. */
+export const PATCH_FORMAT = [
+  '--no-ext-diff',
+  '--no-color',
+  '--unified=3',
+  '--submodule=short',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+]
 
 /**
  * Run a git command against an explicit repo root when `cwd` is provided
@@ -58,8 +70,7 @@ export function runGit(
   cwd?: string,
   timeout: number = GIT_TIMEOUT_MS,
 ): Promise<{ stdout: string; code: number }> {
-  // Paths as they are: by default git escapes any accent in them.
-  return execFileNoThrowWithCwd(gitExe(), ['-c', 'core.quotePath=false', ...args], {
+  return execFileNoThrowWithCwd(gitExe(), args, {
     cwd,
     timeout,
     maxBuffer: MAX_GIT_OUTPUT_BYTES,
@@ -75,8 +86,9 @@ async function diffWorkingTree(
   args: string[],
   cwd?: string,
 ): Promise<{ stdout: string; code: number }> {
+  // The `--` is for a file named `head`, which is HEAD where names ignore case.
   const diffFrom = (base: string) =>
-    runGit(['--no-optional-locks', 'diff', base, ...args], cwd)
+    runGit(['--no-optional-locks', 'diff', ...args, base, '--'], cwd)
   const result = await diffFrom('HEAD')
   if (result.code === 0) return result
   const head = await runGit(
@@ -84,34 +96,16 @@ async function diffWorkingTree(
     cwd,
   )
   // Exit 1 is how rev-parse says there is no such commit.
-  return head.code === 1 ? diffFrom(EMPTY_TREE) : result
+  if (head.code !== 1) return result
+  // The tree with nothing in it goes by a name for each hash, SHA-1 or SHA-256.
+  const emptyTree = await runGit(['hash-object', '-t', 'tree', '/dev/null'], cwd)
+  return diffFrom(emptyTree.stdout.trim())
 }
 
 /**
- * Resolve a numstat path that may encode a rename. Git emits two forms:
- *   "old/path => new/path"            (no common prefix/suffix)
- *   "src/{old => new}/file.ts"        (brace form with common segments)
- * Returns the new path plus the original (renamedFrom) when a rename is
- * detected, else just the path unchanged.
- */
-function parseRenamePath(raw: string): { path: string; renamedFrom?: string } {
-  if (!raw.includes(RENAME_ARROW)) return { path: raw }
-  const brace = raw.match(RENAME_BRACE_RE)
-  if (brace) {
-    const oldPart = brace[1] ?? ''
-    const newPart = brace[2] ?? ''
-    const collapse = (part: string) =>
-      raw.replace(RENAME_BRACE_RE, part).replace(/\/\//g, '/')
-    return { path: collapse(newPart), renamedFrom: collapse(oldPart) }
-  }
-  const [oldPath, newPath] = raw.split(RENAME_ARROW)
-  return { path: (newPath ?? raw).trim(), renamedFrom: (oldPath ?? '').trim() }
-}
-
-/**
- * Fetch git diff stats comparing the working tree to HEAD. `stats.filesCount`
- * counts every changed file; `perFileStats` holds them all, up to MAX_FILES.
- * Returns null when git could not say what changed: not a repo, a failed
+ * Fetch every file `git status` would name, with the line counts of the ones
+ * whose text on disk differs from HEAD.
+ * Returns null when git could not compare the two: not a repo, a failed
  * command, a timeout.
  */
 export async function fetchGitDiff(
@@ -122,60 +116,33 @@ export async function fetchGitDiff(
   // root and let the git command fail-open instead.
   if (!cwd && !(await getIsGit())) return null
 
-  // `git diff` never sees an untracked file, so they are listed on their own.
-  const untracked = await listUntrackedFiles(cwd)
+  const [numstat, status, newFiles] = await Promise.all([
+    diffWorkingTree(['--numstat', '-z'], cwd),
+    runGit(['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no'], cwd),
+    runGit(['--no-optional-locks', 'ls-files', '-z', '--others', '--exclude-standard'], cwd),
+  ])
+  if (numstat.code !== 0) return null
 
-  // Quick probe: use --shortstat to get totals without loading all content.
-  // This is O(1) memory and lets us detect massive diffs (e.g., jj workspaces)
-  // before committing to expensive operations.
-  const { stdout: shortstatOut, code: shortstatCode } = await diffWorkingTree(
-    ['--shortstat'],
-    cwd,
-  )
-
-  if (shortstatCode === 0) {
-    const quickStats = parseShortstat(shortstatOut)
-    if (quickStats && quickStats.filesCount > MAX_FILES) {
-      // Too many files - return accurate totals but skip per-file details
-      // to avoid loading hundreds of MB into memory
-      quickStats.filesCount += untracked?.length ?? 0
-      return {
-        stats: quickStats,
-        perFileStats: new Map(),
-        hunks: new Map(),
-      }
+  const { stats, perFileStats } = parseGitNumstat(numstat.stdout)
+  // `git diff HEAD` compares the text on disk and nothing else, so what only
+  // the index holds and the files it does not know are added by name.
+  const addByName = (path: string, kind: Partial<PerFileStats>): void => {
+    if (!perFileStats.has(path)) {
+      perFileStats.set(path, { added: 0, removed: 0, isBinary: false, ...kind })
     }
   }
-
-  // Get stats via --numstat (all uncommitted changes vs HEAD)
-  const { stdout: numstatOut, code: numstatCode } = await diffWorkingTree(
-    ['--numstat'],
-    cwd,
-  )
-
-  if (numstatCode !== 0) return null
-
-  const { stats, perFileStats } = parseGitNumstat(numstatOut)
-
-  // Nothing to list, and git could not say whether there are new files.
-  if (untracked === null && perFileStats.size === 0) return null
-
-  // Include untracked files (new files not yet staged) in the slots left.
-  // Just filenames - no content reading for performance
-  const newFiles = untracked ?? []
-  stats.filesCount += newFiles.length
-  for (const path of newFiles.slice(0, MAX_FILES - perFileStats.size)) {
-    perFileStats.set(path, {
-      added: 0,
-      removed: 0,
-      isBinary: false,
-      isUntracked: true,
-    })
+  for (const { letters, path } of parsePorcelainZ(status.stdout)) {
+    addByName(path, { statusOnly: letters.trim() })
   }
+  for (const path of newFiles.stdout.split('\0').filter(Boolean)) {
+    addByName(path, { isUntracked: true })
+  }
+  stats.filesCount = perFileStats.size
 
   // Return stats only - hunks are fetched on-demand via fetchGitDiffHunks()
   // to avoid expensive git diff HEAD call on every poll
-  return { stats, perFileStats, hunks: new Map() }
+  const isPartial = status.code !== 0 || newFiles.code !== 0
+  return { stats, perFileStats, hunks: new Map(), isPartial }
 }
 
 /**
@@ -187,12 +154,7 @@ export async function fetchGitDiffHunks(
 ): Promise<Map<string, StructuredPatchHunk[]>> {
   if (!cwd && !(await getIsGit())) return new Map()
 
-  // Force standard a/ b/ prefixes so parseGitDiff matches regardless of the
-  // user's diff.mnemonicPrefix / diff.noprefix git config.
-  const { stdout: diffOut, code: diffCode } = await diffWorkingTree(
-    ['--src-prefix=a/', '--dst-prefix=b/'],
-    cwd,
-  )
+  const { stdout: diffOut, code: diffCode } = await diffWorkingTree(PATCH_FORMAT, cwd)
 
   if (diffCode !== 0) {
     return new Map()
@@ -207,29 +169,30 @@ export type NumstatResult = {
 }
 
 /**
- * Parse git diff --numstat output into stats.
- * Format: <added>\t<removed>\t<filename>
+ * Parse git diff --numstat -z output into stats.
+ * Format: <added>\t<removed>\t<filename>\0, or, for a renamed file,
+ * <added>\t<removed>\t\0<old name>\0<new name>\0
  * Binary files show '-' for counts.
  */
 export function parseGitNumstat(stdout: string): NumstatResult {
-  const lines = stdout.trim().split('\n').filter(Boolean)
+  const fields = stdout.split('\0')
   let added = 0
   let removed = 0
-  let validFileCount = 0
   const perFileStats = new Map<string, PerFileStats>()
 
-  for (const line of lines) {
-    const parts = line.split('\t')
+  for (let i = 0; i < fields.length; i++) {
+    const parts = fields[i]!.split('\t')
     // Valid numstat lines have exactly 3 tab-separated parts: added, removed, filename
     if (parts.length < 3) continue
 
-    validFileCount++
     const addStr = parts[0]
     const remStr = parts[1]
-    const rawPath = parts.slice(2).join('\t') // filename may contain tabs
-    // Resolve rename forms ("old => new", "src/{old => new}/f") to the new
-    // path so this key matches parseGitDiff's hunk key (which uses b/<new>).
-    const { path: filePath, renamedFrom } = parseRenamePath(rawPath)
+    let filePath = parts.slice(2).join('\t') // filename may contain tabs
+    let renamedFrom: string | undefined
+    if (filePath === '') {
+      renamedFrom = fields[++i]
+      filePath = fields[++i] ?? ''
+    }
     const isBinary = addStr === '-' || remStr === '-'
     const fileAdded = isBinary ? 0 : parseInt(addStr ?? '0', 10) || 0
     const fileRemoved = isBinary ? 0 : parseInt(remStr ?? '0', 10) || 0
@@ -247,12 +210,58 @@ export function parseGitNumstat(stdout: string): NumstatResult {
 
   return {
     stats: {
-      filesCount: validFileCount,
+      filesCount: perFileStats.size,
       linesAdded: added,
       linesRemoved: removed,
     },
     perFileStats,
   }
+}
+
+const ONE_LETTER_PREFIX_RE = /^.\//
+const RENAMED_TO_RE = /^(?:rename|copy) to (.+)$/m
+const TWO_NAMES_RE = /^.\/(.+?) .\/(.+)$/
+const NAME_ESCAPE_RE = /((?:\\[0-7]{3})+)|\\(.)/g
+const CONTROL_CHARS: Record<string, string> = {
+  a: '\x07',
+  b: '\b',
+  t: '\t',
+  n: '\n',
+  v: '\v',
+  f: '\f',
+  r: '\r',
+}
+
+/**
+ * A name as it is, from the way a patch writes it: in quotes, with C escapes,
+ * when it holds a quote, a backslash, a control character or, by default, any
+ * letter that is not ASCII.
+ */
+function unquoteName(name: string): string {
+  if (!name.startsWith('"')) return name
+  return name.slice(1, -1).replace(NAME_ESCAPE_RE, (_, octals?: string, char = '') =>
+    octals
+      ? Buffer.from(octals.match(/\d+/g)!.map(byte => parseInt(byte, 8))).toString()
+      : (CONTROL_CHARS[char] ?? char),
+  )
+}
+
+/**
+ * The file a section of a patch is about, by its new name if it was renamed.
+ * `section` is what follows `diff --git `; null when that is no header.
+ */
+export function diffSectionPath(section: string): string | null {
+  // a/<name> b/<name>, the same name twice unless it changed: half of the line
+  // is one of them, whatever spaces they have.
+  const header = section.split('\n', 1)[0]!
+  const half = (header.length - 1) / 2
+  const older = unquoteName(header.slice(0, half))
+  const newer = unquoteName(header.slice(half + 1))
+  if (header[half] === ' ' && ONE_LETTER_PREFIX_RE.test(newer) && older.slice(1) === newer.slice(1)) {
+    return newer.slice(2)
+  }
+  const renamedTo = RENAMED_TO_RE.exec(section)?.[1]
+  return renamedTo ? unquoteName(renamedTo) : (TWO_NAMES_RE.exec(header)?.[2] ?? null)
 }
 
 /**
@@ -262,7 +271,7 @@ export function parseGitNumstat(stdout: string): NumstatResult {
  * Applies limits:
  * - Files >1MB: skipped entirely (not in result map)
  * - Files ≤1MB: parsed but limited to MAX_LINES_PER_FILE lines. The hunk
- *   headers keep git's own counts, which is how isCutAtLineCap can tell.
+ *   headers keep git's own counts, which is how isCutShort can tell.
  */
 export function parseGitDiff(
   stdout: string,
@@ -283,12 +292,8 @@ export function parseGitDiff(
 
     const lines = fileDiff.split('\n')
 
-    // Extract filename from first line: "a/path/to/file b/path/to/file".
-    // The single-char prefix is matched loosely (`.`) so mnemonic prefixes
-    // (c/w, i/w, o/w) still parse if a caller didn't force a/ b/.
-    const headerMatch = lines[0]?.match(/^.\/(.+?) .\/(.+)$/)
-    if (!headerMatch) continue
-    const filePath = headerMatch[2] ?? headerMatch[1] ?? ''
+    const filePath = diffSectionPath(fileDiff)
+    if (filePath === null) continue
 
     // Find and parse hunks
     const fileHunks: StructuredPatchHunk[] = []
@@ -359,7 +364,8 @@ export function parseGitDiff(
     }
 
     if (fileHunks.length > 0) {
-      result.set(filePath, fileHunks)
+      // A file that became a symlink has two sections: the file, then the link.
+      result.set(filePath, [...(result.get(filePath) ?? []), ...fileHunks])
     }
   }
 
@@ -371,8 +377,8 @@ export function parseGitDiff(
  * the reviewer can show it as an all-green diff. `git diff HEAD` omits
  * untracked files, so they otherwise have no hunks at all. Mirrors
  * parseGitDiff's hunk shape: lines are '+'-prefixed and flat-copied (`'' + l`)
- * to break V8 sliced-string references, and capped at MAX_LINES_PER_FILE under
- * a header that counts them all.
+ * to break V8 sliced-string references. They stop at MAX_LINES_PER_FILE or
+ * MAX_DIFF_SIZE_BYTES, under a header that counts them all.
  */
 export function buildAddedFileHunks(content: string): StructuredPatchHunk[] {
   if (!content) return []
@@ -380,36 +386,29 @@ export function buildAddedFileHunks(content: string): StructuredPatchHunk[] {
   // Drop the trailing empty element from a final newline so we don't render a
   // phantom blank added line at EOF.
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
-  const added = lines.slice(0, MAX_LINES_PER_FILE).map(l => '+' + l)
-  if (added.length === 0) return []
+  const added: string[] = []
+  let bytes = 0
+  for (const line of lines) {
+    bytes += Buffer.byteLength(line, 'utf8') + 1
+    if (added.length === MAX_LINES_PER_FILE || bytes > MAX_DIFF_SIZE_BYTES) break
+    added.push('+' + line)
+  }
   return [
     { oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length, lines: added },
   ]
 }
 
 /**
- * Whether the line cap cut these hunks: one of them holds fewer lines, on
+ * Whether a limit above cut these hunks: one of them holds fewer lines, on
  * either side, than its header counts.
  */
-export function isCutAtLineCap(hunks: readonly StructuredPatchHunk[]): boolean {
+export function isCutShort(hunks: readonly StructuredPatchHunk[]): boolean {
   return hunks.some(({ oldLines, newLines, lines }) => {
     const added = lines.filter(line => line.startsWith('+')).length
     const removed = lines.filter(line => line.startsWith('-')).length
     const context = lines.length - added - removed
     return context + removed < oldLines || context + added < newLines
   })
-}
-
-/**
- * Untracked file names, gitignored ones excluded (no content reading), or null
- * when git could not list them.
- */
-async function listUntrackedFiles(cwd?: string): Promise<string[] | null> {
-  const { stdout, code } = await runGit(
-    ['--no-optional-locks', 'ls-files', '--others', '--exclude-standard'],
-    cwd,
-  )
-  return code === 0 ? stdout.trim().split('\n').filter(Boolean) : null
 }
 
 /**

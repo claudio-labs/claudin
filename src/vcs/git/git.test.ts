@@ -77,9 +77,15 @@ describe('findNestedGitRoots', () => {
 })
 
 describe('parsePorcelainZ', () => {
-  test('takes each path as printed, a rename or copy by its new path only', () => {
+  test('takes each path as printed, with its letters, a rename or copy by its new path only', () => {
     const out = [' M src/a.ts', 'R  apps/web/release notes.txt', 'notes.txt', '?? tools/', 'C  b.ts', 'a.ts', 'A  "odd".ts', ''].join('\0')
-    expect(parsePorcelainZ(out)).toEqual(['src/a.ts', 'apps/web/release notes.txt', 'tools/', 'b.ts', '"odd".ts'])
+    expect(parsePorcelainZ(out)).toEqual([
+      { letters: ' M', path: 'src/a.ts' },
+      { letters: 'R ', path: 'apps/web/release notes.txt' },
+      { letters: '??', path: 'tools/' },
+      { letters: 'C ', path: 'b.ts' },
+      { letters: 'A ', path: '"odd".ts' },
+    ])
   })
 
   test('nothing to report is no paths', () => {

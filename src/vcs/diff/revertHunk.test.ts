@@ -5,9 +5,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { StructuredPatchHunk } from 'diff'
-import { parseGitDiff } from 'src/vcs/git/gitDiff.js'
+import { parseGitDiff, PATCH_FORMAT } from 'src/vcs/git/gitDiff.js'
 import {
-  hasStagedChanges,
+  indexBlocker,
   parseRawHunks,
   planHunkRevert,
   type RevertableFile,
@@ -15,7 +15,6 @@ import {
   revertBlocker,
   revertHunk,
   singleHunkPatch,
-  stagedRefusal,
 } from 'src/vcs/diff/revertHunk.js'
 
 const roots: string[] = []
@@ -34,7 +33,7 @@ function write(name: string, lines: string[], eol = true): void {
 }
 
 function hunksOf(name: string): StructuredPatchHunk[] {
-  return parseGitDiff(git('-c', 'core.quotePath=false', 'diff', 'HEAD', '--src-prefix=a/', '--dst-prefix=b/')).get(name) ?? []
+  return parseGitDiff(git('-c', 'core.quotePath=false', 'diff', ...PATCH_FORMAT, 'HEAD')).get(name) ?? []
 }
 
 const tracked = (path: string): RevertableFile => ({
@@ -108,7 +107,7 @@ describe('revertHunk', () => {
     const [hunk] = hunksOf('a.txt')
     expect(await revertHunk(repo, tracked('a.txt'), hunk!)).toEqual({
       ok: false,
-      reason: 'a.txt has staged changes or a conflict — unstage or resolve it first',
+      reason: 'a.txt has staged changes — unstage it first',
     })
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe(changed.join('\n') + '\n')
   })
@@ -138,9 +137,33 @@ describe('revertHunk', () => {
     expect(() => git('merge', 'theirs')).toThrow()
     const conflicted = readFileSync(join(repo, 'a.txt'), 'utf8')
     const [hunk] = hunksOf('a.txt')
-    expect(await hasStagedChanges(repo, 'a.txt')).toBe(true)
-    expect(await revertHunk(repo, tracked('a.txt'), hunk!)).toEqual({ ok: false, reason: stagedRefusal('a.txt') })
+    expect(await revertHunk(repo, tracked('a.txt'), hunk!)).toEqual({
+      ok: false,
+      reason: 'a.txt is in conflict — resolve it first',
+    })
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe(conflicted)
+  })
+
+  test('takes the right line back where the config asks for no context', async () => {
+    write('b.txt', ['a', 'b', '}'])
+    git('add', '.')
+    git('commit', '-qm', 'braces')
+    git('config', 'diff.context', '0')
+    write('b.txt', ['a', '}', 'b', '}'])
+    const [hunk] = hunksOf('b.txt')
+    expect(await revertHunk(repo, tracked('b.txt'), hunk!)).toEqual({ ok: true })
+    expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('a\nb\n}\n')
+  })
+
+  test('gives back the spaces a line ended in, whatever the config tidies', async () => {
+    write('b.txt', ['one', 'two  ', 'three'])
+    git('add', '.')
+    git('commit', '-qm', 'spaces')
+    git('config', 'apply.whitespace', 'fix')
+    write('b.txt', ['one', '2', 'three'])
+    const [hunk] = hunksOf('b.txt')
+    expect(await revertHunk(repo, tracked('b.txt'), hunk!)).toEqual({ ok: true })
+    expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('one\ntwo  \nthree\n')
   })
 
   test('refuses a hunk the file moved away from since the diff, and writes nothing', async () => {
@@ -169,10 +192,10 @@ describe('revertHunk', () => {
     const { run, calls } = fakeGit()
     expect(await revertHunk('/repo', tracked('x.ts'), HUNK, run)).toEqual({ ok: true })
     expect(calls.map(c => c.args)).toEqual([
-      ['diff', '--cached', '--quiet', '--', 'x.ts'],
-      ['diff', 'HEAD', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--', 'x.ts'],
-      ['apply', '-R', '--check', '--recount', '-'],
-      ['apply', '-R', '--recount', '-'],
+      ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no', '--', 'x.ts'],
+      ['diff', ...PATCH_FORMAT, 'HEAD', '--', 'x.ts'],
+      ['apply', '-R', '--recount', '--whitespace=nowarn', '--check', '-'],
+      ['apply', '-R', '--recount', '--whitespace=nowarn', '-'],
     ])
     expect(calls[2]!.input).toBe(singleHunkPatch('x.ts', HUNK))
     expect(calls[3]!.input).toBe(singleHunkPatch('x.ts', HUNK))
@@ -250,6 +273,12 @@ describe('revertBlocker', () => {
     ['added hunk', {}, { oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, lines: ['+a', '+b'] }, 'a new file has no earlier version to go back to'],
     ['deleted', {}, { oldStart: 1, oldLines: 2, newStart: 0, newLines: 0, lines: ['-a', '-b'] }, 'a deleted file cannot be restored hunk by hunk'],
     ['renamed', { renamedFrom: 'old.ts' }, modified, 'renamed files cannot be reverted hunk by hunk'],
+    [
+      'a submodule',
+      {},
+      { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [`-Subproject commit ${'a'.repeat(40)}`, `+Subproject commit ${'b'.repeat(40)}`] },
+      'a submodule cannot be reverted hunk by hunk',
+    ],
     ['large', { isLargeFile: true }, modified, "this file's diff is truncated, so the hunk may be incomplete"],
     ['truncated', { isTruncated: true }, modified, "this file's diff is truncated, so the hunk may be incomplete"],
   ])('%s', (_name, overrides, hunk, reason) => {
@@ -311,15 +340,32 @@ describe('planHunkRevert', () => {
   })
 })
 
-describe('hasStagedChanges', () => {
-  test('asks git for a quiet cached diff of the one path', async () => {
-    const { run, calls } = fakeGit({ 0: { code: 1 } })
-    expect(await hasStagedChanges('/repo', 'src/x.ts', run)).toBe(true)
-    expect(calls.map(c => c.args)).toEqual([['diff', '--cached', '--quiet', '--', 'src/x.ts']])
-    expect(await hasStagedChanges('/repo', 'src/x.ts', fakeGit().run)).toBe(false)
+describe('indexBlocker', () => {
+  const STAGED = 'x.ts has staged changes — unstage it first'
+  const CONFLICT = 'x.ts is in conflict — resolve it first'
+
+  test.each<[string, string | null]>([
+    ['', null],
+    [' M', null],
+    ['M ', STAGED],
+    ['MM', STAGED],
+    ['UU', CONFLICT],
+    ['DU', CONFLICT],
+    ['AA', CONFLICT],
+    ['DD', CONFLICT],
+  ])('git status says "%s"', async (letters, blocker) => {
+    const { run } = fakeGit({ 0: { code: 0, stdout: letters && `${letters} x.ts\0` } })
+    expect(await indexBlocker('/repo', 'x.ts', run)).toBe(blocker)
   })
 
-  test('the refusal names the file', () => {
-    expect(stagedRefusal('a.ts')).toBe('a.ts has staged changes or a conflict — unstage or resolve it first')
+  test('another file that the path matches as a pattern does not speak for it', async () => {
+    const { run } = fakeGit({ 0: { code: 0, stdout: ' M a1.ts\0M  a[1].ts\0' } })
+    expect(await indexBlocker('/repo', 'a[1].ts', run)).toBe('a[1].ts has staged changes — unstage it first')
+  })
+
+  test('a git status that fails blocks it too', async () => {
+    const { run } = fakeGit({ 0: { code: 128, stderr: 'fatal: index file corrupt\n' } })
+    expect(await indexBlocker('/repo', 'x.ts', run)).toBe('fatal: index file corrupt')
+    expect(await indexBlocker('/repo', 'x.ts', fakeGit({ 0: { code: 1 } }).run)).toBe('git status failed')
   })
 })

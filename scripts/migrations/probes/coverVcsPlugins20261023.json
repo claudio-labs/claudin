@@ -39,16 +39,10 @@
       "replace": "fileDiff.length > MAX_DIFF_SIZE_BYTES"
     },
     {
-      "name": "gitDiff: over 500 files still loads per-file details",
-      "source": "src/vcs/git/gitDiff.ts",
-      "find": "if (quickStats && quickStats.filesCount > MAX_FILES) {",
-      "replace": "if (false) {"
-    },
-    {
       "name": "gitDiff: hunks are fetched without forcing a/ b/ prefixes",
       "source": "src/vcs/git/gitDiff.ts",
-      "find": "['--src-prefix=a/', '--dst-prefix=b/']",
-      "replace": "[]"
+      "find": "  '--src-prefix=a/',\n  '--dst-prefix=b/',\n",
+      "replace": ""
     },
     {
       "name": "createWorktree: the under-lock re-check of an existing worktree is skipped",

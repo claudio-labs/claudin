@@ -15,6 +15,7 @@ function result(
     stats: { filesCount: 0, linesAdded: 0, linesRemoved: 0 },
     perFileStats: new Map(Object.entries(perFileStats)),
     hunks: new Map(),
+    isPartial: false,
   }
 }
 
@@ -108,5 +109,14 @@ describe('gitDiffResultToFiles', () => {
       isTruncated: false,
       isUntracked: false,
     })
+    expect(files[0]!.statusOnly).toBeUndefined()
+  })
+
+  test('a file only git status lists keeps its letters, and is not large', () => {
+    const files = gitDiffResultToFiles(
+      result({ 'a.ts': { added: 0, removed: 0, isBinary: false, statusOnly: 'MM' } }),
+      new Map(),
+    )
+    expect(files[0]).toMatchObject({ statusOnly: 'MM', isLargeFile: false })
   })
 })

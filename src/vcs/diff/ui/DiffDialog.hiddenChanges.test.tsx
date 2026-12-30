@@ -1,18 +1,21 @@
 // /diff over real repos: whatever it cannot show, it says. "Working tree is
 // clean" is for a clean tree, and every count is the real one.
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import React from 'react'
+import { ColorDiff } from 'src/native-ts/color-diff/index.js'
 import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
 import { mountScreen, type ScreenHarness } from 'src/terminal/__testutils__/screenHarness.js'
 import { writeDiffPanelMemory } from 'src/vcs/diff/panelMemory.js'
 import { DiffDialog } from 'src/vcs/diff/ui/DiffDialog.js'
+import { failGitOn } from 'src/vcs/git/__testutils__/failGitOn.js'
 
 const TAB = '\t'
 const ENTER = '\r'
+const DOWN = '\u001b[B'
 const CLEAN = 'Working tree is clean'
 
 let savedCwd: string
@@ -84,21 +87,41 @@ describe('the working tree', () => {
     expect(frame()).not.toContain(CLEAN)
   }, 30_000)
 
-  test('73 changed files are 73', async () => {
-    for (let i = 0; i < 70; i++) write(`f${i}.txt`, 'a\n')
+  test('600 changed files are 600, in the title and in the footer', async () => {
+    for (let i = 0; i < 570; i++) write(`f${i}.txt`, 'a\n')
     commitAll()
-    for (let i = 0; i < 70; i++) write(`f${i}.txt`, 'b\n')
-    for (let i = 0; i < 3; i++) write(`new${i}.txt`, 'c\n')
-    await open('73 files changed')
+    for (let i = 0; i < 570; i++) write(`f${i}.txt`, 'b\n')
+    // `git status` takes these for one.
+    mkdirSync(join(root, 'folder'))
+    for (let i = 0; i < 30; i++) write(`folder/new${i}.txt`, 'c\n')
+    const { until } = await open('600 files changed')
+    await until(frame => frame.includes('main · 600 changed'), 'the footer')
   }, 30_000)
 
-  test('more than it lists: the number, not clean', async () => {
-    for (let i = 0; i < 501; i++) write(`f${i}.txt`, 'a\n')
+  test('a merge stopped because they deleted what we edited is not clean', async () => {
+    write('a.txt', 'a\n')
     commitAll()
-    for (let i = 0; i < 501; i++) write(`f${i}.txt`, 'b\n')
-    write('new.txt', 'c\n')
-    const { frame } = await open('502 files changed, too many to list')
-    expect(frame()).not.toContain(CLEAN)
+    git('checkout', '-q', '-b', 'theirs')
+    git('rm', '-q', 'a.txt')
+    commitAll('theirs')
+    git('checkout', '-q', 'main')
+    write('a.txt', 'edited\n')
+    commitAll('ours')
+    expect(git('merge', 'theirs')).not.toBe(0)
+    const { frame } = await open('On disk as it is in HEAD, but git status marks it UD')
+    expect(frame()).toContain('1 file changed')
+  }, 30_000)
+
+  test('new files git cannot list are not passed over in silence', async () => {
+    write('a.txt', 'a\n')
+    commitAll()
+    write('a.txt', 'b\n')
+    const restore = failGitOn('ls-files', join(root, '.git'))
+    try {
+      await open('1 file changed, git could not read the rest')
+    } finally {
+      restore()
+    }
   }, 30_000)
 
   test('a tree git cannot read is not clean either', async () => {
@@ -127,6 +150,52 @@ describe('the size of one file', () => {
     const { frame } = await open('Diff: new.txt (truncated)')
     expect(frame()).toContain('+10050')
   }, 30_000)
+
+  test('a new file that is one endless line is too large, not empty', async () => {
+    write('a.txt', 'a\n')
+    commitAll()
+    write('bundle.js', 'x'.repeat(1_200_000))
+    await open('Diff too large to show')
+  }, 30_000)
+})
+
+test('a file replaced by a symlink shows its lines and the link, not the text of the target', async () => {
+  write('a.txt', 'gone\n')
+  write('target.txt', lines(9))
+  commitAll()
+  rmSync(join(root, 'a.txt'))
+  symlinkSync('target.txt', join(root, 'a.txt'))
+  const { frame } = await open('-gone')
+  expect(frame()).toContain('+target.txt')
+  expect(frame()).not.toContain('···')
+}, 30_000)
+
+describe('drawing', () => {
+  const draws = spyOn(ColorDiff.prototype, 'render')
+  /** How many times a diff is drawn from here until what `act` started is over. */
+  const drawsOf = async (act: () => Promise<void>): Promise<number> => {
+    await Bun.sleep(100)
+    const before = draws.mock.calls.length
+    await act()
+    await Bun.sleep(100)
+    return draws.mock.calls.length - before
+  }
+
+  test('a diff is drawn once, and again only when it changes', async () => {
+    for (const name of ['a.txt', 'b.txt']) write(name, 'old\n')
+    commitAll('two files')
+    write('a.txt', 'new a\n')
+    write('b.txt', 'new b\n')
+    write('c.txt', 'new c\n')
+    const { press } = await open('+new a')
+    expect(await drawsOf(() => press(DOWN, text => text.includes('+new b'), 'the second file'))).toBe(1)
+    expect(await drawsOf(() => press(DOWN, text => text.includes('+new c'), 'the new file'))).toBe(1)
+    expect(await drawsOf(() => press(TAB, text => text.includes('two files'), 'the log'))).toBe(0)
+    expect(await drawsOf(() => press(TAB, text => text.includes('+new c'), 'the diff again'))).toBe(0)
+    // A refresh that finds the same text.
+    write('d.txt', 'new d\n')
+    expect(await drawsOf(() => press('r', text => text.includes('4 files changed'), 'the refresh'))).toBe(0)
+  }, 30_000)
 })
 
 test('the Log says when the diff of a file is cut or too large', async () => {
@@ -143,4 +212,21 @@ test('the Log says when the diff of a file is cut or too large', async () => {
   await press('\u001b[B', text => /❯.*long\.txt/.test(text), 'the second file')
   await press(ENTER, text => text.includes('Diff: long.txt (truncated)'), 'its diff')
   expect(frame()).toContain('/10000')
+}, 30_000)
+
+test('the Log has the diff of each file of a merge that needed no help', async () => {
+  write('a.txt', 'a\n')
+  write('b.txt', 'b\n')
+  commitAll()
+  git('checkout', '-q', '-b', 'side')
+  write('a.txt', 'from the side\n')
+  commitAll('side')
+  git('checkout', '-q', 'main')
+  write('b.txt', 'from main\n')
+  commitAll('ours')
+  git('merge', '-q', '-m', 'the merge', 'side')
+  const { press } = await open(CLEAN)
+  await press(TAB, text => text.includes('the merge'), 'the log')
+  await press(ENTER, text => text.includes('a.txt'), 'its files')
+  await press(ENTER, text => text.includes('+from the side'), 'the diff')
 }, 30_000)

@@ -201,9 +201,7 @@ export function buildTreeRows(
         kind: 'group',
         key: group.root,
         name: group.name,
-        meta: group.unread
-          ? 'could not be read'
-          : changedFilesText(group.files.length, group.unlisted),
+        meta: changedFilesText(group.files.length, group.unread),
         branch: group.branch,
         repoIndex: repoIndex++,
         collapsed: groupCollapsed,

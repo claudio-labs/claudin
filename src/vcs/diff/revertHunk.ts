@@ -9,11 +9,13 @@
 // markers git needs, and a hunk that is no longer in the diff means the file
 // moved since the view was taken. The revert touches the working tree only. A
 // file with staged changes is refused, because the index would still hold
-// what the working tree lost, and the next commit would bring it back. So are
-// the shapes a single hunk cannot carry: new, deleted, renamed and binary
-// files, and diffs cut at the line cap.
+// what the working tree lost, and the next commit would bring it back, and so
+// is one in conflict, which would lose one side of the merge. So are the
+// shapes a single hunk cannot carry: new, deleted, renamed and binary files,
+// submodules, and diffs cut short.
 import type { StructuredPatchHunk } from 'diff'
-import { findCanonicalGitRoot, findGitRoot, gitExe } from 'src/vcs/git/git.js'
+import { findCanonicalGitRoot, findGitRoot, gitExe, parsePorcelainZ } from 'src/vcs/git/git.js'
+import { PATCH_FORMAT } from 'src/vcs/git/gitDiff.js'
 import { execFileNoThrowWithCwd } from 'src/shared/proc/execFileNoThrow.js'
 import type { DiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
 
@@ -39,6 +41,8 @@ export type RunGit = (
 const GIT_TIMEOUT_MS = 10_000
 const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 const HUNK_LINE_RE = /^[ +\-\\]/
+const SUBMODULE_LINE_RE = /^[+-]Subproject commit [0-9a-f]{40}/
+const CONFLICT_LETTERS_RE = /U|AA|DD/
 const GIT_ERROR_PREFIX_RE = /^error:\s*/
 
 const runGit: RunGit = (args, cwd, input) =>
@@ -61,6 +65,9 @@ export function revertBlocker(
     return 'a deleted file cannot be restored hunk by hunk'
   }
   if (file.renamedFrom) return 'renamed files cannot be reverted hunk by hunk'
+  if (hunk.lines.some(line => SUBMODULE_LINE_RE.test(line))) {
+    return 'a submodule cannot be reverted hunk by hunk'
+  }
   if (file.isLargeFile || file.isTruncated) {
     return "this file's diff is truncated, so the hunk may be incomplete"
   }
@@ -186,19 +193,25 @@ function firstLine(stderr: string): string {
 
 const MOVED = 'the file changed since the diff was taken'
 
-/** Whether `path` has staged changes in `repoRoot`: a revert of the working tree alone would leave them. */
-export async function hasStagedChanges(
+/** Why the index keeps `path` from being reverted in the working tree, or `null` when it does not. */
+export async function indexBlocker(
   repoRoot: string,
   path: string,
   run: RunGit = runGit,
-): Promise<boolean> {
-  const staged = await run(['diff', '--cached', '--quiet', '--', path], repoRoot)
-  return staged.code !== 0
+): Promise<string | null> {
+  const status = await run(
+    ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no', '--', path],
+    repoRoot,
+  )
+  if (status.code !== 0) return firstLine(status.stderr) || 'git status failed'
+  // By name: git also takes a path like `a[1].ts` for a pattern, matching a1.ts.
+  const letters = parsePorcelainZ(status.stdout).find(file => file.path === path)?.letters
+  // The first letter is the index against HEAD, a blank when they agree.
+  if (letters === undefined || letters[0] === ' ') return null
+  return CONFLICT_LETTERS_RE.test(letters)
+    ? `${path} is in conflict — resolve it first`
+    : `${path} has staged changes — unstage it first`
 }
-
-/** The refusal for a file with staged changes, before the question and after it. */
-export const stagedRefusal = (path: string): string =>
-  `${path} has staged changes or a conflict — unstage or resolve it first`
 
 /**
  * Takes `hunk` back out of `file` in the working tree of `repoRoot`. The hunk
@@ -215,24 +228,22 @@ export async function revertHunk(
   const blocker = revertBlocker(file, hunk)
   if (blocker) return { ok: false, reason: blocker }
 
-  if (await hasStagedChanges(repoRoot, file.path, run)) {
-    return { ok: false, reason: stagedRefusal(file.path) }
-  }
+  const held = await indexBlocker(repoRoot, file.path, run)
+  if (held) return { ok: false, reason: held }
 
-  const diff = await run(
-    ['diff', 'HEAD', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--', file.path],
-    repoRoot,
-  )
+  const diff = await run(['diff', ...PATCH_FORMAT, 'HEAD', '--', file.path], repoRoot)
   const fresh = diff.code === 0 ? parseRawHunks(diff.stdout).find(h => sameHunk(h, hunk)) : undefined
   if (!fresh) return { ok: false, reason: MOVED }
 
   const patch = singleHunkPatch(file.path, fresh)
-  const check = await run(['apply', '-R', '--check', '--recount', '-'], repoRoot, patch)
+  // `nowarn` keeps the user's `apply.whitespace` from tidying what comes back.
+  const apply = ['apply', '-R', '--recount', '--whitespace=nowarn']
+  const check = await run([...apply, '--check', '-'], repoRoot, patch)
   if (check.code !== 0) {
     const why = firstLine(check.stderr)
     return { ok: false, reason: why ? `${MOVED} (${why})` : MOVED }
   }
-  const applied = await run(['apply', '-R', '--recount', '-'], repoRoot, patch)
+  const applied = await run([...apply, '-'], repoRoot, patch)
   if (applied.code !== 0) {
     return { ok: false, reason: firstLine(applied.stderr) || 'git apply failed' }
   }

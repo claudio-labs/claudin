@@ -30,7 +30,7 @@
  */
 import type { StructuredPatchHunk } from 'diff'
 
-import { parseGitDiff } from 'src/vcs/git/gitDiff.js'
+import { diffSectionPath, parseGitDiff } from 'src/vcs/git/gitDiff.js'
 
 /** Bodies at or above this many chars lose their hunks. */
 export const DIFF_PIVOT_CHARS = 6_000
@@ -58,7 +58,6 @@ export const DIFF_FILE_LINE_BUDGET = 60
 export type DiffReader = 'git-tool' | 'shell'
 
 const FILE_SPLIT_RE = /^diff --git /m
-const HEADER_PATH_RE = /^.\/(.+?) .\/(.+)$/
 /**
  * The Bash output filter strips `diff --git` header lines (13 of 95 recorded
  * diff bodies arrive that way), leaving the `--- a/x` / `+++ b/x` pair as the
@@ -103,9 +102,8 @@ export function isUnifiedDiff(text: string): boolean {
  */
 function summarizeSection(section: string): DiffFileSummary | null {
   const lines = section.split('\n')
-  const header = lines[0]?.match(HEADER_PATH_RE)
-  if (!header) return null
-  const path = header[2] ?? header[1] ?? ''
+  const path = diffSectionPath(section)
+  if (path === null) return null
 
   let added = 0
   let removed = 0

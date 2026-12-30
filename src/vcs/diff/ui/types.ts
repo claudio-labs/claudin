@@ -9,9 +9,7 @@ export type RepoGroup = {
   name: string
   branch: string
   files: DiffFile[]
-  /** Changed files left out of `files`, too many to list. */
-  unlisted?: number
-  /** Git could not read the changes, so an empty `files` says nothing. */
+  /** Git could not read every change, so `files` may lack some, or all. */
   unread?: boolean
   hunks: Map<string, StructuredPatchHunk[]>
 }

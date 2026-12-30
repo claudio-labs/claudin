@@ -15,29 +15,89 @@
       "replace": "    maxBuffer: 1_000_000,"
     },
     {
-      "name": "a name with an accent comes back escaped",
-      "find": "['-c', 'core.quotePath=false', ...args]",
-      "replace": "args"
-    },
-    {
       "name": "a repo with no commit cannot be read",
-      "find": "return head.code === 1 ? diffFrom(EMPTY_TREE) : result",
-      "replace": "return result"
+      "find": "  if (head.code !== 1) return result\n",
+      "replace": "  return result\n"
     },
     {
-      "name": "past the file limit the total forgets the new files",
-      "find": "quickStats.filesCount += untracked?.length ?? 0",
-      "replace": "void untracked"
+      "name": "the empty tree goes by its SHA-1 name everywhere",
+      "find": "diffFrom(emptyTree.stdout.trim())",
+      "replace": "diffFrom('4b825dc642cb6eb9a060e54bf8d69288fbee4904')"
     },
     {
-      "name": "a failed listing of new files reads as none",
-      "find": "if (untracked === null && perFileStats.size === 0) return null",
-      "replace": "void 0"
+      "name": "what only the index holds is not listed",
+      "find": "addByName(path, { statusOnly: letters.trim() })",
+      "replace": "void [path, letters]"
     },
     {
-      "name": "the total counts only the new files listed",
-      "find": "stats.filesCount += newFiles.length",
-      "replace": "stats.filesCount += Math.min(newFiles.length, MAX_FILES - perFileStats.size)"
+      "name": "a file listed twice takes the second word for it",
+      "find": "if (!perFileStats.has(path)) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "an index git cannot list passes for an empty one",
+      "find": "const isPartial = status.code !== 0 || newFiles.code !== 0",
+      "replace": "const isPartial = newFiles.code !== 0"
+    },
+    {
+      "name": "new files git cannot list pass for none",
+      "find": "const isPartial = status.code !== 0 || newFiles.code !== 0",
+      "replace": "const isPartial = status.code !== 0"
+    },
+    {
+      "name": "the user's diff.external makes the patch",
+      "find": "  '--no-ext-diff',\n",
+      "replace": ""
+    },
+    {
+      "name": "the user's color.ui colours the patch",
+      "find": "  '--no-color',\n",
+      "replace": ""
+    },
+    {
+      "name": "the user's diff.context sizes the hunks",
+      "find": "  '--unified=3',\n",
+      "replace": ""
+    },
+    {
+      "name": "the user's diff.submodule words the patch",
+      "find": "  '--submodule=short',\n",
+      "replace": ""
+    },
+    {
+      "name": "a renamed file has no name in numstat",
+      "find": "if (filePath === '') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "an escaped name stays escaped",
+      "find": "if (!name.startsWith('\"')) return name",
+      "replace": "return name"
+    },
+    {
+      "name": "a space in a folder splits the name",
+      "find": "if (header[half] === ' ' && ONE_LETTER_PREFIX_RE.test(newer) && older.slice(1) === newer.slice(1)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a renamed file is read off the header alone",
+      "find": "const renamedTo = RENAMED_TO_RE.exec(section)?.[1]",
+      "replace": "const renamedTo = undefined as string | undefined"
+    },
+    {
+      "name": "two files compared with each other have no name",
+      "find": "(TWO_NAMES_RE.exec(header)?.[2] ?? null)",
+      "replace": "null"
+    },
+    {
+      "name": "a symlink hides the lines of the file it replaced",
+      "find": "[...(result.get(filePath) ?? []), ...fileHunks]",
+      "replace": "fileHunks"
+    },
+    {
+      "name": "a new file has no limit of size",
+      "find": " || bytes > MAX_DIFF_SIZE_BYTES) break",
+      "replace": ") break"
     },
     {
       "name": "a cut new file claims to be whole",
@@ -50,6 +110,30 @@
       "replace": "return context + removed < oldLines"
     },
     {
+      "name": "a merge lists files and has no patch",
+      "source": "src/vcs/git/gitLog.ts",
+      "find": "'show', '-m', '--first-parent', '--format='",
+      "replace": "'show', '--format='"
+    },
+    {
+      "name": "a stash keeps quiet about its untracked files",
+      "source": "src/vcs/git/gitLog.ts",
+      "find": "await show('--include-untracked')",
+      "replace": "await show()"
+    },
+    {
+      "name": "a git before 2.32 shows an empty stash",
+      "source": "src/vcs/git/gitLog.ts",
+      "find": "return whole.code === 0 ? whole : show()",
+      "replace": "return whole"
+    },
+    {
+      "name": "the hash of a SHA-256 commit is no hash",
+      "source": "src/vcs/git/gitLog.ts",
+      "find": "{4,64}",
+      "replace": "{4,40}"
+    },
+    {
       "name": "a file with no changed line counts as too large",
       "source": "src/vcs/diff/hooks/useDiffData.ts",
       "find": "isLargeFile: hasChangedLines && !hunks,",
@@ -58,20 +142,62 @@
     {
       "name": "a repo git cannot read is an empty one",
       "source": "src/vcs/diff/hooks/useWorkspaceDiff.ts",
-      "find": ": { unread: true }),",
-      "replace": ": {}),"
+      "find": "unread: !result || result.isPartial,",
+      "replace": "unread: result?.isPartial,"
     },
     {
-      "name": "files left out of the list are not counted",
+      "name": "a repo git read in part is a whole one",
       "source": "src/vcs/diff/hooks/useWorkspaceDiff.ts",
-      "find": "? { unlisted: result.stats.filesCount - files.length }",
-      "replace": "? {}"
+      "find": "unread: !result || result.isPartial,",
+      "replace": "unread: !result,"
     },
     {
       "name": "the title of a cut file does not say so",
       "source": "src/vcs/diff/ui/DiffDialog.tsx",
-      "find": "isCutAtLineCap(effectiveHunks) ? ' (truncated)' : ''",
+      "find": "isCutShort(effectiveHunks) ? ' (truncated)' : ''",
       "replace": "false ? ' (truncated)' : ''"
+    },
+    {
+      "name": "a new file of one endless line looks empty",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": " || (effectiveHunks.length > 0 && diffRows.length === 0)",
+      "replace": ""
+    },
+    {
+      "name": "a file only git status lists looks empty",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "    if (f.statusOnly)\n",
+      "replace": "    if (false)\n"
+    },
+    {
+      "name": "the text behind a deleted file is its context",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "    if (selected.hunks[0]?.newStart === 0) return undefined\n",
+      "replace": ""
+    },
+    {
+      "name": "the footer leaves the new files out",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "${statusGroup.files.length} changed",
+      "replace": "${statusGroup.files.filter(f => !f.isUntracked).length} changed"
+    },
+    {
+      "name": "landing on a file draws it twice",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "setRevealed(prev => (prev.size > 0 ? new Map() : prev))",
+      "replace": "setRevealed(new Map())"
+    },
+    {
+      "name": "a refresh draws the same new file again",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "  }, [isUntrackedFile, fileContent])\n",
+      "replace": "  }, [isUntrackedFile, fileContent, selected])\n"
+    },
+    {
+      "name": "a visit to the Log draws the diff again",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "firstLine, fileContent, localDiffWidth, theme],",
+      "replace": "firstLine, fileContent, diffWidth, theme],"
     },
     {
       "name": "the Log shows a diff that is too large as empty",
@@ -80,10 +206,46 @@
       "replace": ") : false ? ("
     },
     {
+      "name": "the rows of a long file go in one call, which crashes the app",
+      "source": "src/vcs/diff/ui/DiffPane.tsx",
+      "find": "for (const row of lines ?? segment.hunk.lines) rows.push(row)",
+      "replace": "rows.push(...(lines ?? segment.hunk.lines))"
+    },
+    {
       "name": "the Log title of a cut file does not say so",
       "source": "src/vcs/diff/ui/DiffDialog.tsx",
       "find": "${logFile?.isTruncated ? ' (truncated)' : ''}",
       "replace": ""
+    },
+    {
+      "name": "x looks for the hunk in another format",
+      "source": "src/vcs/diff/revertHunk.ts",
+      "find": "run(['diff', ...PATCH_FORMAT, 'HEAD', '--', file.path], repoRoot)",
+      "replace": "run(['diff', 'HEAD', '--', file.path], repoRoot)"
+    },
+    {
+      "name": "x tidies the spaces it brings back",
+      "source": "src/vcs/diff/revertHunk.ts",
+      "find": "'--recount', '--whitespace=nowarn']",
+      "replace": "'--recount']"
+    },
+    {
+      "name": "a conflict reads as a staged change",
+      "source": "src/vcs/diff/revertHunk.ts",
+      "find": "return CONFLICT_LETTERS_RE.test(letters)",
+      "replace": "return false"
+    },
+    {
+      "name": "a file the path matches as a pattern speaks for it",
+      "source": "src/vcs/diff/revertHunk.ts",
+      "find": ".find(file => file.path === path)?.letters",
+      "replace": "[0]?.letters"
+    },
+    {
+      "name": "x is offered on a submodule",
+      "source": "src/vcs/diff/revertHunk.ts",
+      "find": "if (hunk.lines.some(line => SUBMODULE_LINE_RE.test(line))) {",
+      "replace": "if (false) {"
     },
     {
       "name": "a side that changes on its own keeps its old room",

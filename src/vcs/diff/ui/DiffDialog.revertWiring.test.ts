@@ -31,7 +31,7 @@ describe('DiffDialog hunk revert wiring', () => {
 
   test('a staged file is refused before the question', () => {
     expect(source).toMatch(
-      /if \(await hasStagedChanges\(root, selected\.file\.path\)\) \{\n\s+setRevertNotice\(`Not reverted: \$\{stagedRefusal\(selected\.file\.path\)\}`\)\n\s+return\n\s+\}\n\s+setRevertNotice\(null\)\n\s+setRevertPrompt\(/,
+      /const held = await indexBlocker\(root, selected\.file\.path\)\n\s+if \(held\) \{\n\s+setRevertNotice\(`Not reverted: \$\{held\}`\)\n\s+return\n\s+\}\n\s+setRevertNotice\(null\)\n\s+setRevertPrompt\(/,
     )
   })
 

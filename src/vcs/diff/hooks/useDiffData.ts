@@ -5,7 +5,7 @@ import {
   fetchGitDiffHunks,
   type GitDiffResult,
   type GitDiffStats,
-  isCutAtLineCap,
+  isCutShort,
   type PerFileStats,
 } from 'src/vcs/git/gitDiff.js'
 
@@ -20,6 +20,8 @@ export type DiffFile = {
   isUntracked?: boolean
   /** Original path when git detected a rename. */
   renamedFrom?: string
+  /** Its letters in `git status`, when that is the only place it shows (PerFileStats). */
+  statusOnly?: string
 }
 
 export type DiffData = {
@@ -47,9 +49,10 @@ export function toDiffFile(
     isBinary: stats.isBinary,
     // Changed lines and nothing to show for them: the diff was too large.
     isLargeFile: hasChangedLines && !hunks,
-    isTruncated: hunks !== undefined && isCutAtLineCap(hunks),
+    isTruncated: hunks !== undefined && isCutShort(hunks),
     isUntracked,
     ...(stats.renamedFrom ? { renamedFrom: stats.renamedFrom } : {}),
+    ...(stats.statusOnly ? { statusOnly: stats.statusOnly } : {}),
   }
 }
 

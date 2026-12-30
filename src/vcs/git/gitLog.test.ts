@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { failGitOn } from 'src/vcs/git/__testutils__/failGitOn.js'
 import {
   fetchCommitDiff,
   fetchCommitFiles,
@@ -65,6 +66,69 @@ describe('a change of 60 small files and two large ones, 1.4 MB in all', () => {
     const hash = git('rev-parse', 'HEAD')
     expect(await fetchCommitFiles(hash, root)).toHaveLength(62)
     expect((await fetchCommitDiff(hash, root)).size).toBe(62)
+  })
+})
+
+describe('what is in a commit or a stash', () => {
+  let root: string
+  const git = (...args: string[]): string => {
+    const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+    const r = spawnSync('git', [...identity, ...args], { cwd: root, encoding: 'utf8' })
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
+    return r.stdout.trim()
+  }
+  const append = (name: string, line: string): void => appendFileSync(join(root, name), `${line}\n`)
+  const newRepo = (...init: string[]): void => {
+    root = mkdtempSync(join(tmpdir(), 'gitlog-show-'))
+    git('init', '-q', '-b', 'main', ...init)
+    append('a.txt', 'a')
+    append('b.txt', 'b')
+    git('add', '-A')
+    git('commit', '-qm', 'base')
+  }
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  test('a merge that needed no help has the diff of every file it lists', async () => {
+    newRepo()
+    git('checkout', '-qb', 'side')
+    append('a.txt', 'from the side')
+    git('commit', '-qam', 'side')
+    git('checkout', '-q', 'main')
+    append('b.txt', 'from main')
+    git('commit', '-qam', 'main')
+    git('merge', '-q', '--no-edit', 'side')
+    const hash = git('rev-parse', 'HEAD')
+    expect(await fetchCommitFiles(hash, root)).toEqual([{ path: 'a.txt', added: 1, removed: 0, isBinary: false }])
+    expect((await fetchCommitDiff(hash, root)).get('a.txt')![0]!.lines).toContain('+from the side')
+  })
+
+  test('a stash has the untracked files too', async () => {
+    newRepo()
+    append('a.txt', 'edited')
+    append('new.txt', 'new')
+    git('stash', '-q', '-u')
+    expect((await fetchStashFiles('stash@{0}', root)).map(file => file.path)).toEqual(['a.txt', 'new.txt'])
+    expect([...(await fetchStashDiff('stash@{0}', root)).keys()]).toEqual(['a.txt', 'new.txt'])
+  })
+
+  test('and the tracked ones alone where git, before 2.32, cannot include them', async () => {
+    newRepo()
+    append('a.txt', 'edited')
+    append('new.txt', 'new')
+    git('stash', '-q', '-u')
+    const restore = failGitOn('--include-untracked', join(root, '.git'))
+    try {
+      expect((await fetchStashFiles('stash@{0}', root)).map(file => file.path)).toEqual(['a.txt'])
+    } finally {
+      restore()
+    }
+  })
+
+  test('the longer hashes of a SHA-256 repo are hashes', async () => {
+    newRepo('--object-format=sha256')
+    const hash = git('rev-parse', 'HEAD')
+    expect(await fetchCommitFiles(hash, root)).toHaveLength(2)
+    expect((await fetchCommitDiff(hash, root)).size).toBe(2)
   })
 })
 

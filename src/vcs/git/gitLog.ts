@@ -1,6 +1,12 @@
 import type { StructuredPatchHunk } from 'diff'
 import { getIsGit } from 'src/vcs/git/git.js'
-import { parseGitDiff, parseGitNumstat, type PerFileStats, runGit } from 'src/vcs/git/gitDiff.js'
+import {
+  parseGitDiff,
+  parseGitNumstat,
+  PATCH_FORMAT,
+  type PerFileStats,
+  runGit,
+} from 'src/vcs/git/gitDiff.js'
 
 // Read-only git data for the diff reviewer's Log tab and stash sources.
 // Kept separate from gitDiff.ts (which these import for running and parsing)
@@ -16,7 +22,7 @@ const RS = '\x1e'
 const LOG_FORMAT = `${US}%H${US}%h${US}%an${US}%s${US}%d${RS}`
 const STASH_FORMAT = `${US}%gd${US}%s${RS}`
 
-const HASH_RE = /^[0-9a-f]{4,40}$/i
+const HASH_RE = /^[0-9a-f]{4,64}$/i
 const STASH_REF_RE = /^stash@\{\d+\}$/
 const STASH_BRANCH_RE = /^(?:WIP on|On) ([^:]+):/
 const HEAD_ARROW_RE = /^HEAD -> /
@@ -137,16 +143,20 @@ function toCommitFiles(perFileStats: Map<string, PerFileStats>): CommitFile[] {
   }))
 }
 
+/**
+ * `git show` of what a commit changed since its first parent, and nothing but
+ * that. For a merge git compares the file list with that parent on its own, but
+ * leaves the patch of a clean one empty.
+ */
+const SHOW_CHANGES = ['--no-optional-locks', 'show', '-m', '--first-parent', '--format=']
+
 /** Changed files for a single commit (numstat). Read-only. */
 export async function fetchCommitFiles(
   hash: string,
   cwd?: string,
 ): Promise<CommitFile[]> {
   if (!HASH_RE.test(hash)) return []
-  const { stdout, code } = await runGit(
-    ['--no-optional-locks', 'show', '--numstat', '--format=', hash],
-    cwd,
-  )
+  const { stdout, code } = await runGit([...SHOW_CHANGES, '--numstat', '-z', hash], cwd)
   if (code !== 0) return []
   return toCommitFiles(parseGitNumstat(stdout).perFileStats)
 }
@@ -154,27 +164,14 @@ export async function fetchCommitFiles(
 /**
  * Diff hunks for one commit (`git show -p`), keyed by file path — the same
  * shape `fetchGitDiffHunks`/`fetchStashDiff` return, so the reviewer renders a
- * commit's file diff through the identical path. Forces a/ b/ prefixes because
- * `parseGitDiff` keys on them and the user's `diff.mnemonicPrefix` would
- * otherwise emit c/ w/. Fails open to an empty map.
+ * commit's file diff through the identical path. Fails open to an empty map.
  */
 export async function fetchCommitDiff(
   hash: string,
   cwd?: string,
 ): Promise<Map<string, StructuredPatchHunk[]>> {
   if (!HASH_RE.test(hash)) return new Map()
-  const { stdout, code } = await runGit(
-    [
-      '--no-optional-locks',
-      'show',
-      '-p',
-      '--format=',
-      '--src-prefix=a/',
-      '--dst-prefix=b/',
-      hash,
-    ],
-    cwd,
-  )
+  const { stdout, code } = await runGit([...SHOW_CHANGES, '-p', ...PATCH_FORMAT, hash], cwd)
   if (code !== 0) return new Map()
   return parseGitDiff(stdout)
 }
@@ -208,16 +205,25 @@ export async function fetchGitStashes(cwd?: string): Promise<StashEntry[]> {
   return parseStashList(stdout)
 }
 
+/** `git stash show`, untracked files included where git can (2.32 and later). */
+async function showStash(
+  ref: string,
+  format: string[],
+  cwd?: string,
+): Promise<{ stdout: string; code: number }> {
+  const show = (...options: string[]) =>
+    runGit(['--no-optional-locks', 'stash', 'show', ...options, ...format, ref], cwd)
+  const whole = await show('--include-untracked')
+  return whole.code === 0 ? whole : show()
+}
+
 /** Diff hunks for one stash (`git stash show -p`). Fails open to empty map. */
 export async function fetchStashDiff(
   ref: string,
   cwd?: string,
 ): Promise<Map<string, StructuredPatchHunk[]>> {
   if (!STASH_REF_RE.test(ref)) return new Map()
-  const { stdout, code } = await runGit(
-    ['--no-optional-locks', 'stash', 'show', '-p', '--src-prefix=a/', '--dst-prefix=b/', ref],
-    cwd,
-  )
+  const { stdout, code } = await showStash(ref, ['-p', ...PATCH_FORMAT], cwd)
   if (code !== 0) return new Map()
   return parseGitDiff(stdout)
 }
@@ -228,10 +234,7 @@ export async function fetchStashFiles(
   cwd?: string,
 ): Promise<CommitFile[]> {
   if (!STASH_REF_RE.test(ref)) return []
-  const { stdout, code } = await runGit(
-    ['--no-optional-locks', 'stash', 'show', '--numstat', ref],
-    cwd,
-  )
+  const { stdout, code } = await showStash(ref, ['--numstat', '-z'], cwd)
   if (code !== 0) return []
   return toCommitFiles(parseGitNumstat(stdout).perFileStats)
 }
