@@ -11,12 +11,6 @@ export function normalizeNote(note: string): string {
   return note.replace(WHITESPACE_RUN_RE, ' ').trim()
 }
 
-export function replaceInNotes(notes: OptionNotes, from: string, to: string): OptionNotes {
-  return Object.fromEntries(
-    Object.entries(notes).map(([label, note]) => [label, note.replaceAll(from, () => to)]),
-  )
-}
-
 /**
  * A question's notes as `annotations[question].notes` carries them to the
  * model: one `"<label>": <note>` line per commented option, in option order.

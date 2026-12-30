@@ -8,8 +8,9 @@ import {
 } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js'
 
 const image = (id: number, sourcePath?: string): PastedContent => ({ id, type: 'image', content: 'AA==', sourcePath })
-const pasted = (marker: string, read: PastedContent | null, typed = ''): NoteImage => ({
+const pasted = (marker: string, read: PastedContent | null, typed = '', gap = ''): NoteImage => ({
   marker,
+  gap,
   typed,
   image: Promise.resolve(read),
 })
@@ -22,7 +23,7 @@ describe('settleNoteImages', () => {
   })
 
   test('does not wait for an image no note names any more', async () => {
-    const never: NoteImage = { marker: '[Image #1]', typed: '', image: new Promise(() => {}) }
+    const never: NoteImage = { marker: '[Image #1]', gap: '', typed: '', image: new Promise(() => {}) }
     expect(await settleNoteImages({ one: { Alpha: 'like' } }, [never])).toEqual({
       notesByQuestion: { one: { Alpha: 'like' } },
       images: [],
@@ -30,10 +31,14 @@ describe('settleNoteImages', () => {
   })
 
   test('a marker with no image behind it goes back to what was typed', async () => {
-    const notes = { one: { Alpha: 'see [Image #1]', Beta: '[Image #2]' } }
-    const none = [pasted('[Image #1]', null, '/tmp/$&.png'), pasted('[Image #2]', null)]
+    const notes = { one: { Alpha: 'see [Image #1]', Beta: '[Image #2]' }, two: { Gamma: 'so [Image #3], or[Image #3]' } }
+    const none = [
+      pasted('[Image #1]', null, '/tmp/$&.png'),
+      pasted('[Image #2]', null),
+      pasted('[Image #3]', null, '', ' '),
+    ]
     expect(await settleNoteImages(notes, none)).toEqual({
-      notesByQuestion: { one: { Alpha: 'see /tmp/$&.png', Beta: '' } },
+      notesByQuestion: { one: { Alpha: 'see /tmp/$&.png', Beta: '' }, two: { Gamma: 'so, or' } },
       images: [],
     })
   })

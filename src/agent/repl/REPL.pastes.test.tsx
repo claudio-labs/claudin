@@ -22,6 +22,7 @@ import {
   useLiveReplEnv,
   waitIdle,
 } from 'src/agent/repl/__testutils__/replLiveHarness.js'
+import { getLeaderToolUseConfirmQueue } from 'src/agent/coordinator/swarm/leaderPermissionBridge.js'
 import { runToolUse } from 'src/agent/tools/toolExecution.js'
 import {
   BLUE,
@@ -222,13 +223,80 @@ describe('<REPL> the question after one whose answer was slow', () => {
       await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
       repl.write('\x16')
       await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
-      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images…'), 'the wait')
+      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
       repl.write(KEY.escape)
       await waitIdle(repl)
       await submitPrompt(repl, 'ask me again')
       await repl.waitFor(f => f.includes('Which two?'), 'the second question')
       read.open()
       await repl.pressUntil(KEY.enter, f => f.includes('got the second'), 'the answer')
+    } finally {
+      clipboard.mockRestore()
+    }
+  }, 30_000)
+
+  test('is another agent\'s, and Esc on the first leaves it to be answered', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockReturnValue(new Promise(() => {}))
+    env.model.next(askingTurn({ answer: 'never' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the question')
+      const answered: string[] = []
+      getLeaderToolUseConfirmQueue()!(queue => [
+        ...queue,
+        {
+          ...queue[0]!,
+          toolUseID: 'toolu_teammate',
+          input: ask('What does the teammate do?').input,
+          onAbort: () => void answered.push('abort'),
+          onReject: () => void answered.push('reject'),
+          onAllow: () => void answered.push('allow'),
+        },
+      ])
+      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+      repl.write('\x16')
+      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
+      repl.write(KEY.escape)
+      await repl.waitFor(f => f.includes('What does the teammate do?'), "the teammate's question")
+      await repl.pressUntil(KEY.enter, () => answered.length > 0, 'its answer')
+      expect(answered).toEqual(['allow'])
+    } finally {
+      clipboard.mockRestore()
+    }
+  }, 30_000)
+
+  test('is not needed for the first to arrive when ctrl+o takes it off the screen', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const read = gate()
+    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
+      await read.promise
+      return { base64: RED, mediaType: 'image/png' }
+    })
+    const results: UserMessage[] = []
+    env.model.next(askingTurn({ results, answer: 'got the example' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the question')
+      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+      repl.write('\x16')
+      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
+      repl.write(KEY.ctrlO)
+      await repl.waitFor(f => !f.includes('Reading pasted images'), 'the transcript')
+      read.open()
+      await repl.waitUntil(() => results.length === 1, 'the answer')
+      expect(results[0]?.imagePasteIds).toEqual([1])
+      expect(JSON.stringify(results[0]?.message.content)).toContain('=\\"Alpha\\"')
     } finally {
       clipboard.mockRestore()
     }

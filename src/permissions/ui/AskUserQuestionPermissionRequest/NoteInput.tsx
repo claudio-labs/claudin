@@ -29,11 +29,7 @@ type Props = {
 };
 const WORD_BEFORE_RE = /\S$/;
 const SPACE_AFTER_RE = /\s$/;
-function sharedStart(a: string, b: string): number {
-  let length = 0;
-  while (length < a.length && a[length] === b[length]) length++;
-  return length;
-}
+const MARKERS_RE = /\[Image #\d+\]/g;
 function isDroppedImage(path: string): boolean {
   const file = asImageFilePath(path);
   return file !== null && isAbsolute(file);
@@ -58,15 +54,32 @@ export function NoteInput({
     written.current = text;
     onChange(text);
   };
-  // Text this input did not write is a marker gone back to what was typed. The
-  // cursor stays where it was, or after what took the place of the marker.
+  // Text this input did not write is a marker gone back to what was typed. Past
+  // it, the cursor keeps its distance to the end of the note. Before it, it
+  // stays, but for the gap that went with the marker. Not only when `value`
+  // changes: a marker can go in the same commit that brought it.
   useLayoutEffect(() => {
     const before = written.current;
     if (value === before) return;
     written.current = value;
-    const start = sharedStart(before, value);
-    setCursorOffset(offset => offset > start ? Math.max(start, offset + value.length - before.length) : offset);
-  }, [value]);
+    const gone = before.match(MARKERS_RE)?.find(marker => !value.includes(marker)) ?? '';
+    const start = before.indexOf(gone);
+    setCursorOffset(offset => {
+      if (offset > start) return Math.max(0, value.length - (before.length - offset));
+      return value.startsWith(before.slice(0, offset)) ? offset : offset - 1;
+    });
+  });
+  // As in the prompt: up and down can leave the cursor inside a marker, where
+  // the next key would break it and its image would not be sent.
+  useLayoutEffect(() => {
+    for (const {
+      0: marker,
+      index: start
+    } of value.matchAll(MARKERS_RE)) {
+      const end = start + marker.length;
+      if (cursorOffset > start && cursorOffset < end) setCursorOffset(cursorOffset - start < end - cursorOffset ? start : end);
+    }
+  }, [value, cursorOffset]);
   // While a note is typed, Esc belongs to it: it would cancel the whole turn.
   useRegisterOverlay('option-note');
   const gap = WORD_BEFORE_RE.test(value.slice(0, cursorOffset)) ? ' ' : '';

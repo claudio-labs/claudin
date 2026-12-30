@@ -32,6 +32,7 @@ export const KEY = {
   tab: '\t',
   space: ' ',
   backspace: '\x7F',
+  ctrlA: '\x01',
   ctrlN: '\x0E',
   ctrlV: '\x16',
 } as const

@@ -4,8 +4,7 @@
     "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.test.ts",
     "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.test.ts",
     "src/tools/AskUserQuestionTool/optionNotes.test.ts",
-    "src/agent/repl/REPL.pastes.test.tsx",
-    "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.images.test.tsx"
+    "src/agent/repl/REPL.pastes.test.tsx"
   ],
   "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
   "probes": [
@@ -42,7 +41,7 @@
     {
       "name": "a marker with no image behind it stays in the note",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
-      "find": "      replaceInNotes(gap + marker, typed);\n",
+      "find": "      loseMarker(pasted);\n",
       "replace": ""
     },
     {
@@ -54,7 +53,7 @@
     {
       "name": "a marker with no image behind it is sent",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
-      "find": "      settled[question] = replaceInNotes(settled[question]!, marker, typed)\n",
+      "find": "      settled[question] = withoutMarker(settled[question]!, noteImage)\n",
       "replace": ""
     },
     {
@@ -72,8 +71,8 @@
     {
       "name": "writing a note wipes the ones on the other options",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.ts",
-      "find": "          ? { ...existing?.notes, ...action.updates.notes }\n",
-      "replace": "          ? action.updates.notes\n"
+      "find": "{ ...existing?.notes, ...state.lostMarkers",
+      "replace": "{ ...state.lostMarkers"
     },
     {
       "name": "an image dropped on a note is typed as its path",
@@ -144,14 +143,14 @@
     {
       "name": "the cursor is left inside a path that comes back",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "    setCursorOffset(offset => offset > start ? Math.max(start, offset + value.length - before.length) : offset);\n",
+      "find": "      if (offset > start) return Math.max(0, value.length - (before.length - offset));\n",
       "replace": ""
     },
     {
       "name": "the cursor moves for a marker that was after it",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "setCursorOffset(offset => offset > start ? ",
-      "replace": "setCursorOffset(offset => true as boolean ? "
+      "find": "      if (offset > start) return ",
+      "replace": "      if (offset >= 0) return "
     },
     {
       "name": "what the external editor saved is lost",
@@ -179,33 +178,63 @@
     },
     {
       "name": "an answer overtaken by another is sent too",
-      "source": "src/permissions/ui/useDialogExit.ts",
-      "find": "      if (isLast()) close()\n",
-      "replace": "      close()\n"
-    },
-    {
-      "name": "an answer given up on takes the next dialog with it",
-      "source": "src/permissions/ui/useDialogExit.ts",
-      "find": "      lastExit.current++\n",
-      "replace": ""
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/useSendAnswer.ts",
+      "find": "      if (isLast()) deliver()\n",
+      "replace": "      deliver()\n"
     },
     {
       "name": "the dialog does not say it is waiting",
-      "source": "src/permissions/ui/useDialogExit.ts",
-      "find": "      if (isLast()) setIsWaiting(true)\n",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/useSendAnswer.ts",
+      "find": "      if (isLast()) setIsReadingImages(true)\n",
       "replace": ""
-    },
-    {
-      "name": "the plan review is answered twice",
-      "source": "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.tsx",
-      "find": "      await leave(async () => {\n",
-      "replace": "      await (async (prepare: () => Promise<() => void>) => (await prepare())())(async () => {\n"
     },
     {
       "name": "the queue takes a dialog out by the id of its call",
       "source": "src/agent/repl/REPL.tsx",
-      "find": "setToolUseConfirmQueue(([_, ...tail]) => tail)",
-      "replace": "setToolUseConfirmQueue(queue => queue.filter(({ toolUseID }) => toolUseID !== toolUseConfirmQueue[0]?.toolUseID))"
+      "find": "queue.filter(({\n    onAllow\n  }) => onAllow !== shownRequest?.onAllow)",
+      "replace": "queue.filter(({\n    toolUseID\n  }) => toolUseID !== shownRequest?.toolUseID)"
+    },
+    {
+      "name": "the queue takes out whichever request is first",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "queue.filter(({\n    onAllow\n  }) => onAllow !== shownRequest?.onAllow)",
+      "replace": "queue.slice(1)"
+    },
+    {
+      "name": "the wait takes the place of the dialog",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "  const readingImages = isReadingImages && ",
+      "replace": "  if (isReadingImages) return <Text>Reading pasted images before sending… · Esc to cancel</Text>;\n  const readingImages = isReadingImages && "
+    },
+    {
+      "name": "a key pressed as a marker goes brings it back",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.ts",
+      "find": "...state.lostMarkers.reduce(withoutMarker, action.updates.notes)",
+      "replace": "...action.updates.notes"
+    },
+    {
+      "name": "the space put before a marker outlives it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "note.replaceAll(gap + marker, () => typed).replaceAll(marker, () => typed)",
+      "replace": "note.replaceAll(marker, () => typed)"
+    },
+    {
+      "name": "an arrow leaves the cursor inside a marker",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "      if (cursorOffset > start && cursorOffset < end) setCursorOffset(cursorOffset - start < end - cursorOffset ? start : end);\n",
+      "replace": ""
+    },
+    {
+      "name": "a marker that goes as it came leaves the cursor behind",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "? offset : offset - 1;\n    });\n  });\n",
+      "replace": "? offset : offset - 1;\n    });\n  }, [value]);\n"
+    },
+    {
+      "name": "the cursor forgets the space that went with the marker",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "? offset : offset - 1;\n",
+      "replace": "? offset : offset;\n"
     }
   ]
 }

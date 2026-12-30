@@ -1,6 +1,6 @@
 ---
 name: paste-and-question-dialog-open-items-2026-12-30
-description: "Open after #445: image links after /resume, wrong ctrl+g hint, previews at 34 columns, pastes"
+description: "Open after #445: image links after /resume, ctrl+g hint, previews at 34 columns, pastes, repeated call ids"
 type: project
 paths:
   - "src/terminal/hooks/usePasteHandler.ts"
@@ -8,9 +8,10 @@ paths:
   - "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewBox.tsx"
   - "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx"
   - "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx"
+  - "src/permissions/toolPermission/PermissionContext.ts"
 ---
 
-Four defects that are on main and that #445 leaves as they are.
+Five defects that are on main and that #445 leaves as they are.
 
 1. **Symptom:** after a `/resume` inside the app, `[Image #1]` of the resumed conversation opens the file of the
    session before it. **Where:** `storedImagePaths` in `imageStore.ts` is keyed by the image's number alone, and that
@@ -28,6 +29,12 @@ Four defects that are on main and that #445 leaves as they are.
 
    **Repro:** proved on the note input of #445 while it still pasted through this hook. It no longer does. The prompt
    and Other share the code, but were not run.
+
+5. **Symptom:** when a provider repeats the ids of its calls between agents (some number them from 0), withdrawing
+   the permission request of one agent also drops the other's, which then waits for good, and the second dialog
+   opens with what was left in the first. **Where:** `remove` and `update` of `createPermissionQueueOps`
+   (`PermissionContext.ts`) go by `toolUseID`, and so does the `key` of `<PermissionRequest>` in `REPL.tsx`. #445 only
+   fixed the way out of a dialog that was answered. **Repro:** none, by reading.
 
 **Status:** open, 2026-12-30.
 
