@@ -108,6 +108,18 @@
       "name": "a file outside the folder is mentioned by its label",
       "find": "if (row?.kind === 'file') mentionFile(row.file.path)",
       "replace": "if (row?.kind === 'file') mentionFile(row.label ?? row.file.path)"
+    },
+    {
+      "name": "the label of a file outside tints the one inside it names",
+      "source": "src/terminal/explorer/tree.ts",
+      "find": "[e.file.path, tintOf(e.file)]",
+      "replace": "[e.label, tintOf(e.file)]"
+    },
+    {
+      "name": "a file the explorer root replaced has a blank row",
+      "source": "src/terminal/explorer/tree.ts",
+      "find": "label: path === '' || path.startsWith('..')",
+      "replace": "label: path.startsWith('..')"
     }
   ]
 }

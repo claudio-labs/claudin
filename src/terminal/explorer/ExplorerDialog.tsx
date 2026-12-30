@@ -6,7 +6,6 @@ import {
   clearFileSuggestionCaches,
   getProjectFilePaths,
 } from 'src/terminal/prompt-suggestion/fileSuggestions.js'
-import type { DiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js'
 import { useWorkspaceDiff } from 'src/vcs/diff/hooks/useWorkspaceDiff.js'
 import { Box, Text, useInput, useTheme } from 'src/terminal/ink.js'
@@ -25,7 +24,7 @@ import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js'
 import { logError } from 'src/shared/log.js'
 import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import type { Color } from 'src/terminal/ink/styles.js'
-import { getTheme, type Theme, themeColorToAnsi } from 'src/terminal/theme/theme.js'
+import { getTheme, themeColorToAnsi } from 'src/terminal/theme/theme.js'
 import { Dialog } from 'src/terminal/design-system/Dialog.js'
 import { DiffFileList, INLINE_LIST_WIDTH } from 'src/vcs/diff/ui/DiffFileList.js'
 import { expectEditorHighlighter } from 'src/vcs/diff/structured/colorDiff.js'
@@ -72,31 +71,12 @@ import {
   CHANGED_GROUP_KEY,
   collectChangedFiles,
   initialCollapsed,
+  tintByPath,
 } from 'src/terminal/explorer/tree.js'
 
 type Props = {
   onDone: LocalJSXCommandOnDone
   context: LocalJSXCommandContext
-}
-
-/**
- * Git status → tint for the tree (modified amber, new/untracked green, renamed
- * blue). These must be THEME keys: `colorize` only understands theme values
- * (`ansi:*`, `#hex`, `rgb()`, `ansi256()`), so a bare `'yellow'` silently
- * renders uncolored.
- */
-const STATUS_COLORS: Record<string, keyof Theme> = {
-  modified: 'warning',
-  new: 'success',
-  untracked: 'success',
-  renamed: 'suggestion',
-}
-
-function statusOf(f: DiffFile): string {
-  if (f.isUntracked) return 'untracked'
-  if (f.isNewFile) return 'new'
-  if (f.renamedFrom) return 'renamed'
-  return 'modified'
 }
 
 type OpenFile = {
@@ -242,13 +222,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     () => collectChangedFiles(root, workspace.groups),
     [workspace.groups, root],
   )
-  const statusByPath = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const e of changedFiles) {
-      m.set(e.label, STATUS_COLORS[statusOf(e.file)] ?? 'warning')
-    }
-    return m
-  }, [changedFiles])
+  const statusByPath = useMemo(() => tintByPath(changedFiles), [changedFiles])
   const changedRows = useMemo<TreeRow[]>(
     () => buildChangedRows(changedFiles, collapsed),
     [changedFiles, collapsed],

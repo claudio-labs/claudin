@@ -9,6 +9,7 @@ import {
   collapseKeyOf,
   collectChangedFiles,
   initialCollapsed,
+  tintByPath,
 } from 'src/terminal/explorer/tree.js'
 
 const ROOT = '/repo'
@@ -114,6 +115,25 @@ describe('collectChangedFiles', () => {
     expect(entries).toEqual([
       { file: changedFile('../elsewhere/other/src/x.ts'), root: ROOT, label: 'other/src/x.ts' },
     ])
+  })
+
+  test('a file the explorer root took the place of has a label too', () => {
+    const [entry] = collectChangedFiles(`${ROOT}/docs`, [repoGroup(ROOT, ['docs'])])
+    expect(entry!.label).toBe('repo/docs')
+  })
+})
+
+describe('tintByPath', () => {
+  test('goes by path: the label of a file outside could name one inside', () => {
+    const entries = collectChangedFiles(`${ROOT}/pkg`, [repoGroup(ROOT, ['a.ts', 'pkg/b.ts'])])
+    expect(entries.map(e => e.label)).toEqual(['repo/a.ts', 'b.ts'])
+    expect([...tintByPath(entries).keys()]).toEqual(['../a.ts', 'b.ts'])
+  })
+
+  test('says what became of each file', () => {
+    const kinds: Partial<DiffFile>[] = [{}, { isUntracked: true }, { isNewFile: true }, { renamedFrom: 'old.ts' }]
+    const entries = kinds.map((kind, i) => ({ file: { ...changedFile(`${i}.ts`), ...kind }, root: ROOT, label: '' }))
+    expect([...tintByPath(entries).values()]).toEqual(['warning', 'success', 'success', 'suggestion'])
   })
 })
 

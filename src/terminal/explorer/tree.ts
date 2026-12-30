@@ -11,6 +11,7 @@
 import type { DiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
 import { buildTreeRows, type TreeRow } from 'src/vcs/diff/ui/fileTree.js'
 import type { RepoGroup } from 'src/vcs/diff/ui/types.js'
+import type { Theme } from 'src/terminal/theme/theme.js'
 import { basename, relative, resolve } from 'path'
 
 /** Wrap a flat list of project-relative paths as one synthetic RepoGroup. */
@@ -59,8 +60,7 @@ export const CHANGED_GROUP_KEY = '\u0000explorer-changed'
 /**
  * A changed file as the explorer names it: by the path that leads to it from
  * the explorer root, which every action resolves against, whatever repo it is
- * in. `label` is what the flat list shows, and what matches the project tree's
- * keys for status tinting.
+ * in. `label` is what the flat list shows.
  */
 export type ChangedEntry = { file: DiffFile; root: string; label: string }
 
@@ -75,12 +75,28 @@ export function collectChangedFiles(
       return {
         file: { ...file, path },
         root: explorerRoot,
-        // Outside the explorer root, the repo's folder says more than a
-        // `../../..` chain.
-        label: path.startsWith('..') ? `${basename(g.root)}/${file.path}` : path,
+        // Not inside the explorer root, the repo's folder says more than a
+        // `../../..` chain, or than nothing for a file the root itself replaced.
+        label: path === '' || path.startsWith('..') ? `${basename(g.root)}/${file.path}` : path,
       }
     }),
   )
+}
+
+/**
+ * Git status → tint (modified amber, new/untracked green, renamed blue). These
+ * must be THEME keys: `colorize` only understands theme values (`ansi:*`,
+ * `#hex`, `rgb()`, `ansi256()`), so a bare `'yellow'` silently renders
+ * uncolored.
+ */
+function tintOf(f: DiffFile): keyof Theme {
+  if (f.isUntracked || f.isNewFile) return 'success'
+  return f.renamedFrom ? 'suggestion' : 'warning'
+}
+
+/** The tint of each changed file, by the path its rows go by. */
+export function tintByPath(entries: ChangedEntry[]): Map<string, keyof Theme> {
+  return new Map(entries.map(e => [e.file.path, tintOf(e.file)]))
 }
 
 /**
