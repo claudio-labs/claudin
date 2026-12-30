@@ -1,9 +1,10 @@
 // Unsaved edits in /explorer: every way out of the open file asks before it
 // drops them. Drives the real dialog over a temp project with real keys.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import { spawnSync } from 'child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, join } from 'path'
 import React from 'react'
 import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
 import type { LocalJSXCommandContext } from 'src/shared/types/command.js'
@@ -37,14 +38,18 @@ beforeEach(async () => {
   writeFileSync(file('b.txt'), 'bravo\n')
   setCwdState(project)
   closed = []
+  await mount(frame => frame.includes('a.txt') && frame.includes('b.txt'))
+})
+
+async function mount(done: (frame: string) => boolean): Promise<void> {
   screen = await mountScreen(
     <ExplorerDialog
       onDone={(result, options) => void closed.push({ result, nextInput: options?.nextInput })}
       context={{} as LocalJSXCommandContext}
     />,
   )
-  await screen.until(frame => frame.includes('a.txt') && frame.includes('b.txt'), 'the tree')
-})
+  await screen.until(done, 'the explorer')
+}
 
 afterEach(() => {
   screen.unmount()
@@ -233,4 +238,38 @@ test('ctrl+y does not confirm a delete either', async () => {
   await screen.press('d', frame => frame.includes('Delete "a.txt"?'), 'the question')
   await screen.press(CTRL_Y, inTree, 'the tree again')
   expect(existsSync(file('a.txt'))).toBe(true)
+}, 30_000)
+
+test('an edit is still there when the explorer is taken off the screen and put back', async () => {
+  // As ctrl+o does, twice.
+  await editA()
+  screen.unmount()
+  await mount(frame => frame.includes('EDIT alpha'))
+  await screen.press(ESC, inTree, 'the tree')
+  await screen.press('q', asks('a.txt'), 'the question')
+  await screen.press('n', () => closed.length > 0, 'the close')
+  // Given up, it does not come back.
+  screen.unmount()
+  await mount(inTree)
+  expect(screen.frame()).not.toContain('EDIT')
+}, 30_000)
+
+test('in a folder of a repo, a changed file is that one and not its namesake here', async () => {
+  screen.unmount()
+  const git = (...args: string[]) =>
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: project })
+  mkdirSync(file('pkg'))
+  writeFileSync(file('pkg/a.txt'), 'the namesake\n')
+  git('init', '-q')
+  git('add', '-A')
+  expect(git('commit', '-q', '-m', 'base').status).toBe(0)
+  writeFileSync(file('a.txt'), 'changed\n')
+  setCwdState(file('pkg'))
+  await mount(frame => frame.includes('Changed'))
+  await screen.press(ENTER, frame => frame.includes(`${basename(project)}/a.txt`), 'the changed file')
+  screen.write(DOWN)
+  await screen.press('d', frame => frame.includes('Delete "a.txt"?'), 'the question')
+  await screen.press('y', frame => frame.includes('Deleted a.txt'), 'the delete')
+  expect(existsSync(file('a.txt'))).toBe(false)
+  expect(readFileSync(file('pkg/a.txt'), 'utf8')).toBe('the namesake\n')
 }, 30_000)

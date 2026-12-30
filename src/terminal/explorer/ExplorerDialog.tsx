@@ -15,6 +15,7 @@ import type {
   LocalJSXCommandOnDone,
 } from 'src/shared/types/command.js'
 import type { TreeRow } from 'src/vcs/diff/ui/fileTree.js'
+import { findGitRoot } from 'src/vcs/git/git.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { writeTextContent } from 'src/shared/fs/file.js'
 import { readFileSyncWithMetadata } from 'src/shared/fs/fileRead.js'
@@ -113,6 +114,13 @@ type OpenFile = {
 
 const MAX_EDIT_BYTES = 2 * 1024 * 1024
 
+/**
+ * The unsaved edit of each folder an explorer is open on. The REPL takes the
+ * dialog off the screen without closing it, as ctrl+o does for the transcript,
+ * and mounts a new one after that, which finds the edit here.
+ */
+const unsavedEdits = new Map<string, { open: OpenFile; editor: EditorState }>()
+
 /** Top-aligned border title (mirrors DiffDialog.paneTitle). */
 function paneTitle(text: string): {
   content: string
@@ -161,9 +169,13 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     () => new Set([CHANGED_GROUP_KEY]),
   )
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [focus, setFocus] = useState<'tree' | 'editor'>('tree')
-  const [open, setOpen] = useState<OpenFile | null>(null)
-  const [editor, setEditor] = useState<EditorState | null>(null)
+  const [focus, setFocus] = useState<'tree' | 'editor'>(() => (unsavedEdits.has(root) ? 'editor' : 'tree'))
+  const [open, setOpen] = useState<OpenFile | null>(() => unsavedEdits.get(root)?.open ?? null)
+  const [editor, setEditor] = useState<EditorState | null>(() => unsavedEdits.get(root)?.editor ?? null)
+  useEffect(() => {
+    if (open && editor?.dirty) unsavedEdits.set(root, { open, editor })
+    else unsavedEdits.delete(root)
+  }, [root, open, editor])
   const [treeMessage, setTreeMessage] = useState('')
   // `/` quick-open overlay state (null when closed).
   const [fuzzy, setFuzzy] = useState<{ query: string; selected: number } | null>(
@@ -222,7 +234,12 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
 
   // Git status for tree tinting + the "Changed" quick-access group at the top.
   const workspace = useWorkspaceDiff(
-    useMemo(() => [root], [root]),
+    // The repo's own root, not the folder the explorer is open on: git names
+    // changed files from there, and `d` would delete a namesake in here.
+    useMemo(() => {
+      const repo = findGitRoot(root)
+      return repo ? [repo] : []
+    }, [root]),
     useMemo(() => [root], [root]),
   )
   const changedFiles = useMemo(
@@ -264,8 +281,14 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     else go()
   }
 
+  /** Closes for good: an edit still unsaved by now was given up. */
+  const finish: LocalJSXCommandOnDone = (...result) => {
+    unsavedEdits.delete(root)
+    onDone(...result)
+  }
+
   const close = (): void =>
-    leaveBuffer(() => onDone('Explorer closed', { display: 'system' }))
+    leaveBuffer(() => finish('Explorer closed', { display: 'system' }))
 
   /** Apply a pure editor transform, preserving the null guard. */
   const apply = (fn: (s: EditorState) => EditorState): void =>
@@ -581,7 +604,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   }
 
   function mentionFile(relPath: string): void {
-    leaveBuffer(() => onDone(undefined, { nextInput: `@${relPath} ` }))
+    leaveBuffer(() => finish(undefined, { nextInput: `@${relPath} ` }))
   }
 
   /** Unsaved edits: `y` saves them and goes on, `n` drops them, any other key stays. */
