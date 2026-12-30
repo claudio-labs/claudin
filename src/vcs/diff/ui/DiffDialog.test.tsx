@@ -5,10 +5,12 @@ import { spawnSync } from 'child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import React from 'react'
+import React, { useState } from 'react'
 import { ColorDiff } from 'src/native-ts/color-diff/index.js'
 import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
+import type { Message } from 'src/shared/types/message.js'
 import { mountScreen, type ScreenHarness } from 'src/terminal/__testutils__/screenHarness.js'
+import { SidePanelContext } from 'src/terminal/contexts/sidePanelContext.js'
 import { writeDiffPanelMemory } from 'src/vcs/diff/panelMemory.js'
 import { DiffDialog } from 'src/vcs/diff/ui/DiffDialog.js'
 import { failGitOn, slowGitOn } from 'src/vcs/git/__testutils__/gitStandIn.js'
@@ -52,9 +54,13 @@ function commitAll(message = 'base'): void {
 }
 
 /** Opens /diff on the repo, or in `cwd`, and waits for `text`. */
-async function open(text: string, cwd = root): Promise<ScreenHarness> {
+async function open(
+  text: string,
+  cwd = root,
+  dialog: React.ReactNode = <DiffDialog messages={[]} onDone={() => {}} />,
+): Promise<ScreenHarness> {
   setCwdState(cwd)
-  screen = await mountScreen(<DiffDialog messages={[]} onDone={() => {}} />, 160)
+  screen = await mountScreen(dialog, 160)
   await screen.until(frame => frame.includes(text), text)
   return screen
 }
@@ -317,4 +323,63 @@ test('the Log has the diff of each file of a merge that needed no help', async (
   await press(TAB, text => text.includes('the merge'), 'the log')
   await press(ENTER, text => text.includes('a.txt'), 'its files')
   await press(ENTER, text => text.includes('+from the side'), 'the diff')
+}, 30_000)
+
+test("a turn's diff keeps its place when the session moves to another folder", async () => {
+  write('a.txt', 'a\n')
+  commitAll()
+  mkdirSync(join(root, 'pkg'))
+  const prompt = { type: 'user', message: { role: 'user', content: 'go on' } } as unknown as Message
+  const edit = {
+    type: 'user',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: '' }] },
+    toolUseResult: { type: 'create', filePath: join(root, 'b.txt'), content: lines(100), structuredPatch: [] },
+  } as unknown as Message
+  let endTurn = (): void => {}
+  function Panel(): React.ReactNode {
+    const [messages, setMessages] = useState([prompt, edit])
+    endTurn = () => setMessages([prompt, edit, prompt])
+    return <DiffDialog messages={messages} onDone={() => {}} />
+  }
+  const place = (text: string): string | undefined => /Diff: b\.txt\s+(\d+-\d+)\//.exec(text)?.[1]
+  const { frame, press } = await open(CLEAN, root, <Panel />)
+  await press(']', text => text.includes('source: T1'), 'the turn')
+  const top = place(frame())
+  expect(top).toStartWith('1-')
+  await press(RIGHT, text => text.includes('Enter expand gap'), 'its diff')
+  await press('d', text => place(text) !== top, 'the next page')
+  const read = place(frame())
+  setCwdState(join(root, 'pkg'))
+  endTurn()
+  await Bun.sleep(500)
+  expect(place(frame())).toBe(read)
+}, 30_000)
+
+test('lines of a stash are mentioned by a path that leads there, from a subfolder too', async () => {
+  mkdirSync(join(root, 'pkg'))
+  write('pkg/a.txt', 'old\n')
+  commitAll()
+  write('pkg/a.txt', 'new\n')
+  expect(git('stash', '-q')).toBe(0)
+  const mentions: string[] = []
+  const panel = {
+    open: true,
+    focus: 'panel' as const,
+    setFocus: () => {},
+    insertText: (mention: string) => void mentions.push(mention),
+  }
+  const { press } = await open(
+    CLEAN,
+    join(root, 'pkg'),
+    <SidePanelContext.Provider value={panel}>
+      <DiffDialog messages={[]} onDone={() => {}} />
+    </SidePanelContext.Provider>,
+  )
+  await press(']', text => text.includes('+new'), 'the stash')
+  await press(RIGHT, text => text.includes('v select'), 'its diff')
+  // Off the removed line, which the file no longer has.
+  await press(DOWN, text => /▸\s+1 \+new/.test(text), 'the new line')
+  await press('v', text => text.includes('Enter send to prompt'), 'a selection')
+  await press(ENTER, () => mentions.length > 0, 'the mention')
+  expect(mentions[0]).toStartWith('@a.txt#L')
 }, 30_000)

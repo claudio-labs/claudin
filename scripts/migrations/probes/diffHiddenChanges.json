@@ -335,6 +335,18 @@
       "name": "a file moved by hand is there under both names",
       "find": "    else if (letters.includes('D') && oldNames.has(path)) continue\n",
       "replace": ""
+    },
+    {
+      "name": "a turn's diff is lost sight of when the session changes folder",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "return { root: '', name: '', branch: '', files, hunks }",
+      "replace": "return { root: getCwd(), name: '', branch: '', files, hunks }"
+    },
+    {
+      "name": "a stash is mentioned by its path in the repo",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "root: findGitRoot(getCwd()) ?? '',",
+      "replace": "root: getCwd(),"
     }
   ]
 }

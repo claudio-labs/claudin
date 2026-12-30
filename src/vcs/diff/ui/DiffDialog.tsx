@@ -18,6 +18,7 @@ import { useKeybinding, useKeybindings } from 'src/terminal/keybindings/useKeybi
 import { focusKeyHint } from 'src/terminal/keybindings/focusKeyHint.js'
 import { type AppState, useAppState } from 'src/terminal/state/AppState.js'
 import {
+  findGitRoot,
   getAheadBehind,
   getBranch,
   resolveWorkspaceRoots,
@@ -138,7 +139,9 @@ function turnToGroup(turn: TurnDiff): RepoGroup {
     .sort((a, b) => a.path.localeCompare(b.path))
   const hunks = new Map<string, StructuredPatchHunk[]>()
   for (const f of turn.files.values()) hunks.set(f.filePath, f.hunks)
-  return { root: getCwd(), name: '', branch: '', files, hunks }
+  // No root: a turn's files carry absolute paths, and the session may be in
+  // another folder by now.
+  return { root: '', name: '', branch: '', files, hunks }
 }
 
 /**
@@ -395,7 +398,7 @@ export function DiffDialog({
       setStashDetail({
         ref: currentSource.ref,
         group: {
-          root: getCwd(),
+          root: findGitRoot(getCwd()) ?? '',
           name: '',
           branch: '',
           files,
