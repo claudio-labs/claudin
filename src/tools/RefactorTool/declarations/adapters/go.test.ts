@@ -452,7 +452,7 @@ describe('goDeclarationAdapter — through the engine', () => {
 const hasGo = hasToolchain('go', 'version')
 
 describe.skipIf(!hasGo)('goDeclarationAdapter — go build and vet', () => {
-  function goVet(): { exit: number; stderr: string } {
+  function goVet(): { exit: number | null; stderr: string } {
     const run = Bun.spawnSync(['go', 'vet', './...'], {
       cwd: dir,
       env: { ...process.env, GOWORK: 'off', GOTOOLCHAIN: 'local', GOFLAGS: '-mod=mod' },
