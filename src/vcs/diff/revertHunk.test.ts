@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { StructuredPatchHunk } from 'diff'
-import { parseGitDiff, PATCH_FORMAT } from 'src/vcs/git/gitDiff.js'
+import { fetchGitDiffHunks, parseGitDiff, PATCH_FORMAT } from 'src/vcs/git/gitDiff.js'
 import {
   indexBlocker,
   parseRawHunks,
@@ -166,6 +166,29 @@ describe('revertHunk', () => {
     expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('one\ntwo  \nthree\n')
   })
 
+  test('gives back every letter of a long text that is not ASCII', async () => {
+    // Over the 64 KB a pipe hands over at a time, so some letter is split in two.
+    const chinese = Array.from({ length: 3_000 }, (_, i) => `第${i}行：${'中文'.repeat(40)}`)
+    write('b.txt', chinese)
+    git('add', '.')
+    git('commit', '-qm', 'text')
+    write('b.txt', ['plain'])
+    const hunk = (await fetchGitDiffHunks(repo)).get('b.txt')![0]!
+    expect(await revertHunk(repo, tracked('b.txt'), hunk)).toEqual({ ok: true })
+    expect(readFileSync(join(repo, 'b.txt'), 'utf8') === chinese.join('\n') + '\n').toBe(true)
+  })
+
+  test('takes back a hunk of the file with that name, tab and all', async () => {
+    for (const name of ['a', 'a\tcopy']) write(name, ['one', 'two'])
+    git('add', '.')
+    git('commit', '-qm', 'copies')
+    for (const name of ['a', 'a\tcopy']) write(name, ['one', '2'])
+    const [hunk] = hunksOf('a\tcopy')
+    expect(await revertHunk(repo, tracked('a\tcopy'), hunk!)).toEqual({ ok: true })
+    expect(readFileSync(join(repo, 'a\tcopy'), 'utf8')).toBe('one\ntwo\n')
+    expect(readFileSync(join(repo, 'a'), 'utf8')).toBe('one\n2\n')
+  })
+
   test('refuses a hunk the file moved away from since the diff, and writes nothing', async () => {
     const changed = [...LINES]
     changed[1] = 'line 2 edited'
@@ -279,6 +302,12 @@ describe('revertBlocker', () => {
       { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [`-Subproject commit ${'a'.repeat(40)}`, `+Subproject commit ${'b'.repeat(40)}`] },
       'a submodule cannot be reverted hunk by hunk',
     ],
+    [
+      'text that is not UTF-8',
+      {},
+      { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-caf\ufffd', '+coffee'] },
+      'its text is not all UTF-8, so it could not be written back as it was',
+    ],
     ['large', { isLargeFile: true }, modified, "this file's diff is truncated, so the hunk may be incomplete"],
     ['truncated', { isTruncated: true }, modified, "this file's diff is truncated, so the hunk may be incomplete"],
   ])('%s', (_name, overrides, hunk, reason) => {
@@ -287,10 +316,10 @@ describe('revertBlocker', () => {
 })
 
 describe('singleHunkPatch', () => {
-  test('is a one-hunk unified diff with a/ b/ prefixes and a trailing newline', () => {
+  test('is a one-hunk unified diff with a/ b/ prefixes, quoted names and a trailing newline', () => {
     expect(
       singleHunkPatch('src/x.ts', { oldStart: 4, oldLines: 2, newStart: 4, newLines: 2, lines: [' keep', '-old', '+new', '\\ No newline at end of file'] }),
-    ).toBe('--- a/src/x.ts\n+++ b/src/x.ts\n@@ -4,2 +4,2 @@\n keep\n-old\n+new\n\\ No newline at end of file\n')
+    ).toBe('--- "a/src/x.ts"\n+++ "b/src/x.ts"\n@@ -4,2 +4,2 @@\n keep\n-old\n+new\n\\ No newline at end of file\n')
   })
 })
 

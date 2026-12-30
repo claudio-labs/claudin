@@ -273,11 +273,16 @@ export function renderDiff(text: string, reader: DiffReader = 'git-tool'): strin
     return renderDiffStat(files, reason, reader)
   }
 
-  const hunksByPath = parseGitDiff(text)
+  // Without its `diff --git` lines a diff has no hunks here, and stays raw.
+  if (!text.includes('diff --git ')) return null
   const sections: string[] = []
   let anyElided = false
-  for (const file of files) {
-    const hunks = hunksByPath.get(file.path)
+  for (const section of text.split(FILE_SPLIT_RE)) {
+    const file = summarizeSection(section)
+    if (!file) continue
+    // Not looked up by path: `git show A B` has a section for each commit that
+    // touches a file.
+    const hunks = parseGitDiff(`diff --git ${section}`).get(file.path)
     if (!hunks || hunks.length === 0) {
       sections.push(`${file.path}  +${file.added}/-${file.removed}${tag(file)}`)
       continue

@@ -3,10 +3,11 @@ import { spawnSync } from 'child_process'
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { failGitOn } from 'src/vcs/git/__testutils__/failGitOn.js'
+import { failGitOn } from 'src/vcs/git/__testutils__/gitStandIn.js'
 import {
   fetchCommitDiff,
   fetchCommitFiles,
+  fetchGitLog,
   fetchStashDiff,
   fetchStashFiles,
   parseGitLog,
@@ -129,6 +130,23 @@ describe('what is in a commit or a stash', () => {
     const hash = git('rev-parse', 'HEAD')
     expect(await fetchCommitFiles(hash, root)).toHaveLength(2)
     expect((await fetchCommitDiff(hash, root)).size).toBe(2)
+  })
+
+  test('a signature the config asks to show is not part of the first file, nor a commit', async () => {
+    newRepo()
+    const gpg = join(root, '.git', 'gpg')
+    const signs = 'cat >/dev/null; printf "\\n[GNUPG:] SIG_CREATED \\n" >&2; printf -- "-----BEGIN PGP SIGNATURE-----\\n\\nx\\n-----END PGP SIGNATURE-----\\n"'
+    const verifies = 'echo "gpg: Good signature from nobody" >&2; echo "[GNUPG:] GOODSIG 0 t"'
+    writeFileSync(gpg, `#!/bin/sh\ncase "$*" in *--verify*) ${verifies};; *) ${signs};; esac\n`, { mode: 0o755 })
+    git('config', 'gpg.program', gpg)
+    append('a.txt', 'signed')
+    git('commit', '-qam', 'signed', '-S')
+    git('config', 'log.showSignature', 'true')
+    expect(git('show', '--format=', '--numstat')).toContain('gpg: Good signature')
+    expect(await fetchCommitFiles(git('rev-parse', 'HEAD'), root)).toEqual([
+      { path: 'a.txt', added: 1, removed: 0, isBinary: false },
+    ])
+    expect((await fetchGitLog({ cwd: root })).map(row => row.subject)).toEqual(['signed', 'base'])
   })
 })
 

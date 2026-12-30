@@ -5,7 +5,9 @@
     "src/vcs/diff/hooks/useDiffData.test.ts",
     "src/vcs/diff/revertHunk.test.ts",
     "src/vcs/diff/ui",
-    "src/terminal/ink/styles.border.test.ts"
+    "src/terminal/ink/styles.border.test.ts",
+    "src/shared/proc/execFileNoThrow.test.ts",
+    "src/tools/GitTool/budget.test.ts"
   ],
   "source": "src/vcs/git/gitDiff.ts",
   "probes": [
@@ -26,23 +28,33 @@
     },
     {
       "name": "what only the index holds is not listed",
-      "find": "addByName(path, { statusOnly: letters.trim() })",
-      "replace": "void [path, letters]"
+      "find": "else if (!compared) perFileStats.set(path, { ...file, statusOnly: letters.trim() })",
+      "replace": "else void file"
     },
     {
       "name": "a file listed twice takes the second word for it",
-      "find": "if (!perFileStats.has(path)) {",
-      "replace": "if (true) {"
+      "find": "else if (!compared) perFileStats.set(",
+      "replace": "else perFileStats.set("
     },
     {
-      "name": "an index git cannot list passes for an empty one",
-      "find": "const isPartial = status.code !== 0 || newFiles.code !== 0",
-      "replace": "const isPartial = newFiles.code !== 0"
+      "name": "what git status fails to list passes for nothing",
+      "find": "isPartial: status.code !== 0 }",
+      "replace": "isPartial: false }"
     },
     {
-      "name": "new files git cannot list pass for none",
-      "find": "const isPartial = status.code !== 0 || newFiles.code !== 0",
-      "replace": "const isPartial = status.code !== 0"
+      "name": "a file out of the index and on disk is only deleted",
+      "find": "if (letters === '??') perFileStats.set(",
+      "replace": "if (letters === '??' && !compared) perFileStats.set("
+    },
+    {
+      "name": "the new files of a submodule are passed over",
+      "find": "'--untracked-files=all'], cwd)",
+      "replace": "'--untracked-files=no'], cwd)"
+    },
+    {
+      "name": "a textconv attribute words the patch",
+      "find": "  '--no-textconv',\n",
+      "replace": ""
     },
     {
       "name": "the user's diff.external makes the patch",
@@ -112,8 +124,8 @@
     {
       "name": "a merge lists files and has no patch",
       "source": "src/vcs/git/gitLog.ts",
-      "find": "'show', '-m', '--first-parent', '--format='",
-      "replace": "'show', '--format='"
+      "find": "'-m', '--first-parent', '--format='",
+      "replace": "'--format='"
     },
     {
       "name": "a stash keeps quiet about its untracked files",
@@ -172,7 +184,7 @@
     {
       "name": "the text behind a deleted file is its context",
       "source": "src/vcs/diff/ui/DiffDialog.tsx",
-      "find": "    if (selected.hunks[0]?.newStart === 0) return undefined\n",
+      "find": "    if (!f.isUntracked && selected.hunks[0]?.newStart === 0) return undefined\n",
       "replace": ""
     },
     {
@@ -252,6 +264,60 @@
       "source": "src/terminal/ink/styles.ts",
       "find": "    'borderLeft' in style ||\n",
       "replace": ""
+    },
+    {
+      "name": "a character split between two chunks breaks",
+      "source": "src/shared/proc/execFileNoThrow.ts",
+      "find": "child.stdout?.setEncoding('utf8').on(",
+      "replace": "child.stdout?.on("
+    },
+    {
+      "name": "the signature of a commit is part of its first file",
+      "source": "src/vcs/git/gitLog.ts",
+      "find": "'show', '--no-show-signature', ",
+      "replace": "'show', "
+    },
+    {
+      "name": "the signature of a commit is a row of the Log",
+      "source": "src/vcs/git/gitLog.ts",
+      "find": "    '--no-show-signature',\n    '--graph',\n",
+      "replace": "    '--graph',\n"
+    },
+    {
+      "name": "the model gets the hunks of one commit under another",
+      "source": "src/tools/GitTool/parsers/diff.ts",
+      "find": "parseGitDiff(`diff --git ${section}`)",
+      "replace": "parseGitDiff(text)"
+    },
+    {
+      "name": "a tab ends the name in the patch of x",
+      "source": "src/vcs/diff/revertHunk.ts",
+      "find": "return `\"${escaped}\"`",
+      "replace": "return path"
+    },
+    {
+      "name": "x writes broken letters back",
+      "source": "src/vcs/diff/revertHunk.ts",
+      "find": "if (hunk.lines.some(line => line.includes('\\ufffd'))) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the question of x comes up over another file",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "    if (selectedKeyRef.current !== selectedKey) return\n",
+      "replace": ""
+    },
+    {
+      "name": "a file out of the index shows one of its sides",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "    () => [...comparedHunks, ...newFileHunks],\n",
+      "replace": "    () => (newFileHunks.length > 0 ? newFileHunks : comparedHunks),\n"
+    },
+    {
+      "name": "the main checkout passes for the worktree",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "emptyListMessage(currentSource.type, currentGroups, shadowedRoots.size > 0)",
+      "replace": "emptyListMessage(currentSource.type, currentGroups)"
     }
   ]
 }

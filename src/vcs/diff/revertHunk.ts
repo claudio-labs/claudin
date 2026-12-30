@@ -68,6 +68,10 @@ export function revertBlocker(
   if (hunk.lines.some(line => SUBMODULE_LINE_RE.test(line))) {
     return 'a submodule cannot be reverted hunk by hunk'
   }
+  // What a byte that is not UTF-8 was read as, and the patch would write.
+  if (hunk.lines.some(line => line.includes('\ufffd'))) {
+    return 'its text is not all UTF-8, so it could not be written back as it was'
+  }
   if (file.isLargeFile || file.isTruncated) {
     return "this file's diff is truncated, so the hunk may be incomplete"
   }
@@ -175,11 +179,17 @@ function sameHunk(a: StructuredPatchHunk, b: StructuredPatchHunk): boolean {
   return x.length === y.length && x.every((line, i) => line === y[i])
 }
 
+/** `path` as a patch names it: quoted, or a tab in it would end the name there. */
+function quoteName(path: string): string {
+  const escaped = path.replace(/[\x00-\x1f\x7f"\\]/g, char => `\\${char.charCodeAt(0).toString(8).padStart(3, '0')}`)
+  return `"${escaped}"`
+}
+
 /** `hunk` of `path` as a unified diff `git apply` reads (a/ b/ prefixes, -p1). */
 export function singleHunkPatch(path: string, hunk: StructuredPatchHunk): string {
   return [
-    `--- a/${path}`,
-    `+++ b/${path}`,
+    `--- ${quoteName(`a/${path}`)}`,
+    `+++ ${quoteName(`b/${path}`)}`,
     `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
     ...hunk.lines,
     '',

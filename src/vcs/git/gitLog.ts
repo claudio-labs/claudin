@@ -120,6 +120,7 @@ export async function fetchGitLog(options?: {
   const args = [
     '--no-optional-locks',
     'log',
+    '--no-show-signature',
     '--graph',
     '--decorate=short',
     `--format=${LOG_FORMAT}`,
@@ -148,7 +149,7 @@ function toCommitFiles(perFileStats: Map<string, PerFileStats>): CommitFile[] {
  * that. For a merge git compares the file list with that parent on its own, but
  * leaves the patch of a clean one empty.
  */
-const SHOW_CHANGES = ['--no-optional-locks', 'show', '-m', '--first-parent', '--format=']
+const SHOW_CHANGES = ['--no-optional-locks', 'show', '--no-show-signature', '-m', '--first-parent', '--format=']
 
 /** Changed files for a single commit (numstat). Read-only. */
 export async function fetchCommitFiles(

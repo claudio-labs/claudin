@@ -1,8 +1,8 @@
-// /diff over real repos: whatever it cannot show, it says. "Working tree is
-// clean" is for a clean tree, and every count is the real one.
+// /diff over real repos, with real keys. Whatever it cannot show, it says:
+// "Working tree is clean" is for a clean tree, and every count is the real one.
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import React from 'react'
@@ -11,10 +11,12 @@ import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
 import { mountScreen, type ScreenHarness } from 'src/terminal/__testutils__/screenHarness.js'
 import { writeDiffPanelMemory } from 'src/vcs/diff/panelMemory.js'
 import { DiffDialog } from 'src/vcs/diff/ui/DiffDialog.js'
-import { failGitOn } from 'src/vcs/git/__testutils__/failGitOn.js'
+import { failGitOn, slowGitOn } from 'src/vcs/git/__testutils__/gitStandIn.js'
 
 const TAB = '\t'
 const ENTER = '\r'
+const RIGHT = '\u001b[C'
+const LEFT = '\u001b[D'
 const DOWN = '\u001b[B'
 const CLEAN = 'Working tree is clean'
 
@@ -49,9 +51,9 @@ function commitAll(message = 'base'): void {
   expect(git('commit', '-q', '-m', message)).toBe(0)
 }
 
-/** Opens /diff on the repo and waits for `text`. */
-async function open(text: string): Promise<ScreenHarness> {
-  setCwdState(root)
+/** Opens /diff on the repo, or in `cwd`, and waits for `text`. */
+async function open(text: string, cwd = root): Promise<ScreenHarness> {
+  setCwdState(cwd)
   screen = await mountScreen(<DiffDialog messages={[]} onDone={() => {}} />, 160)
   await screen.until(frame => frame.includes(text), text)
   return screen
@@ -108,15 +110,15 @@ describe('the working tree', () => {
     write('a.txt', 'edited\n')
     commitAll('ours')
     expect(git('merge', 'theirs')).not.toBe(0)
-    const { frame } = await open('On disk as it is in HEAD, but git status marks it UD')
+    const { frame } = await open('No different from HEAD on disk, but git status marks it UD')
     expect(frame()).toContain('1 file changed')
   }, 30_000)
 
-  test('new files git cannot list are not passed over in silence', async () => {
+  test('what git status fails to list is not passed over in silence', async () => {
     write('a.txt', 'a\n')
     commitAll()
     write('a.txt', 'b\n')
-    const restore = failGitOn('ls-files', join(root, '.git'))
+    const restore = failGitOn('status', join(root, '.git'))
     try {
       await open('1 file changed, git could not read the rest')
     } finally {
@@ -131,7 +133,53 @@ describe('the working tree', () => {
     const { frame } = await open('Could not read the changes')
     expect(frame()).not.toContain(CLEAN)
   }, 30_000)
+
+  test('a file taken out of the index shows what the commit loses and what is on disk', async () => {
+    write('a.txt', 'committed\n')
+    commitAll()
+    git('rm', '-q', '--cached', 'a.txt')
+    write('a.txt', 'on disk\n')
+    const { frame } = await open('+on disk')
+    expect(frame()).toContain('-committed')
+    expect(frame()).toContain('1 file changed')
+    expect(frame()).toContain('+1 -1')
+  }, 30_000)
+
+  test('in a worktree it says whose changes these are, and which checkout is clean', async () => {
+    write('a.txt', 'a\n')
+    commitAll()
+    const worktree = join(root, '.git', 'elsewhere')
+    expect(git('worktree', 'add', '-q', worktree)).toBe(0)
+    writeFileSync(join(worktree, 'a.txt'), 'changed\n')
+    const { frame } = await open('The main checkout is clean', worktree)
+    expect(frame()).toContain('source: main checkout, not this worktree')
+    expect(frame()).not.toContain(CLEAN)
+  }, 30_000)
 })
+
+test('x asks about the hunk on screen, not one left behind, and y takes it back', async () => {
+  for (const name of ['a.txt', 'b.txt']) write(name, 'old\n')
+  commitAll()
+  write('a.txt', 'new a\n')
+  write('b.txt', 'new b\n')
+  const { frame, press, write: type } = await open('+new a')
+  await press(RIGHT, text => text.includes('x revert hunk'), 'the diff')
+  const restore = slowGitOn('status', join(root, '.git'))
+  try {
+    type('x')
+    await press(LEFT, text => !text.includes('x revert hunk'), 'the list')
+    await press(DOWN, text => text.includes('+new b'), 'the other file')
+    await Bun.sleep(1500)
+    expect(frame()).not.toContain('Revert the hunk')
+  } finally {
+    restore()
+  }
+  await press(RIGHT, text => text.includes('x revert hunk'), 'its diff')
+  await press('x', text => text.includes('Revert the hunk at line 1'), 'its own question')
+  await press('y', text => text.includes('Hunk reverted'), 'the revert')
+  expect(readFileSync(join(root, 'b.txt'), 'utf8')).toBe('old\n')
+  expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('new a\n')
+}, 30_000)
 
 describe('the size of one file', () => {
   test('a 900-line new file is 900 lines', async () => {

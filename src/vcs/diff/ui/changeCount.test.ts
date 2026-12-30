@@ -39,4 +39,8 @@ describe('emptyListMessage', () => {
     expect(emptyListMessage('stash', [])).toBe('Loading stash…')
     expect(emptyListMessage('stash', [group()])).toBe('No files to show in this stash')
   })
+
+  test('nor does the main checkout when it stands in for a worktree', () => {
+    expect(emptyListMessage('working', [group()], true)).toBe('The main checkout is clean')
+  })
 })

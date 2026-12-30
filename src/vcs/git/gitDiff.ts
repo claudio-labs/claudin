@@ -35,7 +35,7 @@ export type GitDiffResult = {
   stats: GitDiffStats
   perFileStats: Map<string, PerFileStats>
   hunks: Map<string, StructuredPatchHunk[]>
-  /** Git failed to list the index or the new files, so some of them may be missing. */
+  /** `git status` failed, so new files, and changes the index alone holds, are missing. */
   isPartial: boolean
 }
 
@@ -53,6 +53,7 @@ const MAX_GIT_OUTPUT_BYTES = 20_000_000
 /** The patch parseGitDiff reads, whatever the user's git config asks for. */
 export const PATCH_FORMAT = [
   '--no-ext-diff',
+  '--no-textconv',
   '--no-color',
   '--unified=3',
   '--submodule=short',
@@ -116,33 +117,27 @@ export async function fetchGitDiff(
   // root and let the git command fail-open instead.
   if (!cwd && !(await getIsGit())) return null
 
-  const [numstat, status, newFiles] = await Promise.all([
+  const [numstat, status] = await Promise.all([
     diffWorkingTree(['--numstat', '-z'], cwd),
-    runGit(['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no'], cwd),
-    runGit(['--no-optional-locks', 'ls-files', '-z', '--others', '--exclude-standard'], cwd),
+    runGit(['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'], cwd),
   ])
   if (numstat.code !== 0) return null
 
   const { stats, perFileStats } = parseGitNumstat(numstat.stdout)
-  // `git diff HEAD` compares the text on disk and nothing else, so what only
-  // the index holds and the files it does not know are added by name.
-  const addByName = (path: string, kind: Partial<PerFileStats>): void => {
-    if (!perFileStats.has(path)) {
-      perFileStats.set(path, { added: 0, removed: 0, isBinary: false, ...kind })
-    }
-  }
+  // `git diff HEAD` compares the text of the files the index knows, and nothing
+  // else, so the new ones and what only the index holds are added by name.
   for (const { letters, path } of parsePorcelainZ(status.stdout)) {
-    addByName(path, { statusOnly: letters.trim() })
-  }
-  for (const path of newFiles.stdout.split('\0').filter(Boolean)) {
-    addByName(path, { isUntracked: true })
+    const compared = perFileStats.get(path)
+    const file = compared ?? { added: 0, removed: 0, isBinary: false }
+    // Compared and untracked: out of the index, so deleted, and still on disk.
+    if (letters === '??') perFileStats.set(path, { ...file, isUntracked: true })
+    else if (!compared) perFileStats.set(path, { ...file, statusOnly: letters.trim() })
   }
   stats.filesCount = perFileStats.size
 
   // Return stats only - hunks are fetched on-demand via fetchGitDiffHunks()
   // to avoid expensive git diff HEAD call on every poll
-  const isPartial = status.code !== 0 || newFiles.code !== 0
-  return { stats, perFileStats, hunks: new Map(), isPartial }
+  return { stats, perFileStats, hunks: new Map(), isPartial: status.code !== 0 }
 }
 
 /**

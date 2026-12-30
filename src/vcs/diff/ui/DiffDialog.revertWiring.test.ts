@@ -2,7 +2,7 @@
 // work (revertHunk) are tested in src/vcs/diff/revertHunk.test.ts, the
 // row→hunk mapping in rowLines.test.ts. The wiring between them is pinned on
 // the source text, the way contextUsage.test.ts pins its React-Compiler
-// components; DiffDialog.hiddenChanges.test.tsx mounts the dialog over a repo.
+// components; DiffDialog.test.tsx mounts the dialog over a repo.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -31,7 +31,7 @@ describe('DiffDialog hunk revert wiring', () => {
 
   test('a staged file is refused before the question', () => {
     expect(source).toMatch(
-      /const held = await indexBlocker\(root, selected\.file\.path\)\n\s+if \(held\) \{\n\s+setRevertNotice\(`Not reverted: \$\{held\}`\)\n\s+return\n\s+\}\n\s+setRevertNotice\(null\)\n\s+setRevertPrompt\(/,
+      /const held = await indexBlocker\(root, selected\.file\.path\)\n[\s\S]{0,200}if \(held\) \{\n\s+setRevertNotice\(`Not reverted: \$\{held\}`\)\n\s+return\n\s+\}\n\s+setRevertNotice\(null\)\n\s+setRevertPrompt\(/,
     )
   })
 

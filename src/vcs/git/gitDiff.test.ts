@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
-import { failGitOn } from 'src/vcs/git/__testutils__/failGitOn.js'
+import { failGitOn } from 'src/vcs/git/__testutils__/gitStandIn.js'
 import { getIsGit } from 'src/vcs/git/git.js'
 import {
   buildAddedFileHunks,
@@ -583,12 +583,25 @@ describe('fetchGitDiff', () => {
     expect(perFileStats.get('new.txt')!.renamedFrom).toBe('old.txt')
   })
 
-  test('a file out of the index and still on disk is one change, not two', async () => {
+  test('a file out of the index and still on disk is one change: deleted, and new', async () => {
     const { root, git } = makeRepo({ 'f.txt': 'a\n' })
     git('rm', '-q', '--cached', 'f.txt')
     const { stats, perFileStats } = (await fetchGitDiff(root))!
-    expect([...perFileStats]).toEqual([['f.txt', { added: 0, removed: 1, isBinary: false }]])
+    expect([...perFileStats]).toEqual([['f.txt', { added: 0, removed: 1, isBinary: false, isUntracked: true }]])
     expect(stats.filesCount).toBe(1)
+  })
+
+  test('a submodule with nothing but a new file in it is listed, as git status lists it', async () => {
+    const { root, git } = makeRepo({ 'a.txt': 'a\n' })
+    const lib = join(root, 'lib')
+    git('init', '-q', lib)
+    git('-C', lib, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'one')
+    git('add', 'lib')
+    git('commit', '-q', '-m', 'lib')
+    writeFileSync(join(lib, 'new.txt'), 'n\n')
+    expect([...(await fetchGitDiff(root))!.perFileStats]).toEqual([
+      ['lib', { added: 0, removed: 0, isBinary: false, statusOnly: 'M' }],
+    ])
   })
 
   test('a file named head hides nothing, where a name is the same in any case', async () => {
@@ -599,19 +612,17 @@ describe('fetchGitDiff', () => {
     expect((await fetchGitDiffHunks(root)).size).toBe(1)
   })
 
-  test('when git cannot list the index or the new files, the rest is there and it says so', async () => {
+  test('when git status fails, what git diff read is there and it says so', async () => {
     const { root } = makeRepo({ 'a.ts': 'x\n' })
     writeFileSync(join(root, 'a.ts'), 'y\n')
     expect((await fetchGitDiff(root))!.isPartial).toBe(false)
-    for (const word of ['status', 'ls-files']) {
-      const restore = failGitOn(word, join(root, '.git'))
-      try {
-        const result = await fetchGitDiff(root)
-        expect([...result!.perFileStats.keys()]).toEqual(['a.ts'])
-        expect(result!.isPartial).toBe(true)
-      } finally {
-        restore()
-      }
+    const restore = failGitOn('status', join(root, '.git'))
+    try {
+      const result = await fetchGitDiff(root)
+      expect([...result!.perFileStats.keys()]).toEqual(['a.ts'])
+      expect(result!.isPartial).toBe(true)
+    } finally {
+      restore()
     }
   })
 
@@ -714,6 +725,13 @@ describe('fetchGitDiffHunks', () => {
     const settings = ['diff.external true', 'color.ui always', 'diff.context 0', 'diff.submodule log', 'diff.mnemonicPrefix true']
     for (const setting of settings) git('config', ...setting.split(' '))
     expect(await fetchGitDiffHunks(root)).toEqual(plain)
+  })
+
+  test('and whatever the attributes of a file say to show instead of its text', async () => {
+    const { root, git } = makeRepo({ '.gitattributes': 'a.ts diff=hidden\n', 'a.ts': 'x\n' })
+    git('config', 'diff.hidden.textconv', 'echo the same for')
+    writeFileSync(join(root, 'a.ts'), 'y\n')
+    expect((await fetchGitDiffHunks(root)).get('a.ts')![0]!.lines).toContain('+y')
   })
 
   test('a file replaced by a symlink shows both sides', async () => {

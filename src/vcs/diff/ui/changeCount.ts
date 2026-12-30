@@ -10,10 +10,14 @@ export function changedFilesText(count: number, unread = false): string {
   return unread ? `${counted}, git could not read the rest` : counted
 }
 
-/** What stands in for a file list with nothing in it. */
+/**
+ * What stands in for a file list with nothing in it. `forWorktree`: the list is
+ * the main checkout's, which /diff shows to a session in a worktree.
+ */
 export function emptyListMessage(
   source: DiffSource['type'],
   groups: readonly RepoGroup[],
+  forWorktree = false,
 ): string {
   if (source === 'turn') return 'No file changes in this turn'
   if (source === 'stash') {
@@ -22,5 +26,5 @@ export function emptyListMessage(
   if (groups.some(group => group.unread)) {
     return 'Could not read the changes: git failed or took too long'
   }
-  return 'Working tree is clean'
+  return forWorktree ? 'The main checkout is clean' : 'Working tree is clean'
 }

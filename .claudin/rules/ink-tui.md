@@ -375,3 +375,13 @@ fix the right one.
   - A chord that a dialog owns has to be a registry action. Its context block
     must come after Chat, because the later block wins a tie
     (`explorer:focusEditor`, 2026-12-15).
+
+## 16. The suite runs on Bun and the app on Node: a length that passes there crashes here
+
+- `rows.push(...lines)` hands every row to one call as an argument. Node takes
+  about 100,000 before `Maximum call stack size exceeded`, and Bun several times
+  more. So `bun test` was green while pressing `a` in /diff on a changed file of
+  200,000 lines closed the app (#444). Loop over an array whose length a file
+  decides; never spread it into a call.
+- Measure a cost or a limit where the app runs: `bun build <file>.ts
+  --target=node --outfile=<scratch>/x.mjs` and then `node`, or the built CLI.

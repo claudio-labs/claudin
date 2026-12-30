@@ -572,9 +572,9 @@ export function DiffDialog({
     if (!selected || currentSource.type !== 'working') return undefined
     const f = selected.file
     if (f.isBinary || f.isLargeFile) return undefined
-    // Deleted, so what is on disk is not this file: the target of the symlink
-    // that took its place, or a file git no longer tracks.
-    if (selected.hunks[0]?.newStart === 0) return undefined
+    // Deleted, so what the path leads to is not this file: a symlink took its
+    // place. A file only taken out of the index is untracked, and is on disk.
+    if (!f.isUntracked && selected.hunks[0]?.newStart === 0) return undefined
     return readFileSafe(resolve(selected.root || getCwd(), f.path)) ?? undefined
   }, [selected, currentSource])
   const firstLine = fileContent?.split('\n')[0] ?? null
@@ -590,7 +590,13 @@ export function DiffDialog({
     if (fileContent.slice(0, 8000).includes('\u0000')) return NO_HUNKS
     return buildAddedFileHunks(fileContent)
   }, [isUntrackedFile, fileContent])
-  const effectiveHunks = isUntrackedFile ? newFileHunks : (selected?.hunks ?? NO_HUNKS)
+  // A file taken out of the index and still on disk has both kinds: all of it
+  // removed, and all of it new.
+  const comparedHunks = selected?.hunks.length ? selected.hunks : NO_HUNKS
+  const effectiveHunks = useMemo(
+    () => [...comparedHunks, ...newFileHunks],
+    [comparedHunks, newFileHunks],
+  )
   const selectedPath = selected?.file.path ?? ''
 
   const segments = useMemo<DiffSegment[]>(
@@ -743,6 +749,8 @@ export function DiffDialog({
 
   // Reset reveal, scroll, cursor and any open selection when the file changes.
   const selectedKey = `${sourceIndex}:${selectedPath}`
+  const selectedKeyRef = useRef(selectedKey)
+  selectedKeyRef.current = selectedKey
   useEffect(() => {
     foldGaps()
     setDiffScroll(0)
@@ -942,6 +950,8 @@ export function DiffDialog({
     const root = selected.root || getCwd()
     // Refused before the question rather than after the y.
     const held = await indexBlocker(root, selected.file.path)
+    // Git may be slow, and the reader on another file by now.
+    if (selectedKeyRef.current !== selectedKey) return
     if (held) {
       setRevertNotice(`Not reverted: ${held}`)
       return
@@ -1239,7 +1249,9 @@ export function DiffDialog({
 
   const sourceLabel =
     currentSource.type === 'working'
-      ? 'working tree'
+      ? shadowedRoots.size > 0
+        ? 'main checkout, not this worktree'
+        : 'working tree'
       : currentSource.type === 'turn'
         ? `T${currentSource.turn.turnIndex}`
         : currentSource.ref
@@ -1332,7 +1344,7 @@ export function DiffDialog({
 
   const localEmptyMessage = workspace.loading
     ? 'Loading diff…'
-    : emptyListMessage(currentSource.type, currentGroups)
+    : emptyListMessage(currentSource.type, currentGroups, shadowedRoots.size > 0)
 
   // Diff content for the right pane / stacked body. Windowed to `height` in
   // both layouts — the dialog owns the scroll offset.
@@ -1353,7 +1365,7 @@ export function DiffDialog({
     if (f.isLargeFile || (effectiveHunks.length > 0 && diffRows.length === 0))
       return <Text dimColor italic>{TOO_LARGE_TEXT}</Text>
     if (f.statusOnly)
-      return <Text dimColor italic>{`On disk as it is in HEAD, but git status marks it ${f.statusOnly}`}</Text>
+      return <Text dimColor italic>{`No different from HEAD on disk, but git status marks it ${f.statusOnly}`}</Text>
     if (f.isUntracked && effectiveHunks.length === 0)
       return <Text dimColor italic>New file not yet staged.</Text>
     if (f.renamedFrom && effectiveHunks.length === 0)
@@ -1437,11 +1449,10 @@ export function DiffDialog({
     // Untracked files carry no git line counts; show the synthesized all-added
     // count so the new-file diff still reports +N.
     const diffStatsFile: DiffFile | undefined =
-      selected && isUntrackedFile && effectiveHunks.length > 0
+      selected && newFileHunks.length > 0
         ? {
             ...selected.file,
-            linesAdded: effectiveHunks[0]!.newLines,
-            linesRemoved: 0,
+            linesAdded: newFileHunks[0]!.newLines,
           }
         : selected?.file
     const filesBorderText = (() => {

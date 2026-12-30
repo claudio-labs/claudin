@@ -7,8 +7,8 @@
   "probes": [
     {
       "name": "closing drops the edit without asking",
-      "find": "leaveBuffer(() => onDone('Explorer closed', { display: 'system' }))",
-      "replace": "onDone('Explorer closed', { display: 'system' })"
+      "find": "leaveBuffer(() => finish('Explorer closed', { display: 'system' }))",
+      "replace": "finish('Explorer closed', { display: 'system' })"
     },
     {
       "name": "opening another file drops the edit without asking",
@@ -17,8 +17,8 @@
     },
     {
       "name": "mentioning a file drops the edit without asking",
-      "find": "leaveBuffer(() => onDone(undefined, { nextInput: `@${relPath} ` }))",
-      "replace": "onDone(undefined, { nextInput: `@${relPath} ` })"
+      "find": "leaveBuffer(() => finish(undefined, { nextInput: `@${relPath} ` }))",
+      "replace": "finish(undefined, { nextInput: `@${relPath} ` })"
     },
     {
       "name": "a new file is created before the question is answered",
@@ -81,6 +81,21 @@
       "source": "src/terminal/explorer/editorState.ts",
       "find": "saved: state.lines, dirty: false",
       "replace": "dirty: false"
+    },
+    {
+      "name": "an edit goes with the dialog when it leaves the screen",
+      "find": "if (open && editor?.dirty) unsavedEdits.set(root, { open, editor })\n    else ",
+      "replace": ""
+    },
+    {
+      "name": "an edit given up comes back",
+      "find": "    unsavedEdits.delete(root)\n    onDone(...result)\n",
+      "replace": "    onDone(...result)\n"
+    },
+    {
+      "name": "a changed file is looked up in the folder, not in the repo",
+      "find": "return repo ? [repo] : []",
+      "replace": "void repo\n      return [root]"
     }
   ]
 }
