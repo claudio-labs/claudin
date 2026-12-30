@@ -1,7 +1,7 @@
 import type { APIError } from '@anthropic-ai/sdk'
 import type {
   BetaMessage,
-  BetaRefusalStopDetails,
+  BetaStopDetails,
   BetaStopReason,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import { AFK_MODE_BETA_HEADER } from 'src/shared/constants/betas.js'
@@ -1309,15 +1309,11 @@ export function categorizeRetryableAPIError(
 export function getErrorMessageIfRefusal(
   stopReason: BetaStopReason | null,
   model: string,
-  stopDetails?: BetaRefusalStopDetails | null,
+  stopDetails?: BetaStopDetails | null,
 ): AssistantMessage | undefined {
   if (stopReason !== 'refusal') {
     return
   }
-
-  // category arrives as 'cyber' | 'bio' | null; LogEventMetadata only accepts
-  // boolean | number | undefined, so encode as discrete booleans.
-  const category = stopDetails?.category ?? null
 
   const usagePolicyUrl =
     getAPIProvider() === 'firstParty'
@@ -1328,8 +1324,10 @@ export function getErrorMessageIfRefusal(
     ? `${API_ERROR_MESSAGE_PREFIX}: Claudin is unable to respond to this request, which appears to violate our Usage Policy (${usagePolicyUrl}). Try rephrasing the request or attempting a different approach.`
     : `${API_ERROR_MESSAGE_PREFIX}: Claudin is unable to respond to this request, which appears to violate our Usage Policy (${usagePolicyUrl}). Please double press esc to edit your last message or start a new session for Claudin to assist with a different task.`
 
-  const explanationLine = stopDetails?.explanation
-    ? `\n\nReason from provider: ${stopDetails.explanation}`
+  const explanation =
+    stopDetails?.type === 'refusal' ? stopDetails.explanation : null
+  const explanationLine = explanation
+    ? `\n\nReason from provider: ${explanation}`
     : ''
 
   const modelSuggestion =

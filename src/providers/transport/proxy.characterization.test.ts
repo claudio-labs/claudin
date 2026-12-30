@@ -7,6 +7,7 @@
 // real https-proxy-agent objects, axios adapters, and constructor captures on
 // the `undici` module object proxy.ts lazy-requires (restored after each test).
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { FirecrawlClient } from '@mendable/firecrawl-js'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import axios, {
@@ -743,6 +744,17 @@ describe('configureGlobalAgents', () => {
     // getTLSFetchOptions returns {tls} under Bun, so there is no dispatcher
     // to install.
     expect(setGlobal).not.toHaveBeenCalled()
+  })
+
+  // Firecrawl pins an exact axios; without the override in package.json it
+  // gets a copy of its own, and these defaults never reach it.
+  test('no proxy + mTLS: the instance Firecrawl creates inherits the mTLS agent', () => {
+    setMTLSEnv()
+    configureGlobalAgents()
+    const client = new FirecrawlClient({ apiKey: 'fc-test-key' }) as unknown as {
+      http: { instance: AxiosInstance }
+    }
+    expect(client.http.instance.defaults.httpsAgent).toBe(getMTLSAgent())
   })
 })
 

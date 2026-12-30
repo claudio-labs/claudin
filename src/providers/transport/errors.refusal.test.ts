@@ -38,6 +38,7 @@ test('appends explanation on its own line when provided', () => {
     fallback_credit_token: null,
     fallback_has_prefill_claim: null,
     recommended_model: null,
+    resumption: null,
   })
   const text = getText(message)
 
@@ -53,6 +54,7 @@ test('omits explanation line when explanation is null', () => {
     fallback_credit_token: null,
     fallback_has_prefill_claim: null,
     recommended_model: null,
+    resumption: null,
   })
   const text = getText(message)
 
@@ -68,6 +70,7 @@ test('appends model switch suggestion for non-sonnet models', () => {
     fallback_credit_token: null,
     fallback_has_prefill_claim: null,
     recommended_model: null,
+    resumption: null,
   })
   const text = getText(message)
 

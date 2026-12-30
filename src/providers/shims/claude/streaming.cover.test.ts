@@ -347,12 +347,13 @@ describe('queryModel — stop reasons that become messages', () => {
     expect(text(r, 1)).toMatch(CONTEXT_WINDOW_RE)
   })
 
-  test('refusal yields the usage-policy message', async () => {
-    script(streamOf([messageStart(), ...textBlock(0, 'no'), messageDelta('refusal', {}, { delta: { stop_details: { category: 'cyber', explanation: 'flagged' } } }), messageStop()]))
+  test('refusal yields the usage-policy message, with the reason the API gave', async () => {
+    script(streamOf([messageStart(), ...textBlock(0, 'no'), messageDelta('refusal', {}, { delta: { stop_details: { type: 'refusal', category: 'cyber', explanation: 'flagged' } } }), messageStop()]))
     const r = await run()
     const msgs = assistants(r)
     expect(msgs).toHaveLength(2)
     expect(text(r, 1)).toMatch(USAGE_POLICY_RE)
+    expect(text(r, 1)).toContain('Reason from provider: flagged')
   })
 
   test('end_turn yields nothing beyond the blocks', async () => {
