@@ -1,5 +1,8 @@
 {
-  "test": "src/terminal/explorer/ExplorerDialog.unsaved.test.tsx",
+  "test": [
+    "src/terminal/explorer/ExplorerDialog.unsaved.test.tsx",
+    "src/terminal/explorer/editorState.test.ts"
+  ],
   "source": "src/terminal/explorer/ExplorerDialog.tsx",
   "probes": [
     {
@@ -46,6 +49,38 @@
       "name": "a refused save goes on all the same",
       "find": "if (res.ok) {\n      leaving.go()",
       "replace": "if (true) {\n      leaving.go()"
+    },
+    {
+      "name": "a letter with ctrl answers the questions",
+      "find": "const answer = k.ctrl || k.meta ? '' : input",
+      "replace": "const answer = input"
+    },
+    {
+      "name": "a new file goes over one that came up meanwhile",
+      "find": "    if (existsSync(fullPath)) {\n      loadFile(relPath, root)\n      return\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "a complaint of the tree covers the edit gone back to",
+      "find": "      setTreeMessage('')\n      setFocus('editor')\n      return\n    }\n    leaveBuffer(",
+      "replace": "      setFocus('editor')\n      return\n    }\n    leaveBuffer("
+    },
+    {
+      "name": "a rename keeps the old text of a file with no edits",
+      "find": "      if (!editor?.dirty) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "an edit that was undone still counts",
+      "source": "src/terminal/explorer/editorState.ts",
+      "find": "return lines.length !== saved.length || lines.some((line, i) => line !== saved[i])",
+      "replace": "return true"
+    },
+    {
+      "name": "undo compares with the text first read, not the last saved",
+      "source": "src/terminal/explorer/editorState.ts",
+      "find": "saved: state.lines, dirty: false",
+      "replace": "dirty: false"
     }
   ]
 }

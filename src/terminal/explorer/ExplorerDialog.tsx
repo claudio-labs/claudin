@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, statSync, unlinkSync } from 'fs'
+import { existsSync, mkdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import { basename, dirname, resolve } from 'path'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js'
@@ -16,7 +16,7 @@ import type {
 } from 'src/shared/types/command.js'
 import type { TreeRow } from 'src/vcs/diff/ui/fileTree.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { writeFileSyncAndFlush, writeTextContent } from 'src/shared/fs/file.js'
+import { writeTextContent } from 'src/shared/fs/file.js'
 import { readFileSyncWithMetadata } from 'src/shared/fs/fileRead.js'
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js'
 import { focusKeyHint } from 'src/terminal/keybindings/focusKeyHint.js'
@@ -41,6 +41,7 @@ import {
   insertNewline,
   insertText,
   leaveInsert,
+  markSaved,
   moveDown,
   moveLeft,
   moveLineEnd,
@@ -293,6 +294,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     pendingOpRef.current = null
     // The file being edited is already open: go back to it as it is.
     if (editor?.dirty && open?.fullPath === resolve(fileRoot, relPath)) {
+      setTreeMessage('')
       setFocus('editor')
       return
     }
@@ -360,9 +362,14 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
 
   /** Create an empty file, with its folders, and open it ready to type. */
   function createFile(relPath: string, fullPath: string): void {
+    // It may exist by now: saving the edits brought it back, or the agent wrote it.
+    if (existsSync(fullPath)) {
+      loadFile(relPath, root)
+      return
+    }
     try {
       mkdirSync(dirname(fullPath), { recursive: true })
-      writeFileSyncAndFlush(fullPath, '', { encoding: 'utf8' })
+      writeFileSync(fullPath, '', { flag: 'wx' })
       refreshFiles()
     } catch (e) {
       logError(e)
@@ -413,7 +420,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       logError(e)
     }
     setOpen(o => (o ? { ...o, mtimeMs } : o))
-    setEditor(e => (e ? { ...e, dirty: false } : e))
+    apply(markSaved)
     const n = editor.lines.length
     return { ok: true, message: `"${open.relPath}" ${n}L written` }
   }
@@ -531,13 +538,15 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
         setTreeMessage(`Cannot rename ${prompt.from}`)
         return
       }
-      // The open buffer goes with the file: reading it again would drop unsaved
-      // edits.
-      if (wasOpen) {
-        setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath, root } : o))
-        setTreeMessage('')
-        setFocus('editor')
+      if (!wasOpen) return
+      if (!editor?.dirty) {
+        loadFile(res.relPath, root)
+        return
       }
+      // Unsaved edits go with the file: reading it again would drop them.
+      setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath, root } : o))
+      setTreeMessage('')
+      setFocus('editor')
       return
     }
     if (key.backspace || key.delete) {
@@ -828,9 +837,11 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
 
   useInput((input, key) => {
     const k = key as KeyState
+    // Only a bare letter answers a question: ctrl+y is not a yes.
+    const answer = k.ctrl || k.meta ? '' : input
     if (prompt) handlePromptKey(input, k)
-    else if (confirmDelete) handleConfirmDeleteKey(input)
-    else if (leaving) handleLeavingKey(input)
+    else if (confirmDelete) handleConfirmDeleteKey(answer)
+    else if (leaving) handleLeavingKey(answer)
     else if (fuzzy) handleFuzzyKey(input, k)
     else if (focus === 'tree') handleTreeKey(input, k)
     else handleEditorKey(input, k)
@@ -874,6 +885,8 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     )
 
   const modeLine = (() => {
+    if (leaving)
+      return `Save changes to "${basename(open?.relPath ?? '')}"? (y save · n discard · esc stay)`
     if (confirmDelete) return `Delete "${confirmDelete.relPath}"? (y/n)`
     if (prompt?.kind === 'create') return 'type name · enter create · esc cancel'
     if (prompt?.kind === 'rename') return 'new name · enter rename · esc cancel'
@@ -992,15 +1005,9 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     >
       {projectLine}
       {body}
-      {leaving ? (
-        <Text color="warning">
-          {`Save changes to "${basename(open?.relPath ?? '')}"? (y save · n discard · esc stay)`}
-        </Text>
-      ) : (
-        <Text dimColor italic>
-          {modeLine}
-        </Text>
-      )}
+      <Text color={leaving ? 'warning' : undefined} dimColor={!leaving} italic={!leaving}>
+        {modeLine}
+      </Text>
     </Dialog>
   )
 }

@@ -11,6 +11,7 @@ import {
   insertNewline,
   insertText,
   leaveInsert,
+  markSaved,
   moveDown,
   moveLeft,
   moveLineEnd,
@@ -203,6 +204,20 @@ describe('undo / redo', () => {
     expect(s.redo.length).toBe(1)
     s = deleteCharUnderCursor(s) // edit again → redo cleared
     expect(s.redo.length).toBe(0)
+  })
+
+  test('the buffer is dirty while it differs from the text on disk', () => {
+    let s = deleteCharUnderCursor(createEditorState('abc')) // 'bc'
+    s = undo(s) // 'abc', as on disk
+    expect(s.dirty).toBe(false)
+    s = redo(s) // 'bc'
+    expect(s.dirty).toBe(true)
+    s = markSaved(s) // 'bc' is on disk now
+    expect(s.dirty).toBe(false)
+    s = undo(s) // 'abc'
+    expect(s.dirty).toBe(true)
+    s = redo(s)
+    expect(s.dirty).toBe(false)
   })
 })
 

@@ -14,6 +14,8 @@ const ENTER = '\r'
 const ESC = '\u001b'
 const DOWN = '\u001b[B'
 const CTRL_C = '\u0003'
+const CTRL_N = '\u000e'
+const CTRL_Y = '\u0019'
 const QUESTION = 'Save changes to'
 
 type Closed = { result?: string; nextInput?: string }
@@ -58,6 +60,13 @@ async function editA(): Promise<void> {
   await screen.until(frame => frame.includes('EDIT alpha'), 'the edit')
   await screen.press(ESC, inEditor, 'normal mode')
   await screen.press(ESC, inTree, 'the tree')
+}
+
+/** Presses `a` in the tree and types the name of a new file. */
+async function nameNewFile(name: string): Promise<void> {
+  await screen.press('a', frame => frame.includes('new ❯'), 'the name box')
+  screen.write(name)
+  await screen.until(frame => frame.includes(`new ❯ ${name}`), 'the name')
 }
 
 describe('leaving the explorer', () => {
@@ -115,6 +124,24 @@ describe('leaving the explorer', () => {
     await screen.press(ESC, inTree, 'the tree')
     await screen.press('q', () => closed.length > 0, 'the close')
   }, 30_000)
+
+  test('an edit that was undone is nothing to lose', async () => {
+    await screen.press(ENTER, inEditor, 'a.txt open')
+    await screen.press('x', frame => !frame.includes('alpha'), 'the edit')
+    await screen.press('u', frame => frame.includes('alpha'), 'the undo')
+    await screen.press(ESC, inTree, 'the tree')
+    await screen.press('q', () => closed.length > 0, 'the close')
+  }, 30_000)
+
+  test('only a bare letter answers: with ctrl it stays with the edit', async () => {
+    await editA()
+    for (const key of [CTRL_N, CTRL_Y]) {
+      await screen.press('q', asks('a.txt'), 'the question')
+      await screen.press(key, inTree, 'the tree again')
+      expect(closed).toEqual([])
+      expect(readFileSync(file('a.txt'), 'utf8')).toBe('alpha\n')
+    }
+  }, 30_000)
 })
 
 describe('opening another file', () => {
@@ -139,19 +166,42 @@ describe('opening another file', () => {
 
   test('a new file is not created until the question is answered', async () => {
     await editA()
-    await screen.press('a', frame => frame.includes('new ❯'), 'the name box')
-    screen.write('c.txt')
-    await screen.until(frame => frame.includes('new ❯ c.txt'), 'the name')
+    await nameNewFile('c.txt')
     await screen.press(ENTER, asks('a.txt'), 'the question')
     expect(existsSync(file('c.txt'))).toBe(false)
     await screen.press(ESC, inTree, 'the tree again')
     expect(existsSync(file('c.txt'))).toBe(false)
   }, 30_000)
 
+  test('a new file under the name of the edited one, deleted meanwhile, is the saved edit', async () => {
+    await editA()
+    rmSync(file('a.txt'))
+    await nameNewFile('a.txt')
+    await screen.press(ENTER, asks('a.txt'), 'the question')
+    await screen.press('y', frame => inEditor(frame) && frame.includes('EDIT alpha'), 'the saved file')
+    expect(readFileSync(file('a.txt'), 'utf8')).toBe('EDIT alpha\n')
+  }, 30_000)
+
+  test('a file that appears during the question is opened, not emptied', async () => {
+    await editA()
+    await nameNewFile('c.txt')
+    await screen.press(ENTER, asks('a.txt'), 'the question')
+    writeFileSync(file('c.txt'), 'written by the agent\n')
+    await screen.press('n', frame => frame.includes('written by the agent'), 'c.txt')
+    expect(readFileSync(file('c.txt'), 'utf8')).toBe('written by the agent\n')
+  }, 30_000)
+
   test('Enter on the file being edited goes back to the edit', async () => {
     await editA()
     await screen.press(ENTER, frame => frame.includes('EDIT alpha'), 'the edit')
     expect(screen.frame()).not.toContain(QUESTION)
+  }, 30_000)
+
+  test('and leaves the last complaint of the tree behind', async () => {
+    await editA()
+    await nameNewFile('../c.txt')
+    await screen.press(ENTER, frame => frame.includes('Path escapes project root'), 'the complaint')
+    await screen.press(ENTER, inEditor, 'the edit')
   }, 30_000)
 })
 
@@ -167,4 +217,20 @@ test('renaming the file being edited keeps the edit', async () => {
   screen.write('w')
   await screen.press(ENTER, frame => frame.includes('"a.txt.bak" 1L written'), 'the save')
   expect(readFileSync(file('a.txt.bak'), 'utf8')).toBe('EDIT alpha\n')
+}, 30_000)
+
+test('renaming an open file with no edits reads it again', async () => {
+  await screen.press(ENTER, inEditor, 'a.txt open')
+  writeFileSync(file('a.txt'), 'written by the agent\n')
+  await screen.press(ESC, inTree, 'the tree')
+  await screen.press('r', frame => frame.includes('rename ❯ a.txt'), 'the rename box')
+  screen.write('.bak')
+  await screen.until(frame => frame.includes('a.txt.bak'), 'the new name')
+  await screen.press(ENTER, frame => frame.includes('written by the agent'), 'the text on disk')
+}, 30_000)
+
+test('ctrl+y does not confirm a delete either', async () => {
+  await screen.press('d', frame => frame.includes('Delete "a.txt"?'), 'the question')
+  await screen.press(CTRL_Y, inTree, 'the tree again')
+  expect(existsSync(file('a.txt'))).toBe(true)
 }, 30_000)
