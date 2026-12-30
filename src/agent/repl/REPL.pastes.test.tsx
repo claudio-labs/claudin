@@ -24,7 +24,9 @@ import {
 } from 'src/agent/repl/__testutils__/replLiveHarness.js'
 import { runToolUse } from 'src/agent/tools/toolExecution.js'
 import {
+  BLUE,
   paste,
+  RED,
   settleHighlighter,
 } from 'src/permissions/ui/AskUserQuestionPermissionRequest/__testutils__/askDialogHarness.js'
 import type { UserMessage } from 'src/shared/types/message.js'
@@ -33,8 +35,6 @@ import { AskUserQuestionTool } from 'src/tools/AskUserQuestionTool/AskUserQuesti
 
 const env = useLiveReplEnv()
 
-const RED = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-const BLUE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const dir = mkdtempSync(join(tmpdir(), 'repl-dialog-images-'))
 writeFileSync(join(dir, 'red.png'), Buffer.from(RED, 'base64'))
 writeFileSync(join(dir, 'blue.png'), Buffer.from(BLUE, 'base64'))
@@ -103,28 +103,34 @@ describe('<REPL> an image pasted in a question\'s note', () => {
     await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
     repl.write(drop('red.png'))
     await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+    // Taken out, so the one that goes is not the first: counted by its place,
+    // the transcript would call it #1 and draw the file of the other.
+    repl.write(KEY.backspace)
+    await repl.waitFor(f => !f.includes('[Image'), 'the image taken out')
+    repl.write(drop('blue.png'))
+    await repl.waitFor(f => f.includes('[Image #2]'), 'another one')
     await repl.pressUntil(KEY.enter, f => !f.includes('Note on'), 'the note saved')
     await repl.pressUntil(KEY.enter, f => PROMPT_READY.test(f), 'the prompt back')
 
     landed.open()
     await repl.waitFor(f => f.includes('got the example'), 'the answer')
     const [result] = results
-    expect(result?.imagePasteIds).toEqual([1])
+    expect(result?.imagePasteIds).toEqual([2])
     expect(result?.message.content).toEqual([
-      expect.objectContaining({ type: 'tool_result', content: expect.stringMatching(/user notes: "Alpha": .*\[Image #1\]/) }),
-      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: RED } },
+      expect.objectContaining({ type: 'tool_result', content: expect.stringMatching(/user notes: "Alpha": .*\[Image #2\]/) }),
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: BLUE } },
     ])
-    expect(repl.frame()).toMatch(/⎿ "Alpha": .*\[Image #1\]\n\s+⎿ \[Image #1\]/)
+    expect(repl.frame()).toMatch(/⎿ "Alpha": .*\[Image #2\]\n\s+⎿ \[Image #2\]/)
 
     await waitIdle(repl)
-    repl.write(drop('blue.png'))
+    repl.write(drop('red.png'))
     await repl.waitFor(f => /❯\s\[Image #\d\]/.test(f), 'the image in the prompt')
-    expect(repl.frame()).toMatch(/❯\s\[Image #2\]/)
-    expect(readFileSync(getStoredImagePath(1)!).toString('base64')).toBe(RED)
+    expect(repl.frame()).toMatch(/❯\s\[Image #3\]/)
+    expect(readFileSync(getStoredImagePath(2)!).toString('base64')).toBe(BLUE)
 
     // A long text pasted in the prompt counts on from there.
     repl.write(pasteLong('LONG'))
-    await repl.waitFor(f => f.includes('[Pasted text #3]'), 'the text after the image')
+    await repl.waitFor(f => f.includes('[Pasted text #4]'), 'the text after the image')
   }, 30_000)
 })
 
@@ -158,25 +164,30 @@ describe('<REPL> a text pasted in a prompt that already holds one', () => {
     await repl.waitFor(f => f.includes('[Pasted text #3]'), 'the next prompt')
   }, 30_000)
 
-  test('a prompt recalled in a new session keeps its text', async () => {
+  test('a prompt recalled in a new session keeps its numbers', async () => {
     clearStoredImagePaths()
     env.model.next(async function* () {
       yield createAssistantMessage({ content: 'read it' })
     })
     const earlier = await mountLiveRepl()
     await waitIdle(earlier)
+    earlier.write(drop('red.png'))
+    await earlier.waitFor(f => f.includes('[Image #1]'), 'the image')
     earlier.write(pasteLong('FIRST'))
-    await earlier.waitFor(f => f.includes('[Pasted text #1]'), 'the paste')
+    await earlier.waitFor(f => f.includes('[Image #1][Pasted text #2]'), 'the text')
     await earlier.pressUntil(KEY.enter, f => f.includes('read it'), 'the answer')
     await waitIdle(earlier)
     await earlier.unmount()
+    // The new process counts from 1, and the history kept the text but only
+    // the number of the image. A text that took #1 would stand for both.
+    clearStoredImagePaths()
 
     const repl = await mountLiveRepl()
     await waitIdle(repl)
-    await repl.pressUntil(KEY.up, f => f.includes('[Pasted text #1]'), 'the recalled prompt')
+    await repl.pressUntil(KEY.up, f => f.includes('[Image #1][Pasted text #2]'), 'the recalled prompt')
     repl.write(pasteLong('SECOND'))
     // Recalling with ↑ leaves the cursor at the start.
-    await repl.waitFor(f => f.includes('[Pasted text #2][Pasted text #1]'), 'both texts in the prompt')
+    await repl.waitFor(f => f.includes('[Pasted text #3][Image #1][Pasted text #2]'), 'both texts in the prompt')
     await repl.pressUntil(KEY.enter, () => env.model.calls.length === 2, 'the submit')
     expect(timesSent('FIRST')).toBe(300)
     expect(timesSent('SECOND')).toBe(300)

@@ -1,5 +1,4 @@
 import { c as _c } from "react-compiler-runtime";
-import type { Base64ImageSource, ImageBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs';
 import React, { Suspense, use, useCallback, useMemo, useRef, useState } from 'react';
 import { useSettings } from 'src/platform/useSettings.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
@@ -13,15 +12,14 @@ import { AskUserQuestionTool } from 'src/tools/AskUserQuestionTool/AskUserQuesti
 import { type CliHighlight, getCliHighlightPromise } from 'src/shared/text/cliHighlight.js';
 import type { PastedContent } from 'src/platform/config/config.js';
 import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
-import { maybeResizeAndDownsampleImageBlock } from 'src/terminal/image/imageResizer.js';
-import { cacheImagePath, nextFreeImageId, storeImage } from 'src/terminal/image/imageStore.js';
 import { logError } from 'src/shared/log.js';
 import { applyMarkdown } from 'src/shared/text/markdown.js';
 import { formatImageRef } from 'src/agent/history.js';
-import { getNextImagePasteId, setImagePasteId } from 'src/agent/messages/imagePasteIds.js';
+import { getNextImagePasteId } from 'src/agent/messages/imagePasteIds.js';
 import { isPlanModeInterviewPhaseEnabled } from 'src/agent/plans/planModeV2.js';
 import { getPlanFilePath } from 'src/agent/plans/plans.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
+import { convertImagesToBlocks, keepPastedImage } from 'src/permissions/ui/pastedImages.js';
 import type { AttachNoteImage } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
 import { QuestionView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.js';
 import { formatOptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js';
@@ -605,39 +603,9 @@ function _temp2(contents: Record<number, PastedContent>) {
 function _temp(opt: QuestionOption) {
   return opt.preview;
 }
-/** Numbers a pasted image and writes its file where the transcript looks for it. */
-function keepPastedImage(firstId: number, base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions): PastedContent {
-  const image: PastedContent = {
-    id: nextFreeImageId(firstId),
-    type: 'image',
-    content: base64Image,
-    mediaType: mediaType || 'image/png',
-    filename: filename || 'Pasted image',
-    dimensions
-  };
-  cacheImagePath(image);
-  void storeImage(image);
-  return image;
-}
 /** The images on Other and the ones a note still names, in the order of their numbers. */
 function imagesToSend(onOther: PastedContent[], inNotes: Record<number, PastedContent>, annotations: Record<string, { notes?: string }>): PastedContent[] {
   const notes = Object.values(annotations).map(annotation => annotation.notes).join('\n');
   const named = Object.values(inNotes).filter(image => notes.includes(formatImageRef(image.id)));
   return [...onOther, ...named].sort((a, b) => a.id - b.id);
-}
-async function convertImagesToBlocks(images: PastedContent[]): Promise<ImageBlockParam[] | undefined> {
-  if (images.length === 0) return undefined;
-  return Promise.all(images.map(async img => {
-    const block: ImageBlockParam = {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: (img.mediaType || 'image/png') as Base64ImageSource['media_type'],
-        data: img.content
-      }
-    };
-    const resized = await maybeResizeAndDownsampleImageBlock(block);
-    setImagePasteId(resized.block, img.id);
-    return resized.block;
-  }));
 }

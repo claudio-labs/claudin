@@ -3,27 +3,25 @@
 
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { imagePasteIdsOf } from 'src/agent/messages/imagePasteIds.js'
 import { createUserMessage } from 'src/agent/messages/messages.js'
 import {
   type AskDialog,
+  BLUE,
   KEY,
   mountAskDialog,
   paste,
   question,
+  RED,
   waitForAllow,
 } from 'src/permissions/ui/AskUserQuestionPermissionRequest/__testutils__/askDialogHarness.js'
 import { waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import * as imagePaste from 'src/terminal/image/imagePaste.js'
-import { clearStoredImagePaths, storeImage } from 'src/terminal/image/imageStore.js'
+import { clearStoredImagePaths, getStoredImagePath, storeImage, takePasteId } from 'src/terminal/image/imageStore.js'
 
-// 1x1 PNGs, small enough to be sent byte for byte.
-const RED = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-const BLUE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const ON_CLIPBOARD = { base64: RED, mediaType: 'image/png' }
 
 const dir = mkdtempSync(join(tmpdir(), 'ask-images-'))
@@ -104,8 +102,6 @@ describe('AskUserQuestion dialog — an image on Other', () => {
       await dialog.press('o', 'k', KEY.enter)
       const call = await waitForAllow(dialog)
       expect(sentImages(call.contentBlocks)).toEqual([BLUE])
-      // Counted by position, the transcript would label it #1 and draw the red one.
-      expect(imagePasteIdsOf(call.contentBlocks, [])).toEqual([2])
     } finally {
       await dialog.cleanup()
     }
@@ -118,7 +114,7 @@ describe('AskUserQuestion dialog — an image on Other', () => {
       await drop(dialog, red, '[Image #1]')
       await dialog.press(KEY.enter, ...TO_OTHER)
       await drop(dialog, blue, '[Image #2]')
-      await dialog.press('\x0E')
+      await dialog.press(KEY.ctrlN)
       await dialog.waitForText('❯ 4. Chat about this')
       await dialog.press(KEY.enter)
       await waitForCondition(() => dialog.rejected.length === 1, { label: 'onReject' })
@@ -180,7 +176,6 @@ describe('AskUserQuestion dialog — an image in a note', () => {
       const call = await waitForAllow(dialog)
       expect(call.annotations).toEqual({ 'Which one?': { notes: '"Alpha": like [Image #2]' } })
       expect(sentImages(call.contentBlocks)).toEqual([BLUE])
-      expect(imagePasteIdsOf(call.contentBlocks, [])).toEqual([2])
     } finally {
       await dialog.cleanup()
     }
@@ -270,7 +265,6 @@ describe('AskUserQuestion dialog — an image in a note', () => {
       expect(call.answers).toEqual({ 'Which one?': 'ok (Image attached)' })
       expect(call.annotations).toEqual({ 'Which one?': { notes: '"Alpha": [Image #1]' } })
       expect(sentImages(call.contentBlocks)).toEqual([RED, BLUE])
-      expect(imagePasteIdsOf(call.contentBlocks, [])).toEqual([1, 2])
     } finally {
       await dialog.cleanup()
     }
@@ -299,13 +293,12 @@ describe('AskUserQuestion dialog — an image in a note', () => {
 describe('AskUserQuestion dialog — a dialog image never takes a number in use', () => {
   for (const [place, keys] of [['on Other', TO_OTHER], ['in a note', ['n']]] as const) {
     test(`${place}: it follows the conversation's, whose file stays as it was`, async () => {
-      const first = await storeImage({ id: 1, type: 'image', content: RED, mediaType: 'image/png' })
+      const first = await storeImage({ id: takePasteId(1), type: 'image', content: RED, mediaType: 'image/png' })
       const dialog = await mountAskDialog([question()])
       try {
         await dialog.press(...keys)
         await drop(dialog, blue, '[Image #2]')
-        // Long enough for a write to #1 to have landed.
-        await Bun.sleep(50)
+        await waitForCondition(() => existsSync(getStoredImagePath(2)!), { label: 'its own file' })
         expect(readFileSync(first!).toString('base64')).toBe(RED)
       } finally {
         await dialog.cleanup()

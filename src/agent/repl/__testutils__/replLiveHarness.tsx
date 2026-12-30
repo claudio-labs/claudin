@@ -234,6 +234,7 @@ export const SINGLE_PRESS_MS = 1200
 export const KEY = {
   enter: '\r',
   escape: '\x1B',
+  backspace: '\x7F',
   ctrlC: '\x03',
   ctrlO: '\x0F',
   up: '\x1B[A',

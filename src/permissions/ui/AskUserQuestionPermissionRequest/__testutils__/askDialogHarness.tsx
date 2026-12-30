@@ -32,12 +32,17 @@ export const KEY = {
   tab: '\t',
   space: ' ',
   backspace: '\x7F',
+  ctrlN: '\x0E',
   ctrlV: '\x16',
 } as const
 
 /** What a terminal sends for a paste. A dropped file is a paste of its path, and
  *  cmd+v with only an image on the clipboard is an empty one. */
 export const paste = (text: string): string => `\x1B[200~${text}\x1B[201~`
+
+/** 1x1 PNGs in base64, small enough to be sent byte for byte. */
+export const RED = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+export const BLUE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 export type AllowCall = {
   answers: Record<string, string>

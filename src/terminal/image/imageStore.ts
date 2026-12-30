@@ -11,6 +11,7 @@ const MAX_STORED_IMAGE_PATHS = 200
 
 // In-memory cache of stored image paths
 const storedImagePaths = new Map<number, string>()
+let lastPasteId = 0
 
 /**
  * Get the image store directory for the current session.
@@ -106,21 +107,20 @@ export function getStoredImagePath(imageId: number): string | null {
 }
 
 /**
- * The first id from `floor` on that no stored image has. An id names its file
- * here, and the prompt and the dialogs each count on their own: without this
- * check one writes over the other's image.
+ * The number of the next paste: `floor` or later, and never one given before,
+ * by the prompt or by a dialog. An image's number names its file here.
  */
-export function nextFreeImageId(floor: number): number {
-  let id = floor
-  while (storedImagePaths.has(id)) id++
-  return id
+export function takePasteId(floor: number): number {
+  lastPasteId = Math.max(lastPasteId + 1, floor)
+  return lastPasteId
 }
 
 /**
- * Clear the in-memory cache of stored image paths.
+ * Clear the in-memory cache of stored image paths, and count from 1 again.
  */
 export function clearStoredImagePaths(): void {
   storedImagePaths.clear()
+  lastPasteId = 0
 }
 
 /** Test-only accessor for storedImagePaths size. */
