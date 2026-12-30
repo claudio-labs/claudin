@@ -450,7 +450,7 @@ describe('rustDeclarationAdapter — through the engine', () => {
 const hasCargo = hasToolchain('cargo')
 
 describe.skipIf(!hasCargo)('rustDeclarationAdapter — cargo check', () => {
-  function cargoCheck(): { exit: number; stderr: string } {
+  function cargoCheck(): { exit: number | null; stderr: string } {
     const check = Bun.spawnSync(['cargo', 'check', '--quiet', '--all-targets', '--offline'], {
       cwd: dir,
       env: { ...process.env, CARGO_TARGET_DIR: join(dir, 'target') },

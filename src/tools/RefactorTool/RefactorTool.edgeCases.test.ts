@@ -498,7 +498,7 @@ describe('case-only rename on a case-insensitive disk (macOS, Windows)', () => {
  * `go vet` over the fixture, on the shared build cache as go.test.ts runs it:
  * a fresh cache compiles the standard library first, past 5 s on a CI runner.
  */
-function goVet(): { exitCode: number; stderr: string } {
+function goVet(): { exitCode: number | null; stderr: string } {
   const run = Bun.spawnSync(['go', 'vet', './...'], {
     cwd: dir,
     env: { ...process.env, GOWORK: 'off', GOTOOLCHAIN: 'local', GOFLAGS: '-mod=mod' },
