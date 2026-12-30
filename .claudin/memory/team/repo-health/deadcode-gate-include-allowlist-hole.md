@@ -2,6 +2,7 @@
 name: deadcode-gate-include-allowlist-hole
 description: Dead-code gates (:ci/:prod/:exports) run in CI now, but knip says 'imported', never 'reachable'
 type: project
+verified: 2026-12-30
 ---
 
 > **Both holes below are CLOSED.** `deadcode:prod` got its `!` suffixes and its

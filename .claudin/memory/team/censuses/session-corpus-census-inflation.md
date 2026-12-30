@@ -64,7 +64,7 @@ ran**; `pyright` went "~10" â†’ **2 calls, 1 blocked**; `docker build` went 10 â
   ./src/stubs/test-preload.ts`: since #429 the preload alone points at an empty config dir.
 - One response is one line per content block, each with the whole usage: count a `message.id` once, at
   the max of each field. The app's own `/usage` and `/stats` did not before #437, and read ~3x too
-  high ([[usage-and-stats-count-tokens-3x]]).
+  high ([[usage-cost-gaps-left-by-437]]).
 
 **Dollar figures from before 2026-10-24 (v1.1.49) are about twice too high.** `session-census.ts` had
 no Opus 5.5 row and priced it as Opus 4.5/5. Shares within one model hold, but the write:read mix does

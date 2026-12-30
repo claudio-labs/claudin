@@ -1,0 +1,139 @@
+{
+  "test": [
+    "src/agent/repl/REPL.pastes.test.tsx",
+    "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.images.test.tsx",
+    "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.images.test.tsx",
+    "src/terminal/image/imageStore.test.ts",
+    "src/agent/messages/imagePasteIds.test.ts",
+    "src/agent/tools/toolExecution.coverage.test.ts"
+  ],
+  "source": "src/terminal/image/imageStore.ts",
+  "probes": [
+    {
+      "name": "a number is given twice",
+      "source": "src/terminal/image/imageStore.ts",
+      "find": "  lastPasteId = Math.max(lastPasteId + 1, floor)\n",
+      "replace": "  lastPasteId = floor\n"
+    },
+    {
+      "name": "a floor past the count is ignored",
+      "source": "src/terminal/image/imageStore.ts",
+      "find": "Math.max(lastPasteId + 1, floor)",
+      "replace": "lastPasteId + 1"
+    },
+    {
+      "name": "the count goes on once the images are cleared",
+      "source": "src/terminal/image/imageStore.ts",
+      "find": "  storedImagePaths.clear()\n  lastPasteId = 0\n",
+      "replace": "  storedImagePaths.clear()\n"
+    },
+    {
+      "name": "a paste takes a number the prompt already holds",
+      "source": "src/terminal/prompt-input/PromptInput.tsx",
+      "find": "  countPast(input);\n",
+      "replace": ""
+    },
+    {
+      "name": "an image that lands late reads the prompt as it was",
+      "source": "src/terminal/prompt-input/PromptInput.tsx",
+      "find": "    onModeChange('prompt');\n    const pasteId = takePasteId(getNextPasteId(messages, lastInternalInputRef.current));\n",
+      "replace": "    onModeChange('prompt');\n    const pasteId = takePasteId(getNextPasteId(messages, input));\n"
+    },
+    {
+      "name": "the prompt skips the numbers a resumed conversation kept",
+      "source": "src/terminal/prompt-input/PromptInput.tsx",
+      "find": "  let nextId = getNextImagePasteId(messages);\n",
+      "replace": "  let nextId = 1;\n"
+    },
+    {
+      "name": "the prompt skips the numbers a resumed conversation only names",
+      "source": "src/terminal/prompt-input/PromptInput.tsx",
+      "find": "      if (block.type === 'text') countPast(block.text);\n",
+      "replace": ""
+    },
+    {
+      "name": "Other counts its images from 1 again",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "keepPastedImage(takePasteId(firstImageId), ",
+      "replace": "keepPastedImage(1, "
+    },
+    {
+      "name": "a note counts its images from 1 again",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "    const id = takePasteId(firstImageId);\n",
+      "replace": "    const id = 1;\n"
+    },
+    {
+      "name": "the plan review counts its images from 1 again",
+      "source": "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.tsx",
+      "find": "keepPastedImage(takePasteId(firstImageId), ",
+      "replace": "keepPastedImage(1, "
+    },
+    {
+      "name": "a pasted image never gets its file",
+      "source": "src/permissions/ui/pastedImages.ts",
+      "find": "  void storeImage(image)\n",
+      "replace": "  void 0\n"
+    },
+    {
+      "name": "the number an image was shown with stays in the dialog",
+      "source": "src/permissions/ui/pastedImages.ts",
+      "find": "      setImagePasteId(block, image.id)\n",
+      "replace": ""
+    },
+    {
+      "name": "a question skips a resumed conversation's numbers",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "useState(() => getNextImagePasteId(toolUseContext.messages))",
+      "replace": "useState(() => 1)"
+    },
+    {
+      "name": "the plan review skips a resumed conversation's numbers",
+      "source": "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.tsx",
+      "find": "useState(() => getNextImagePasteId(toolUseContext.messages))",
+      "replace": "useState(() => 1)"
+    },
+    {
+      "name": "the plan review sends no image",
+      "source": "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.tsx",
+      "find": "const imageBlocks = await convertImagesToBlocks(imageAttachments);",
+      "replace": "const imageBlocks: undefined = undefined;"
+    },
+    {
+      "name": "an approval copies the images on the way, and their numbers are lost",
+      "source": "src/permissions/toolPermission/PermissionContext.ts",
+      "find": "            contentBlocks: opts.contentBlocks,\n",
+      "replace": "            contentBlocks: structuredClone(opts.contentBlocks),\n"
+    },
+    {
+      "name": "the transcript numbers a dialog's images by position",
+      "source": "src/agent/messages/imagePasteIds.ts",
+      "find": "shownAs.get(image) ?? startId + i",
+      "replace": "startId + i"
+    },
+    {
+      "name": "the next id follows the last image, not the highest",
+      "source": "src/agent/messages/imagePasteIds.ts",
+      "find": "      if (id > maxId) maxId = id\n",
+      "replace": "      maxId = id\n"
+    },
+    {
+      "name": "an approval's images get no number",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "          imagePasteIds: imagePasteIdsOf(allowContentBlocks, toolUseContext.messages),\n",
+      "replace": ""
+    },
+    {
+      "name": "a rejection's images get no number",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "        imagePasteIds: imagePasteIdsOf(rejectContentBlocks, toolUseContext.messages),\n",
+      "replace": ""
+    },
+    {
+      "name": "the images of a prompt sent mid-turn are not counted",
+      "source": "src/agent/messages/imagePasteIds.ts",
+      "find": "    return message.attachment.imagePasteIds\n",
+      "replace": "    return undefined\n"
+    }
+  ]
+}

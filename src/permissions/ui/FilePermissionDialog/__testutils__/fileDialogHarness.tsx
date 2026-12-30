@@ -1,7 +1,7 @@
 // Mounting the file permission dialogs (FilePermissionDialog and the five
 // request components built on it) on a real Ink root, and driving them with
-// keystrokes. The shell, Skill, WebFetch and fallback request dialogs mount
-// through the same helpers.
+// keystrokes. The shell, Skill, WebFetch, plan and fallback request dialogs
+// mount through the same helpers.
 //
 // What a dialog decides is only observable through `toolUseConfirm.onAllow` /
 // `onReject` and the `onDone` / `onReject` props, so the fake below records
@@ -11,6 +11,7 @@
 //
 // NOT a `.test` file — it exports helpers, it does not register tests.
 
+import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import * as React from 'react'
 
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
@@ -50,6 +51,8 @@ export type FakeConfirm = {
   toolUseConfirm: ToolUseConfirm
   allowed: AllowCall[]
   rejected: Array<string | undefined>
+  /** What rides beside each rejection: the pasted images. */
+  rejectedBlocks: Array<ContentBlockParam[] | undefined>
 }
 
 /**
@@ -68,6 +71,7 @@ export function fakeToolUseConfirm(opts: {
 }): FakeConfirm {
   const allowed: AllowCall[] = []
   const rejected: Array<string | undefined> = []
+  const rejectedBlocks: Array<ContentBlockParam[] | undefined> = []
   const toolUseConfirm = {
     assistantMessage: { message: { id: 'msg_file_dialog' } },
     tool: opts.tool ?? {},
@@ -82,12 +86,13 @@ export function fakeToolUseConfirm(opts: {
     onAllow(input: unknown, updates: PermissionUpdate[], feedback?: string) {
       allowed.push({ input, updates, feedback })
     },
-    onReject(feedback?: string) {
+    onReject(feedback?: string, contentBlocks?: ContentBlockParam[]) {
       rejected.push(feedback)
+      rejectedBlocks.push(contentBlocks)
     },
     async recheckPermission() {},
   } as unknown as ToolUseConfirm
-  return { toolUseConfirm, allowed, rejected }
+  return { toolUseConfirm, allowed, rejected, rejectedBlocks }
 }
 
 /** The slice of ToolUseContext the dialogs read: the MCP clients (IDE diff

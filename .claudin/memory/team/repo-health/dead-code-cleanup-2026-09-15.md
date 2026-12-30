@@ -2,6 +2,7 @@
 name: dead-code-cleanup-2026-09-15
 description: "Dead-code + codename cleanup merged as PR #204: what landed, the census it used, phases left behind"
 type: project
+verified: 2026-12-30
 ---
 
 **MERGED 2026-09-16 as PR #204** (`6d46ec9c refactor(deadcode): remove the
@@ -190,11 +191,9 @@ Gates green: build, smoke, typecheck zero, `verify:privacy`, `deadcode:ci`,
 - **Fase 4a/4b — DONE 2026-09-25** by removing the gates outright rather than
   auditing them further: all 94 keys inlined to their stock value,
   `src/platform/analytics/` deleted, see [[upstream-flag-gates-removed-claudin-killswitches]].
-- **Fase 5** — rules and docs. `.claudin/rules/typescript-patterns.md` rule 7
-  mandates the `_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS` suffix, which the
-  codemod deleted; `search-strategy.md` teaches grepping `logEvent`;
-  `testing.md` describes the `logEvent` mock leak. Also 65 `.d.ts` carry a
-  boilerplate comment still naming `/upgrade` and `/extra-usage`.
+- **Fase 5 — DONE** (checked 2026-12-30): rules and docs. `typescript-patterns.md`
+  rule 7 now says there is no analytics sink, `search-strategy.md` that there is no
+  analytics to grep for, and `testing.md` keeps only the lesson of the `logEvent` mock.
 - **38 off-map flags remained on 09-16** (11 after [[dead-code-round-4-2026-09-18]],
   which deleted the three parked ones named below): 4 toolchain, 3 absent-module, 31 dead-local
   across 139 sites — the ratchet (`feature-flags-source-guard.test.ts`) pins

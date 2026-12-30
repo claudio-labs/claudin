@@ -28,6 +28,7 @@ import { closeSidePanel } from 'src/terminal/sidePanelStore.js';
 import { openDiffPanel } from 'src/vcs/diff/openDiffPanel.js';
 import { useSetPromptOverlayDialog } from 'src/terminal/contexts/promptOverlayContext.js';
 import { formatImageRef, formatPastedTextRef, getPastedTextRefNumLines, parseReferences } from 'src/agent/history.js';
+import { getNextImagePasteId } from 'src/agent/messages/imagePasteIds.js';
 import type { VerificationStatus } from 'src/providers/hooks/useApiKeyVerification.js';
 import { type HistoryMode, useArrowKeyHistory } from 'src/terminal/hooks/useArrowKeyHistory.js';
 import { useDoublePress } from 'src/terminal/hooks/useDoublePress.js';
@@ -79,7 +80,7 @@ import type { PromptInputHelpers } from 'src/agent/handlePromptSubmit.js';
 import { extractDraggedFilePaths } from 'src/terminal/input/dragDropPaths.js';
 import { getImageFromClipboard, PASTE_THRESHOLD } from 'src/terminal/image/imagePaste.js';
 import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
-import { cacheImagePath, storeImage } from 'src/terminal/image/imageStore.js';
+import { cacheImagePath, storeImage, takePasteId } from 'src/terminal/image/imageStore.js';
 import { isMacosOptionChar, MACOS_OPTION_SPECIAL_CHARS } from 'src/terminal/input/keyboardShortcuts.js';
 import { logError } from 'src/shared/log.js';
 import { isOpus1mMergeEnabled, modelDisplayString } from 'src/providers/model/model.js';
@@ -394,15 +395,6 @@ function PromptInput({
     setPastedContents(entry.pastedContents);
     void onSubmit(entry.display);
   }, input, trackAndSetInput, setCursorOffset, cursorOffset, onModeChange, mode, isSearchingHistory, setIsSearchingHistory, setPastedContents, pastedContents);
-  // Counter for paste IDs (shared between images and text).
-  // Compute initial value once from existing messages (for --continue/--resume).
-  // useRef(fn()) evaluates fn() on every render and discards the result after
-  // mount — getInitialPasteId walks all messages + regex-scans text blocks,
-  // so guard with a lazy-init pattern to run it exactly once.
-  const nextPasteIdRef = useRef(-1);
-  if (nextPasteIdRef.current === -1) {
-    nextPasteIdRef.current = getInitialPasteId(messages);
-  }
   // Armed by onImagePaste; if the very next keystroke is a non-space
   // printable, inputFilter prepends a space before it. Any other input
   // (arrow, escape, backspace, paste, space) disarms without inserting.
@@ -1148,7 +1140,7 @@ function PromptInput({
   }
   function onImagePaste(image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, sourcePath?: string) {
     onModeChange('prompt');
-    const pasteId = nextPasteIdRef.current++;
+    const pasteId = takePasteId(getNextPasteId(messages, lastInternalInputRef.current));
     const newContent: PastedContent = {
       id: pasteId,
       type: 'image',
@@ -1235,7 +1227,7 @@ function PromptInput({
     // Use special handling for long pasted text (>PASTE_THRESHOLD chars)
     // or if it exceeds the number of lines we want to show
     if (text.length > PASTE_THRESHOLD || numLines > maxLines) {
-      const pasteId = nextPasteIdRef.current++;
+      const pasteId = takePasteId(getNextPasteId(messages, lastInternalInputRef.current));
       const newContent: PastedContent = {
         id: pasteId,
         type: 'text',
@@ -2563,32 +2555,21 @@ function PromptInput({
 }
 
 /**
- * Compute the initial paste ID by finding the max ID used in existing messages.
- * This handles --continue/--resume scenarios where we need to avoid ID collisions.
+ * The first number past every paste the transcript and the prompt name: a
+ * resumed conversation and a recalled prompt bring numbers of their own.
  */
-function getInitialPasteId(messages: Message[]): number {
-  let maxId = 0;
+function getNextPasteId(messages: Message[], input: string): number {
+  let nextId = getNextImagePasteId(messages);
+  const countPast = (text: string) => {
+    for (const ref of parseReferences(text)) nextId = Math.max(nextId, ref.id + 1);
+  };
+  countPast(input);
   for (const message of messages) {
-    if (message.type === 'user') {
-      // Check image paste IDs
-      if (message.imagePasteIds) {
-        for (const id of message.imagePasteIds) {
-          if (id > maxId) maxId = id;
-        }
-      }
-      // Check text paste references in message content
-      if (Array.isArray(message.message.content)) {
-        for (const block of message.message.content) {
-          if (block.type === 'text') {
-            const refs = parseReferences(block.text);
-            for (const ref of refs) {
-              if (ref.id > maxId) maxId = ref.id;
-            }
-          }
-        }
-      }
+    if (message.type !== 'user' || !Array.isArray(message.message.content)) continue;
+    for (const block of message.message.content) {
+      if (block.type === 'text') countPast(block.text);
     }
   }
-  return maxId + 1;
+  return nextId;
 }
 export default React.memo(PromptInput);

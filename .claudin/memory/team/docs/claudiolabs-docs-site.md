@@ -2,6 +2,7 @@
 name: claudiolabs-docs-site
 description: claudiolabs.ai is built from the sibling repo claudin-site; link absolute, extensionless URLs
 type: reference
+verified: 2026-12-30
 ---
 
 **Doc:** The public site/docs for Claudin is **https://claudiolabs.ai/** and its source is **not tracked in this repo**. It lives in the sibling repo **claudio-labs/claudin-site** (checked out at `~/projects/claudin-site`): hand-written static HTML under `site/`, deployed to Cloudflare Pages by `.github/workflows/deploy.yml` on every push to its `main`.

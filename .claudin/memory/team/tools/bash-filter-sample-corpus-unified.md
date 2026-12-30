@@ -2,6 +2,7 @@
 name: bash-filter-sample-corpus-unified
 description: Bash filter samples live in one dir; don't recreate the docs mirror, check what a harness loads
 type: project
+verified: 2026-12-30
 ---
 
 **Scope:** this file owns WHERE the corpus lives, why the mirror was merged and
@@ -9,7 +10,7 @@ which fixtures a harness actually loads. The byte-length rule for EDITING a
 sample is [[bashfilter-fixtures-byte-length-sensitive]].
 
 The bash output filter's sample corpus is **one directory**:
-`src/tools/shared/outputFilter/Bash/__fixtures__/samples/` (142 `.txt` + a README).
+`src/tools/shared/outputFilter/Bash/__fixtures__/samples/` (145 `.txt` + a README on 2026-12-30).
 
 **Why:** Until 2026-08-06 (commit e3b730b8) it existed twice, and the split was
 load-bearing in both directions — which is why neither copy could just be

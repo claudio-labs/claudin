@@ -41,8 +41,7 @@ prompt leaves at a chunk move, unmarked.
   `cache_control`, which the request already uses.
   **Correction 10-30:** the request carries 3 breakpoints: system
   (`classify.ts`), CLAUDE.md (`prompts.ts`) and the action. So the 4th is free.
-  In the 63f9fd14 replay, lookback misses were 39% of the classifier's writes;
-  see [[census-2026-10-30-cache-tools-context]].
+  In the 63f9fd14 replay, lookback misses were 39% of the classifier's writes.
 - A classifier model per sub-agent: Explore's calls write ~0.2k each, ~$1-2 over
   two days.
 - Approving `S=<literal>; … $S` and `cd <root>` locally: ~22 of 595 classifier

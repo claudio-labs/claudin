@@ -2,6 +2,7 @@
 name: tests-observing-through-telemetry
 description: Deleting an analytics event hollows every test that observed through it; add a real decision record
 type: feedback
+verified: 2026-12-30
 ---
 
 Found five times in one session (2026-09-15, [[dead-code-cleanup-2026-09-15]]).
@@ -20,7 +21,9 @@ into one of three cases before touching anything — the answer differs:
 - **The event was the only view of a real internal decision.** Give the code a
   local decision record and point the test at it. `toolResultSummarizer` had 27
   tests reading `strategyId`, `errorWindowPreserved`, `salientPinned` and the
-  token estimates off its event; they now read `getLastSummaryDecision()`. Two
+  token estimates off its event; they moved to a `getLastSummaryDecision()`, which
+  went with the summarizer on 2026-10-10 ([[summarizer-lossless]]), so no live
+  example is left to copy. Two
   details the conversion nearly lost, both caught by the tests: keep a field
   **absent** rather than `false` when the strategy has no such concept, and keep
   a **count** the code already computes instead of the boolean the analytics

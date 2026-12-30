@@ -346,8 +346,8 @@ Ranked, all verified absent in claudin:
 
 claudin is AHEAD, do NOT port: `addCacheBreakpoints` (they pin the marker at
 `messages.length-1`, `claude.ts:3448`; claudin defers it via `clipFrontierIndex`
-at `claude/paramBuilders.ts:319`); the whole `src/agent/cache/` tree and
-`toolResultCache.ts`/`cacheInvalidation.ts`, which have **no counterpart there**;
+at `claude/paramBuilders.ts:319`); the whole `src/agent/cache/` tree, which has
+**no counterpart there** (nor had the tool-result cache, which claudin dropped in #437);
 `fileStateCache.ts` (395 vs 142 lines); `modelCache.ts`, `mcp/client/authCache.ts`.
 **`CACHED_MICROCOMPACT` being ON in their flag map buys them nothing** —
 `compact/cachedMicrocompact.ts:1` is literally "Stub — not included in source

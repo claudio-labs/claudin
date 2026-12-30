@@ -2,6 +2,7 @@
 name: worktree-agent-edits-leak-to-main-checkout
 description: Break-and-restore worktree agents leak edits into the main checkout; check git diff HEAD there after
 type: feedback
+verified: 2026-12-30
 ---
 
 Agent tools launched with `isolation:"worktree"` that do break-and-restore (Edit a source file → run a test → revert) can LEAK their edits into the shared main checkout instead of staying isolated.

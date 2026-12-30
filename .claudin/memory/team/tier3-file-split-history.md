@@ -2,6 +2,7 @@
 name: tier3-file-split-history
 description: What each giant-file split round moved and cost, 2026-09-14..09-20; the rule is in the roadmap
 type: project
+verified: 2026-12-30
 ---
 
 **Why:** history behind [[tier3-file-split-roadmap]], moved out of it on 2026-11-08 so the rule stays

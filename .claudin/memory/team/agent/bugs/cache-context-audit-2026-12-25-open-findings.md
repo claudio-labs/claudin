@@ -6,15 +6,16 @@ paths:
   - "src/agent/compact/microCompact.ts"
   - "src/agent/compact/autoCompact.ts"
   - "src/agent/cache/anthropic/keepAlive.ts"
+  - "src/providers/transport/withRetry.ts"
   - "src/platform/main.tsx"
   - "src/terminal/markdown/Markdown.tsx"
 ---
 
 **Symptom:** an audit of cache, context and speed, each finding checked on 2026-12-25 against `643df365` and
-against one Mac's transcripts (105 sessions, 12-08..25, $1,613 at list prices). #437 fixes four that have a
-memory of their own: [[usage-and-stats-count-tokens-3x]], [[cache-writes-cost-zero-without-ttl-split]],
-[[stale-grep-glob-from-result-cache]] and [[startup-v8cache-gc-blocked-exit]]. The rest are true in the code
-and small in use.
+against one Mac's transcripts (105 sessions, 12-08..25, $1,613 at list prices). #437 fixed four: the usage
+counts and the cost of cache writes ([[usage-cost-gaps-left-by-437]]), the stale result cache
+([[tool-result-cache-removed]]) and the launcher's cache sweep ([[startup-v8cache-gc-blocked-exit]]). The rest
+are true in the code and small in use.
 
 **Where:**
 - **Relief clips leave Git results whole.** The client clip picks by a hand-kept list (`COMPACTABLE_TOOLS`,
@@ -39,6 +40,9 @@ and small in use.
   about 40 ms of `mcp list` or `-p`, and 60-75 ms with no compile cache.
 - **A list is lexed whole on every streamed frame**, since `Markdown.tsx` cuts only after a paragraph or a code
   block: p95 32 ms at 300 items. The longest list in 1,832 replies had 26.
+- **Some retry waits say nothing** (from the 10-30 census, still so on 2026-12-30). `withRetry.ts` tells the user
+  it is waiting only when the error is the SDK's `APIError`. Any other error, and the short wait that keeps fast
+  mode on, sleeps in silence. One session logged 282 s of waits that its transcript does not explain.
 
 **Not a bug:** the task list does come back after a compaction. A reminder with the whole list arrived 1 to 4
 responses later in 5 of 5.

@@ -2,6 +2,7 @@
 name: incremental-bun-install-misses-nested-deps
 description: Incremental bun install skips new nested deps and breaks the build; use `bun install --force`
 type: project
+verified: 2026-12-30
 ---
 
 **Symptom:** First observed 2026-08-03 on the axios 1.18.1 → 1.19.0 bump (PR #46), and it
@@ -20,7 +21,7 @@ error: No matching export in "node_modules/https-proxy-agent/dist/index.js" for 
     at node_modules/axios/lib/adapters/http.js:6:8
 ```
 
-**Where:** none recorded.
+**Where:** `node_modules/axios/node_modules/https-proxy-agent`, which the install leaves out.
 
 **Repro:** **CORRECTION (2026-08-31):** the original advice ("a plain `bun install` fixes
 it") is wrong. On the axios 1.19.0 → 1.20.0 bump (PR #148) a plain
@@ -34,7 +35,7 @@ install still takes the incremental path when the lockfile is unchanged.
 **Status:** After pulling a Dependabot bump, run **`bun install --force`** when
 `node_modules/` already exists.
 
-**Why not fixed:** none recorded.
+**Why not fixed:** it is bun's own incremental install.
 
 **Why:** the failure looks like a source/bundler bug, not an install artifact,
 so it burns time twice — once on the error itself, once on the plain
@@ -46,7 +47,7 @@ import" against a package you did not touch, check
 `bun install --force` and rebuild before investigating anything else. CI is
 **not** affected — a *fresh*
 `--frozen-lockfile` install on a clean checkout does materialize the nested
-copy (verified in a temp dir), which is why all five workflows in
+copy (verified in a temp dir), which is why the workflows in
 `.github/workflows/` can keep the flag. Related:
 [[dependabot-bumps-2026-08-no-code-changes]],
 [[dependabot-bumps-2026-08-31-audited]].

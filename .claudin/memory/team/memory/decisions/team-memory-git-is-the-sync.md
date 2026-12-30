@@ -4,6 +4,7 @@ description: "Team memory sync is git, not a server; per-turn LLM recall deleted
 type: project
 scope: memory
 impact: structural
+verified: 2026-12-30
 paths:
   - "src/memory/**"
 ---

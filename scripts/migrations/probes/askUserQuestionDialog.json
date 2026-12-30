@@ -81,8 +81,8 @@
     {
       "name": "Escape in the preview notes cancels the dialog",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx",
-      "find": "        e.preventDefault();\n        handleNotesExit();\n",
-      "replace": "        e.preventDefault();\n        onCancel();\n"
+      "find": "    if (isInNotesInput) return;\n\n    // Handle option navigation (vertical)\n",
+      "replace": "    // Handle option navigation (vertical)\n"
     },
     {
       "name": "the preview footer stops chatting",
@@ -128,12 +128,12 @@
     },
     {
       "name": "the Other text is sent again as notes",
-      "find": "        const notes = formatOptionNotes(q_3, questionStates[q_3.question]?.notes);\n",
-      "replace": "        const notes = questionStates[q_3.question]?.textInputValue || formatOptionNotes(q_3, questionStates[q_3.question]?.notes);\n"
+      "find": "        const notes = addImagePaths(formatOptionNotes(q_3, notesByQuestion[q_3.question]), images);\n",
+      "replace": "        const notes = questionStates[q_3.question]?.textInputValue || addImagePaths(formatOptionNotes(q_3, notesByQuestion[q_3.question]), images);\n"
     },
     {
       "name": "the option notes never reach the model",
-      "find": "        const notes = formatOptionNotes(q_3, questionStates[q_3.question]?.notes);\n",
+      "find": "        const notes = addImagePaths(formatOptionNotes(q_3, notesByQuestion[q_3.question]), images);\n",
       "replace": "        const notes = undefined as string | undefined;\n"
     },
     {
@@ -150,9 +150,15 @@
     },
     {
       "name": "Escape leaves the note open",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    if (key.escape) onClose();\n",
+      "replace": ""
+    },
+    {
+      "name": "an n typed in a note is taken for the key that opens one",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx",
-      "find": "          event.stopImmediatePropagation();\n          closeNote();\n",
-      "replace": "          event.stopImmediatePropagation();\n"
+      "find": " && noteTarget === null },",
+      "replace": " },"
     },
     {
       "name": "the list keeps taking keys while a note is typed",
@@ -163,8 +169,8 @@
     {
       "name": "Tab switches the question while a note is typed",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx",
-      "find": "        setNoteCursorOffset((notes?.[focusedValue] ?? '').length);\n        onTextInputFocus(true);\n",
-      "replace": "        setNoteCursorOffset((notes?.[focusedValue] ?? '').length);\n"
+      "find": "        setNoteTarget(focusedValue);\n        onTextInputFocus(true);\n",
+      "replace": "        setNoteTarget(focusedValue);\n"
     },
     {
       "name": "the note is not shown under its option",

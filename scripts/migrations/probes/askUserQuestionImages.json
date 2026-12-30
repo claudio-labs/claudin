@@ -1,0 +1,270 @@
+{
+  "test": [
+    "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.images.test.tsx",
+    "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.test.ts",
+    "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.test.ts",
+    "src/tools/AskUserQuestionTool/optionNotes.test.ts",
+    "src/agent/repl/REPL.pastes.test.tsx"
+  ],
+  "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+  "probes": [
+    {
+      "name": "the note images are not sent",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "[...allImageAttachments, ...images]",
+      "replace": "[...allImageAttachments]"
+    },
+    {
+      "name": "the images on Other are not sent with the answer",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "[...allImageAttachments, ...images]",
+      "replace": "[...images]"
+    },
+    {
+      "name": "the images go by where they were pasted, not by number",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": ".sort((a, b) => a.id - b.id));\n",
+      "replace": ");\n"
+    },
+    {
+      "name": "a note's image also counts as Other's",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "          const questionImages = Object.values(pastedContentsByQuestion[questionText_1] ?? {}).filter(_temp5);\n",
+      "replace": "          const questionImages = [...Object.values(pastedContentsByQuestion[questionText_1] ?? {}), ...noteImagesRef.current.map(() => ({ type: 'image' }))];\n"
+    },
+    {
+      "name": "\"Chat about this\" drops the images on Other",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "toolUseConfirm.onReject(feedback, imageBlocks)",
+      "replace": "toolUseConfirm.onReject(feedback, undefined)"
+    },
+    {
+      "name": "a marker with no image behind it stays in the note",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
+      "find": "      loseMarker(pasted);\n",
+      "replace": ""
+    },
+    {
+      "name": "an image deleted from its note is waited for and sent",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "    if (!text.includes(noteImage.marker)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "a marker with no image behind it is sent",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "[question, withoutMarker(notes, noteImage)]",
+      "replace": "[question, notes]"
+    },
+    {
+      "name": "the path of a dropped image does not reach the model",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "      sourcePath ? text",
+      "replace": "      false ? text"
+    },
+    {
+      "name": "the transcript shows the path of an image",
+      "source": "src/tools/AskUserQuestionTool/optionNotes.ts",
+      "find": "    .map(line => line.replace(IMAGE_WITH_PATH_RE, '$1]'))\n",
+      "replace": ""
+    },
+    {
+      "name": "writing a note wipes the ones on the other options",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.ts",
+      "find": "{ ...existing?.notes, ...state.lostMarkers",
+      "replace": "{ ...state.lostMarkers"
+    },
+    {
+      "name": "an image dropped on a note is typed as its path",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": " inputFilter={swapDroppedImages}",
+      "replace": ""
+    },
+    {
+      "name": "ctrl+v in a note does nothing",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "useKeybinding('chat:imagePaste', pasteFromClipboard, {",
+      "replace": "useKeybinding('chat:imagePaste', () => {}, {"
+    },
+    {
+      "name": "cmd+v in a note does nothing",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    if (input === '' && event.keypress.isPasted) pasteFromClipboard();\n",
+      "replace": ""
+    },
+    {
+      "name": "the marker sticks to the word before it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "test(value.slice(0, cursorOffset)) ? ' ' : '';\n",
+      "replace": "test(value.slice(0, cursorOffset)) ? '' : '';\n"
+    },
+    {
+      "name": "the name of an image is taken for a file",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "  return file !== null && isAbsolute(file);\n",
+      "replace": "  return file !== null;\n"
+    },
+    {
+      "name": "the cursor stays before what ctrl+v put in",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    setCursorOffset(cursorOffset + pasted.length);\n",
+      "replace": ""
+    },
+    {
+      "name": "the external editor leaves the cursor where it was",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    setCursorOffset(content.length);\n",
+      "replace": ""
+    },
+    {
+      "name": "Esc in a note cancels the turn",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "  useRegisterOverlay('option-note');\n",
+      "replace": ""
+    },
+    {
+      "name": "the preview's empty note does not say it takes an image",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx",
+      "find": "Add a note or an image…",
+      "replace": "Add a note…"
+    },
+    {
+      "name": "an option's empty note does not say it takes an image",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx",
+      "find": "Add a note or an image…",
+      "replace": "Add a note…"
+    },
+    {
+      "name": "the preview says Esc cancels while a note is typed",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx",
+      "find": "{isInNotesInput ? <>Enter or Esc",
+      "replace": "{false as boolean ? <>Enter or Esc"
+    },
+    {
+      "name": "the cursor is left inside a path that comes back",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "  if (offset > before.indexOf(lost)) return Math.max(0, after.length - (before.length - offset))\n",
+      "replace": ""
+    },
+    {
+      "name": "the cursor moves for a marker that was after it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "  if (offset > before.indexOf(lost)) return ",
+      "replace": "  if (offset >= 0) return "
+    },
+    {
+      "name": "what the external editor saved is lost",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    write(content);\n",
+      "replace": ""
+    },
+    {
+      "name": "a drop loses the paths that are not an image",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "i === 0 ? gap : '') : path);\n",
+      "replace": "i === 0 ? gap : '') : '');\n"
+    },
+    {
+      "name": "a drop loses the space after it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "(SPACE_AFTER_RE.test(input) ? ' ' : '')",
+      "replace": "''"
+    },
+    {
+      "name": "a bracket in the name of a file breaks what is shown",
+      "source": "src/tools/AskUserQuestionTool/optionNotes.ts",
+      "find": ".*?\\.(?:png|jpe?g|gif|webp)\\]/gi",
+      "replace": ".*?\\.\\w+\\]/g"
+    },
+    {
+      "name": "the queue takes a dialog out by the id of its call",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "queue.filter(({\n    onAllow\n  }) => onAllow !== shownRequest?.onAllow)",
+      "replace": "queue.filter(({\n    toolUseID\n  }) => toolUseID !== shownRequest?.toolUseID)"
+    },
+    {
+      "name": "the queue takes out whichever request is first",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "queue.filter(({\n    onAllow\n  }) => onAllow !== shownRequest?.onAllow)",
+      "replace": "queue.slice(1)"
+    },
+    {
+      "name": "a key pressed as a marker goes brings it back",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.ts",
+      "find": "...state.lostMarkers.reduce(withoutMarker, action.updates.notes)",
+      "replace": "...action.updates.notes"
+    },
+    {
+      "name": "the space put before a marker outlives it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "note.replaceAll(gap + marker, () => typed).replaceAll(marker, () => typed)",
+      "replace": "note.replaceAll(marker, () => typed)"
+    },
+    {
+      "name": "an arrow leaves the cursor inside a marker",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "    if (offset > start && offset < end) return offset > from ? end : start\n",
+      "replace": ""
+    },
+    {
+      "name": "a marker that goes as it came leaves the cursor behind",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    if (offset !== cursorOffset) setCursorOffset(offset);\n  });\n",
+      "replace": "    if (offset !== cursorOffset) setCursorOffset(offset);\n  }, [value]);\n"
+    },
+    {
+      "name": "the cursor forgets the space that went with the marker",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "? offset : offset - 1\n",
+      "replace": "? offset : offset\n"
+    },
+    {
+      "name": "a lost marker sends the cursor to the end of the next one",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "cursorOutOfMarkers(value, kept, last.current.offset)",
+      "replace": "cursorOutOfMarkers(value, cursorOffset, last.current.offset)"
+    },
+    {
+      "name": "a key by words cannot go past a marker",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.ts",
+      "find": "return offset > from ? end : start",
+      "replace": "return offset - start < end - offset ? start : end"
+    },
+    {
+      "name": "the dialog stays on screen until its images are read",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/closeAndAnswer.ts",
+      "find": "  await null\n  onDone()\n",
+      "replace": "  await prepared\n  onDone()\n"
+    },
+    {
+      "name": "the keys read together with Enter go to what is behind the dialog",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/closeAndAnswer.ts",
+      "find": "  await null\n",
+      "replace": ""
+    },
+    {
+      "name": "a stopped turn waits for the images",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/closeAndAnswer.ts",
+      "find": "await Promise.race([prepared, stopped])",
+      "replace": "await prepared"
+    },
+    {
+      "name": "a turn stopped before Enter waits for the images",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/closeAndAnswer.ts",
+      "find": "    if (signal?.aborted) resolve(stop)\n",
+      "replace": ""
+    },
+    {
+      "name": "an answer that cannot be put together leaves its request open",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/closeAndAnswer.ts",
+      "find": "    return stop\n",
+      "replace": "    return () => {}\n"
+    },
+    {
+      "name": "a request from another process is never answered",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/closeAndAnswer.ts",
+      "find": "request.toolUseContext.abortController?.signal",
+      "replace": "request.toolUseContext.abortController.signal"
+    }
+  ]
+}

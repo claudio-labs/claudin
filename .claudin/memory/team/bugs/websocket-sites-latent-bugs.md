@@ -1,6 +1,6 @@
 ---
 name: websocket-sites-latent-bugs
-description: Latent bugs the 2026-10-17 coverage suites pinned in five WebSocket sites, left open (#308); two sites deleted 12-15
+description: "WebSocket sites: relay and headless transport bugs pinned 2026-10-17, still open (#308)"
 type: project
 paths:
   - "src/platform/upstreamproxy/relay.ts"

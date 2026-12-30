@@ -1,5 +1,6 @@
 import { useCallback, useReducer } from 'react'
 
+import { type NoteMarker, withoutMarker } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js'
 import type { OptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js'
 
 export type AnswerValue = string
@@ -16,6 +17,8 @@ type State = {
   answers: Record<string, AnswerValue>
   questionStates: Record<string, QuestionState>
   isInTextInput: boolean
+  /** Markers with no image behind them. */
+  lostMarkers: NoteMarker[]
 }
 
 type Action =
@@ -27,6 +30,7 @@ type Action =
       updates: Partial<QuestionState>
       isMultiSelect: boolean
     }
+  | { type: 'lose-marker'; lost: NoteMarker }
   | {
       type: 'set-answer'
       questionText: string
@@ -60,7 +64,11 @@ export function reducer(state: State, action: Action): State {
           (action.isMultiSelect ? [] : undefined),
         textInputValue:
           action.updates.textInputValue ?? existing?.textInputValue ?? '',
-        notes: action.updates.notes ?? existing?.notes,
+        // By option, so writing one note never undoes another. A key pressed as
+        // a marker is lost writes the text that still had it.
+        notes: action.updates.notes
+          ? { ...existing?.notes, ...state.lostMarkers.reduce(withoutMarker, action.updates.notes) }
+          : existing?.notes,
       }
 
       return {
@@ -71,6 +79,20 @@ export function reducer(state: State, action: Action): State {
         },
       }
     }
+
+    case 'lose-marker':
+      return {
+        ...state,
+        lostMarkers: [...state.lostMarkers, action.lost],
+        questionStates: Object.fromEntries(
+          Object.entries(state.questionStates).map(([question, questionState]) => [
+            question,
+            questionState.notes
+              ? { ...questionState, notes: withoutMarker(questionState.notes, action.lost) }
+              : questionState,
+          ]),
+        ),
+      }
 
     case 'set-answer': {
       const newState = {
@@ -105,6 +127,7 @@ export const INITIAL_STATE: State = {
   answers: {},
   questionStates: {},
   isInTextInput: false,
+  lostMarkers: [],
 }
 
 export type MultipleChoiceState = {
@@ -119,6 +142,8 @@ export type MultipleChoiceState = {
     updates: Partial<QuestionState>,
     isMultiSelect: boolean,
   ) => void
+  /** In every note of every question. */
+  loseMarker: (lost: NoteMarker) => void
   setAnswer: (
     questionText: string,
     answer: string,
@@ -154,6 +179,10 @@ export function useMultipleChoiceState(): MultipleChoiceState {
     [],
   )
 
+  const loseMarker = useCallback((lost: NoteMarker) => {
+    dispatch({ type: 'lose-marker', lost })
+  }, [])
+
   const setAnswer = useCallback(
     (questionText: string, answer: string, shouldAdvance: boolean = true) => {
       dispatch({
@@ -178,6 +207,7 @@ export function useMultipleChoiceState(): MultipleChoiceState {
     nextQuestion,
     prevQuestion,
     updateQuestionState,
+    loseMarker,
     setAnswer,
     setTextInputMode,
   }

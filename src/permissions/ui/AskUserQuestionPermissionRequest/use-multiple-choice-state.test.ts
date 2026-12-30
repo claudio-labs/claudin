@@ -57,6 +57,38 @@ describe('multiple-choice reducer', () => {
     expect(single.questionStates['Q?']).toEqual({ selectedValue: undefined, textInputValue: '' })
   })
 
+  test('update-question-state writes one note and leaves the others', () => {
+    const write = (state: typeof INITIAL_STATE, notes: Record<string, string>) =>
+      reducer(state, { type: 'update-question-state', questionText: 'q', updates: { notes }, isMultiSelect: false })
+    const state = write(write(INITIAL_STATE, { Alpha: 'a' }), { Beta: 'b' })
+    expect(state.questionStates['q']?.notes).toEqual({ Alpha: 'a', Beta: 'b' })
+    expect(write(state, { Alpha: '' }).questionStates['q']?.notes).toEqual({ Alpha: '', Beta: 'b' })
+  })
+
+  test('lose-marker goes over the notes of every question, and only the notes', () => {
+    const state = {
+      ...INITIAL_STATE,
+      questionStates: {
+        one: { textInputValue: 'say [Image #1]', notes: { Alpha: 'a [Image #1]b', Beta: 'none' } },
+        two: { textInputValue: '', notes: { Gamma: '[Image #1]' } },
+        three: { textInputValue: '[Image #1]' },
+      },
+    }
+    const lost = { marker: '[Image #1]', gap: ' ', typed: '/$&' }
+    const after = reducer(state, { type: 'lose-marker', lost })
+    expect(after.questionStates).toEqual({
+      one: { textInputValue: 'say [Image #1]', notes: { Alpha: 'a/$&b', Beta: 'none' } },
+      two: { textInputValue: '', notes: { Gamma: '/$&' } },
+      three: { textInputValue: '[Image #1]' },
+    })
+    // Nor in what is written later, from before it was lost.
+    const notes = { Alpha: 'a [Image #1]b!' }
+    expect(
+      reducer(after, { type: 'update-question-state', questionText: 'one', updates: { notes }, isMultiSelect: false })
+        .questionStates['one']?.notes,
+    ).toEqual({ Alpha: 'a/$&b!', Beta: 'none' })
+  })
+
   test('set-answer records the answer and advances only when asked', () => {
     const stay = reducer(INITIAL_STATE, {
       type: 'set-answer',

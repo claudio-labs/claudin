@@ -2,6 +2,7 @@
 name: typescript-7-no-classic-compiler-api
 description: TS 7 exposes only `version`; ts.createSourceFile is gone, so codemods are lexical or unstable
 type: project
+verified: 2026-12-30
 ---
 
 Discovered 2026-09-15 while building `scripts/migrations/strip-analytics/`.
@@ -28,7 +29,8 @@ between two honest options.
    tests that fail when its quote or regex handling breaks.
    Build on that and make the tool REFUSE anything it cannot place, blocking the
    whole file rather than half-rewriting it. That is what the strip-analytics
-   codemod does, and the refusals are where every real bug surfaced.
+   codemod did (deleted too, in the same git history), and the refusals are
+   where every real bug surfaced.
 2. **`typescript/unstable/sync`**, accepting the Program/host setup cost.
 
 If you take option 1, budget for statement-boundary work — it is most of the

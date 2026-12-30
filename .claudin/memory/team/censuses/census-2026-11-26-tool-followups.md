@@ -3,6 +3,7 @@ name: census-2026-11-26-tool-followups
 description: "Tool census 11-19..26: Git cut output at 30k, WaitFor anchors hid matches, paths unnamed (#371)"
 type: project
 expires: 2027-01-26
+verified: 2026-12-30
 ---
 
 **Why:** Window 2026-11-19 → 11-26, claudin and ferrous-dns, this session left out: 5,939 paired tool

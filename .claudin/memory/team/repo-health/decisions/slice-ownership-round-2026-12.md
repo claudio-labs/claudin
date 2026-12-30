@@ -4,6 +4,7 @@ description: 2026-12-15 round — shared/ subsystems to owners, dead remote code
 type: project
 scope: architecture
 impact: structural
+verified: 2026-12-30
 ---
 
 **Decision:** Branch `refactor/arch-slice-ownership` (2026-12-14/15). Seventeen subsystem files

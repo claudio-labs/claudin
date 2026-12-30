@@ -20,6 +20,7 @@ import { getDisplayPath } from 'src/shared/fs/file.js';
 import { toIDEDisplayName } from 'src/platform/ide/ide.js';
 import { logError } from 'src/shared/log.js';
 import { enqueuePendingNotification } from 'src/agent/messageQueueManager.js';
+import { getNextImagePasteId } from 'src/agent/messages/imagePasteIds.js';
 import { createUserMessage } from 'src/agent/messages/messages.js';
 import { getMainLoopModel, getRuntimeMainLoopModel } from 'src/providers/model/model.js';
 import { createPromptRuleContent, isClassifierPermissionsEnabled, PROMPT_PREFIX } from 'src/permissions/bashClassifier.js';
@@ -34,17 +35,16 @@ import { getInitialSettings } from 'src/platform/settings/settings.js';
 import { type OptionWithDescription, Select } from 'src/terminal/custom-select/index.js';
 import { Markdown } from 'src/terminal/markdown/Markdown.js';
 import { PermissionDialog } from 'src/permissions/ui/PermissionDialog.js';
+import { convertImagesToBlocks, keepPastedImage } from 'src/permissions/ui/pastedImages.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
 import { PermissionRuleExplanation } from 'src/permissions/ui/PermissionRuleExplanation.js';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const autoModeStateModule = feature('TRANSCRIPT_CLASSIFIER') ? require('src/permissions/autoModeState.js') as typeof import('src/permissions/autoModeState.js') : null;
-import type { Base64ImageSource, ImageBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs';
 /* eslint-enable @typescript-eslint/no-require-imports */
 import type { PastedContent } from 'src/platform/config/config.js';
 import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
-import { maybeResizeAndDownsampleImageBlock } from 'src/terminal/image/imageResizer.js';
-import { cacheImagePath, storeImage } from 'src/terminal/image/imageStore.js';
+import { takePasteId } from 'src/terminal/image/imageStore.js';
 import type { BorderTextOptions } from 'src/terminal/ink/render-border.js';
 import { useCwdBranchSegment } from 'src/vcs/hooks/useCwdBranchSegment.js';
 type ResponseValue ='yes-bypass-permissions' | 'yes-accept-edits' | 'yes-accept-edits-keep-context' | 'yes-default-keep-context' | 'yes-resume-auto-mode' | 'yes-auto-clear-context' | 'no';
@@ -111,6 +111,7 @@ export function autoNameSessionFromPlan(plan: string, isClearContext: boolean): 
 }
 export function ExitPlanModePermissionRequest({
   toolUseConfirm,
+  toolUseContext,
   onDone,
   onReject,
   workerBadge,
@@ -127,7 +128,7 @@ export function ExitPlanModePermissionRequest({
   // ("also update the README") without a reject+re-plan round-trip.
   const [planFeedback, setPlanFeedback] = useState('');
   const [pastedContents, setPastedContents] = useState<Record<number, PastedContent>>({});
-  const nextPasteIdRef = useRef(0);
+  const [firstImageId] = useState(() => getNextImagePasteId(toolUseContext.messages));
   const showClearContext = useAppState((s: AppState) => s.settings.showClearContextOnPlanAccept) ?? false;
   const usage = toolUseConfirm.assistantMessage.message.usage;
   const {
@@ -143,20 +144,10 @@ export function ExitPlanModePermissionRequest({
     onFeedbackChange: setPlanFeedback
   }), [showClearContext, usage, mode, isAutoModeAvailable, isBypassPermissionsModeAvailable]);
   function onImagePaste(base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, _sourcePath?: string) {
-    const pasteId = nextPasteIdRef.current++;
-    const newContent: PastedContent = {
-      id: pasteId,
-      type: 'image',
-      content: base64Image,
-      mediaType: mediaType || 'image/png',
-      filename: filename || 'Pasted image',
-      dimensions
-    };
-    cacheImagePath(newContent);
-    void storeImage(newContent);
+    const newContent = keepPastedImage(takePasteId(firstImageId), base64Image, mediaType, filename, dimensions);
     setPastedContents(prev => ({
       ...prev,
-      [pasteId]: newContent
+      [newContent.id]: newContent
     }));
   }
   const onRemoveImage = useCallback((id: number) => {
@@ -397,25 +388,10 @@ export function ExitPlanModePermissionRequest({
         return;
       }
 
-      // Convert pasted images to ImageBlockParam[] with resizing
-      let imageBlocks: ImageBlockParam[] | undefined;
-      if (hasImages) {
-        imageBlocks = await Promise.all(imageAttachments.map(async img => {
-          const block: ImageBlockParam = {
-            type: 'image',
-            source: {
-              type: 'base64',
-              media_type: (img.mediaType || 'image/png') as Base64ImageSource['media_type'],
-              data: img.content
-            }
-          };
-          const resized = await maybeResizeAndDownsampleImageBlock(block);
-          return resized.block;
-        }));
-      }
+      const imageBlocks = await convertImagesToBlocks(imageAttachments);
       onDone();
       onReject();
-      toolUseConfirm.onReject(trimmedFeedback || (hasImages ? '(See attached image)' : undefined), imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
+      toolUseConfirm.onReject(trimmedFeedback || (hasImages ? '(See attached image)' : undefined), imageBlocks);
     }
   }
   const editor = getExternalEditor();
@@ -470,7 +446,7 @@ export function ExitPlanModePermissionRequest({
           </Box>}
       </Box>);
     return () => setStickyFooter(null);
-    // onImagePaste/onRemoveImage are stable (useCallback/useRef-backed above)
+    // onImagePaste/onRemoveImage are stable (useCallback/useState-backed above)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useStickyFooter, setStickyFooter, options, pastedContents, editorName, isV2, planFilePath, showSaveMessage, cwdBranchBorderText]);
 

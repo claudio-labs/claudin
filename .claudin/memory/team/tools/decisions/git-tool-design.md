@@ -21,7 +21,9 @@ were reached by discarding an intuition that measurement killed.
 **What changes for a teammate:** cite the numbers in the "what to cite" list and no others.
 When touching the tool, read the four traps before changing behaviour.
 
-**Rejected:** none recorded.
+**Rejected:** a `git pull --autostash` hint for a pull that would overwrite local changes (built and taken back in
+the review of #328, 2026-10-30). That refusal means the incoming commits touch the dirty files, so following the hint
+left a conflicted tree, exit 0 and the stash kept. A refused rebase does get `git rebase --autostash`.
 
 **Evidence:** none recorded.
 

@@ -15,6 +15,8 @@ local run says nothing about the branch until `main` is run beside it.
 - Leave the full run to CI, or cut it into blocks: 40 files a process, three at once, each with a `TMPDIR` and
   a `CLAUDIN_CONFIG_DIR` of its own, end in 4 to 6 min. On 12-25 that gave 92 failures, 90 of them alone on
   `main` too; the other 2 need the neighbours of their block, and fail there on `main` as well.
+  On 2026-12-30 both trees at once, four processes each, gave 55 failures on `main` and 56 with the
+  change. The names differed by three, and all three were flakes.
 - `test:parallel` is killed for memory: it goes by `freemem()`, which on macOS leaves out what can be reclaimed
   (it said 0.5 GB with 41% free). `bun test ./src/tools` in one process segfaults (`src/tools/SendMessageTool`
   alone exits 133, on `main` too).
@@ -29,7 +31,7 @@ local run says nothing about the branch until `main` is run beside it.
   which is util-linux syntax; BSD `script` exits 1 with `illegal option -- f`.
 - "returns none when no Gemini auth source is configured", "only treats existing ADC paths as valid hints", "a
   socket lost mid-response…" (`responsesSocket/transport.test.ts`) and "a settings file created after start,
-  beside a watched one, is reported".
+  beside a watched one, is reported" (on `main` it passes about 1 time in 5, alone too).
 - Nerd Font icon snapshots, JetBrains detection, command-hook environment, `bash provider` pipes, vendored
   ripgrep paths, auto-memory carve-outs.
 - In `src/tools`: PowerShellTool (20), GrepTool (5), RefactorTool (3), BashTool, TypecheckTool.
@@ -44,5 +46,7 @@ these on the branch each time, so rerun the file alone, a few times on both side
   and register. Alone it passed 5 of 5 on both.
 - `LocalShellTask.idleStall.test.ts`, "a backgrounded command busy on CPU with no output gets no notice": red in 4 of
   6 runs, two on each side.
+- `ExplorerDialog.test.tsx`, "q asks; esc stays with the edit, n leaves without it": red once in a whole-suite run.
+  Alone it passed 5 of 5 on both.
 
 The reverse, red only in CI, is [[full-suite-in-ci-portability]].

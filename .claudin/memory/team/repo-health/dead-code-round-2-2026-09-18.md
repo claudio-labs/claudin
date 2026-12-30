@@ -2,6 +2,7 @@
 name: dead-code-round-2-2026-09-18
 description: "Dead-code round 2 (PR #211): 12 commits, -9370 lines; the six flags that kept a ratchet entry"
 type: project
+verified: 2026-12-30
 ---
 
 Branch `chore/dead-code-round-2`, cut from `main` at 2dedbdab on 2026-09-18,

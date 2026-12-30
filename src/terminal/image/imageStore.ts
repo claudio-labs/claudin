@@ -11,6 +11,7 @@ const MAX_STORED_IMAGE_PATHS = 200
 
 // In-memory cache of stored image paths
 const storedImagePaths = new Map<number, string>()
+let lastPasteId = 0
 
 /**
  * Get the image store directory for the current session.
@@ -106,10 +107,20 @@ export function getStoredImagePath(imageId: number): string | null {
 }
 
 /**
- * Clear the in-memory cache of stored image paths.
+ * The number of the next paste: `floor` or later, and never one given before,
+ * by the prompt or by a dialog. An image's number names its file here.
+ */
+export function takePasteId(floor: number): number {
+  lastPasteId = Math.max(lastPasteId + 1, floor)
+  return lastPasteId
+}
+
+/**
+ * Clear the in-memory cache of stored image paths, and count from 1 again.
  */
 export function clearStoredImagePaths(): void {
   storedImagePaths.clear()
+  lastPasteId = 0
 }
 
 /** Test-only accessor for storedImagePaths size. */

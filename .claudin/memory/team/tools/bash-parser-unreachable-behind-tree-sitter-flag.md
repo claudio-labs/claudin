@@ -2,6 +2,7 @@
 name: bash-parser-unreachable-behind-tree-sitter-flag
 description: RESOLVED 2026-09-18, PR #213 — bash parser and AST deleted; kept for EVAL_LIKE_BUILTINS, one import
 type: project
+verified: 2026-12-30
 ---
 
 **This is closed. Do not go looking for `src/platform/bash/bashParser/` or

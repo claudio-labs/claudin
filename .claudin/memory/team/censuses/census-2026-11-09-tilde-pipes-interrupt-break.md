@@ -3,6 +3,7 @@ name: census-2026-11-09-tilde-pipes-interrupt-break
 description: "Census 11-04..09: piped Bash never expanded `~`, Esc plus a queued prompt broke cache; fixed #346"
 type: project
 expires: 2027-01-08
+verified: 2026-12-30
 ---
 
 **Why:** Window 2026-11-04 → 11-09T18:32Z, the census session left out. 15 main sessions, 44 sub-agent

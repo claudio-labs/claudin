@@ -3,6 +3,7 @@ name: census-2026-12-09-bash-drift-context-growth
 description: "Census 12-02..09: context p50 +25%, ~24% of main edits via Bash (2 sessions), errors 1.27%"
 type: project
 expires: 2027-02-09
+verified: 2026-12-30
 ---
 
 **Why:** Window 2026-12-02 → 12-09, census session 75d23e1a left out. 8 projects (claudin, ferrous-dns, two

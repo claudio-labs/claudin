@@ -2,6 +2,7 @@
 name: openclaude-sibling-fork-reference
 description: openclaude is the fork claudin was cut from (2026-04-25); mine its fix( stream, not its features
 type: reference
+verified: 2026-12-30
 ---
 
 `@gitlawb/openclaude` is NOT just a sibling — **claudin was forked FROM it** (measured 2026-09-25): root `27454381` ("Claudio v0.1.0", 2026-04-29, `@gitlawb/claudio`) is openclaude `9e23c2be` (04-25, #813) + cherry-picks #882/#908, squashed (83% blob-identical), synced from Gitlawb/openclaude via a Gitea workflow deleted 04-30. At HEAD 71f12a8a: ~45% of distinctive lines are upstream Claude Code, ~5.5% openclaude-authored (openaiShim, codexShim, providerProfiles/ProviderManager, cacheMetrics, WebSearch providers, mcp/doctor, autoFix, wiki), 145 files ≥80% openclaude. LICENSE went from their NOTICE (with "OpenClaude contributors" renamed to "Claudio contributors") to plain MIT "Claudio Labs" on 08-14 (0c37342e). The repo is checked out at `../openclaude`. Same architecture (openaiShim, providerConfig, withRetry, Ink TUI, slash commands, MCP).
