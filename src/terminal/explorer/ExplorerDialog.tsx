@@ -180,6 +180,9 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     relPath: string
     root: string
   } | null>(null)
+  // An action that would drop the open file's unsaved edits, held back until
+  // the user says what happens to them (null when nothing is waiting).
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null)
   // Pending first key of a two-stroke chord (g for gg, d for dd, y for yy).
   const pendingOpRef = useRef<string | null>(null)
 
@@ -254,7 +257,14 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     }
   }, [allRows.length, selectedIndex])
 
-  const close = (): void => onDone('Explorer closed', { display: 'system' })
+  /** Run `go`, which gives up the open buffer, asking first about unsaved edits. */
+  function leaveBuffer(go: () => void): void {
+    if (editor?.dirty) setLeaving({ go })
+    else go()
+  }
+
+  const close = (): void =>
+    leaveBuffer(() => onDone('Explorer closed', { display: 'system' }))
 
   /** Apply a pure editor transform, preserving the null guard. */
   const apply = (fn: (s: EditorState) => EditorState): void =>
@@ -281,6 +291,16 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     // Drop any half-typed tree chord (e.g. a lone 'g') so it can't leak into
     // the editor's chord handler and eat the first keystroke after focus moves.
     pendingOpRef.current = null
+    // The file being edited is already open: go back to it as it is.
+    if (editor?.dirty && open?.fullPath === resolve(fileRoot, relPath)) {
+      setFocus('editor')
+      return
+    }
+    leaveBuffer(() => loadFile(relPath, fileRoot))
+  }
+
+  /** Read a file from disk into the editor, in place of the open one. */
+  function loadFile(relPath: string, fileRoot: string): void {
     const fullPath = resolve(fileRoot, relPath)
     let st
     try {
@@ -336,6 +356,21 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     setEditor(createEditorState(raw))
     setTreeMessage('')
     setFocus('editor')
+  }
+
+  /** Create an empty file, with its folders, and open it ready to type. */
+  function createFile(relPath: string, fullPath: string): void {
+    try {
+      mkdirSync(dirname(fullPath), { recursive: true })
+      writeFileSyncAndFlush(fullPath, '', { encoding: 'utf8' })
+      refreshFiles()
+    } catch (e) {
+      logError(e)
+      setTreeMessage(`Cannot create ${relPath}`)
+      return
+    }
+    loadFile(relPath, root)
+    setEditor(e => (e ? enterInsert(e, 'i') : e))
   }
 
   /** Write the buffer to disk. Returns a status message. */
@@ -470,23 +505,10 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
         return
       }
       if (prompt.kind === 'create') {
-        const exists = existsSync(res.fullPath)
         setPrompt(null)
-        if (!exists) {
-          try {
-            mkdirSync(dirname(res.fullPath), { recursive: true })
-            writeFileSyncAndFlush(res.fullPath, '', { encoding: 'utf8' })
-            refreshFiles()
-          } catch (e) {
-            logError(e)
-            setTreeMessage(`Cannot create ${res.relPath}`)
-            return
-          }
-        }
-        openFileAt(res.relPath, root)
-        // A brand-new empty file opens ready to type; an existing one stays in
-        // normal mode like any other open.
-        if (!exists) setEditor(e => (e ? enterInsert(e, 'i') : e))
+        // An existing file opens like any other.
+        if (existsSync(res.fullPath)) openFileAt(res.relPath, root)
+        else leaveBuffer(() => createFile(res.relPath, res.fullPath))
         return
       }
       // rename
@@ -509,8 +531,13 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
         setTreeMessage(`Cannot rename ${prompt.from}`)
         return
       }
-      // Reopen under the new path so the editor's view stays coherent.
-      if (wasOpen) openFileAt(res.relPath, root)
+      // The open buffer goes with the file: reading it again would drop unsaved
+      // edits.
+      if (wasOpen) {
+        setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath, root } : o))
+        setTreeMessage('')
+        setFocus('editor')
+      }
       return
     }
     if (key.backspace || key.delete) {
@@ -545,7 +572,26 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   }
 
   function mentionFile(relPath: string): void {
-    onDone(undefined, { nextInput: `@${relPath} ` })
+    leaveBuffer(() => onDone(undefined, { nextInput: `@${relPath} ` }))
+  }
+
+  /** Unsaved edits: `y` saves them and goes on, `n` drops them, any other key stays. */
+  function handleLeavingKey(input: string): void {
+    if (!leaving) return
+    setLeaving(null)
+    if (input === 'n' || input === 'N') {
+      leaving.go()
+      return
+    }
+    if (input !== 'y' && input !== 'Y') return
+    const res = save(false)
+    if (res.ok) {
+      leaving.go()
+      return
+    }
+    // Refused: back to the file, where the message says what can be done.
+    setEditor(e => (e ? { ...leaveInsert(e), command: '', message: res.message } : e))
+    setFocus('editor')
   }
 
   function handleEditorKey(input: string, key: KeyState): void {
@@ -777,13 +823,14 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
         setFocus('tree')
       },
     },
-    { context: 'Explorer', isActive: !prompt && !confirmDelete && !fuzzy },
+    { context: 'Explorer', isActive: !prompt && !confirmDelete && !leaving && !fuzzy },
   )
 
   useInput((input, key) => {
     const k = key as KeyState
     if (prompt) handlePromptKey(input, k)
     else if (confirmDelete) handleConfirmDeleteKey(input)
+    else if (leaving) handleLeavingKey(input)
     else if (fuzzy) handleFuzzyKey(input, k)
     else if (focus === 'tree') handleTreeKey(input, k)
     else handleEditorKey(input, k)
@@ -945,9 +992,15 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     >
       {projectLine}
       {body}
-      <Text dimColor italic>
-        {modeLine}
-      </Text>
+      {leaving ? (
+        <Text color="warning">
+          {`Save changes to "${basename(open?.relPath ?? '')}"? (y save · n discard · esc stay)`}
+        </Text>
+      ) : (
+        <Text dimColor italic>
+          {modeLine}
+        </Text>
+      )}
     </Dialog>
   )
 }

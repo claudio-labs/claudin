@@ -1,0 +1,51 @@
+{
+  "test": "src/terminal/explorer/ExplorerDialog.unsaved.test.tsx",
+  "source": "src/terminal/explorer/ExplorerDialog.tsx",
+  "probes": [
+    {
+      "name": "closing drops the edit without asking",
+      "find": "leaveBuffer(() => onDone('Explorer closed', { display: 'system' }))",
+      "replace": "onDone('Explorer closed', { display: 'system' })"
+    },
+    {
+      "name": "opening another file drops the edit without asking",
+      "find": "leaveBuffer(() => loadFile(relPath, fileRoot))",
+      "replace": "loadFile(relPath, fileRoot)"
+    },
+    {
+      "name": "mentioning a file drops the edit without asking",
+      "find": "leaveBuffer(() => onDone(undefined, { nextInput: `@${relPath} ` }))",
+      "replace": "onDone(undefined, { nextInput: `@${relPath} ` })"
+    },
+    {
+      "name": "a new file is created before the question is answered",
+      "find": "else leaveBuffer(() => createFile(res.relPath, res.fullPath))",
+      "replace": "else createFile(res.relPath, res.fullPath)"
+    },
+    {
+      "name": "Enter on the file being edited asks about it",
+      "find": "if (editor?.dirty && open?.fullPath === resolve(fileRoot, relPath)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "renaming the open file reads it again from disk",
+      "find": "setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath, root } : o))",
+      "replace": "loadFile(res.relPath, root)"
+    },
+    {
+      "name": "n does not go on",
+      "find": "if (input === 'n' || input === 'N') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "any other key saves and goes on",
+      "find": "if (input !== 'y' && input !== 'Y') return",
+      "replace": "void 0"
+    },
+    {
+      "name": "a refused save goes on all the same",
+      "find": "if (res.ok) {\n      leaving.go()",
+      "replace": "if (true) {\n      leaving.go()"
+    }
+  ]
+}
