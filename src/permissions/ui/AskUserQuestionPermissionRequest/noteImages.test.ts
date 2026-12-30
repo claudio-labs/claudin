@@ -59,8 +59,9 @@ describe('addImagePaths', () => {
 describe('cursorAfterLoss', () => {
   /** `|` is the cursor, in the note before the marker was lost and after. */
   const moved = (before: string, after: string): string => {
-    const text = after.replace('|', '')
-    const offset = cursorAfterLoss(before.replace('|', ''), text, before.indexOf('|'))
+    const [left = '', right = ''] = before.split('|')
+    const text = after.split('|').join('')
+    const offset = cursorAfterLoss(left + right, text, left.length)
     return `${text.slice(0, offset)}|${text.slice(offset)}`
   }
 
