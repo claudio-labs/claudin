@@ -1146,12 +1146,20 @@ function PromptInput({
       }
     }));
   }
+  /**
+   * The number of the next paste, past every one in use. The count alone is not
+   * enough: it is read on mount, and a draft from before a dialog, the history
+   * or the stash brings numbers of its own, as does an image pasted in a dialog.
+   */
+  function takePasteId(): number {
+    let id = nextFreeImageId(nextPasteIdRef.current);
+    while (id in pastedContents) id = nextFreeImageId(id + 1);
+    nextPasteIdRef.current = id + 1;
+    return id;
+  }
   function onImagePaste(image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, sourcePath?: string) {
     onModeChange('prompt');
-    // A dialog's image takes its number after this count was read: the prompt
-    // is back on screen before the dialog's answer reaches `messages`.
-    const pasteId = nextFreeImageId(nextPasteIdRef.current);
-    nextPasteIdRef.current = pasteId + 1;
+    const pasteId = takePasteId();
     const newContent: PastedContent = {
       id: pasteId,
       type: 'image',
@@ -1238,7 +1246,7 @@ function PromptInput({
     // Use special handling for long pasted text (>PASTE_THRESHOLD chars)
     // or if it exceeds the number of lines we want to show
     if (text.length > PASTE_THRESHOLD || numLines > maxLines) {
-      const pasteId = nextPasteIdRef.current++;
+      const pasteId = takePasteId();
       const newContent: PastedContent = {
         id: pasteId,
         type: 'text',

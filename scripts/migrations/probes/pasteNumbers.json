@@ -1,0 +1,23 @@
+{
+  "test": [
+    "src/agent/repl/REPL.pastes.test.tsx"
+  ],
+  "source": "src/terminal/prompt-input/PromptInput.tsx",
+  "probes": [
+    {
+      "name": "the prompt reuses the number of a note's image",
+      "find": "    let id = nextFreeImageId(nextPasteIdRef.current);\n",
+      "replace": "    let id = nextPasteIdRef.current;\n"
+    },
+    {
+      "name": "a paste takes a number the prompt already holds",
+      "find": "    while (id in pastedContents) id = nextFreeImageId(id + 1);\n",
+      "replace": ""
+    },
+    {
+      "name": "the numbers start over in the next prompt",
+      "find": "    nextPasteIdRef.current = id + 1;\n",
+      "replace": ""
+    }
+  ]
+}

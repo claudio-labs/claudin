@@ -1,8 +1,8 @@
 /**
  * What is pasted keeps its own `#N` through a live <REPL> (replLiveHarness.tsx)
  * and the real tool execution: an image in a question's note, from the dialog
- * to the model and the transcript. The dialog alone is in
- * AskUserQuestionPermissionRequest.images.test.tsx.
+ * to the model and the transcript, and a text in a prompt that is not new. The
+ * dialog alone is in AskUserQuestionPermissionRequest.images.test.tsx.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -62,9 +62,10 @@ const ASK = {
   },
 } as const
 
-/** A turn that asks the question, runs it and answers. */
-function askingTurn(options: { landed?: Gate; results?: UserMessage[]; answer: string }): FakeTurn {
+/** A turn that asks the question, runs it once `start` opens, and answers. */
+function askingTurn(options: { start?: Gate; landed?: Gate; results?: UserMessage[]; answer: string }): FakeTurn {
   return async function* (params) {
+    await options.start?.promise
     const asked = createAssistantMessage({ content: [ASK] as never })
     yield asked
     for await (const { message } of runToolUse(ASK as never, asked, params.canUseTool, params.toolUseContext)) {
@@ -75,6 +76,10 @@ function askingTurn(options: { landed?: Gate; results?: UserMessage[]; answer: s
     yield createAssistantMessage({ content: options.answer })
   }
 }
+
+/** How many times the last request to the model says `word`. */
+const timesSent = (word: string): number =>
+  JSON.stringify(env.model.calls.at(-1)!.messages).split(word).length - 1
 
 afterAll(() => {
   clearStoredImagePaths()
@@ -120,5 +125,60 @@ describe('<REPL> an image pasted in a question\'s note', () => {
     // A long text pasted in the prompt counts on from there.
     repl.write(pasteLong('LONG'))
     await repl.waitFor(f => f.includes('[Pasted text #3]'), 'the text after the image')
+  }, 30_000)
+})
+
+describe('<REPL> a text pasted in a prompt that already holds one', () => {
+  test('a draft keeps its text after a dialog came and went', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const start = gate()
+    env.model.next(askingTurn({ start, answer: 'got the answer' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    await waitIdle(repl)
+    await submitPrompt(repl, 'ask me')
+    await repl.waitUntil(() => env.model.calls.length === 1, 'the turn')
+    repl.write(pasteLong('FIRST'))
+    await repl.waitFor(f => f.includes('[Pasted text #1]'), 'the draft')
+
+    start.open()
+    await repl.waitFor(f => f.includes('Which one?'), 'the dialog')
+    await repl.pressUntil(KEY.enter, f => f.includes('got the answer'), 'the answer')
+    await waitIdle(repl)
+    repl.write(pasteLong('SECOND'))
+    await repl.waitFor(f => f.includes('[Pasted text #1][Pasted text #2]'), 'both texts in the prompt')
+    await repl.pressUntil(KEY.enter, () => env.model.calls.length === 2, 'the submit')
+    expect(timesSent('FIRST')).toBe(300)
+    expect(timesSent('SECOND')).toBe(300)
+
+    // And the next prompt counts on, though the texts sent carry no number.
+    await waitIdle(repl)
+    repl.write(pasteLong('THIRD'))
+    await repl.waitFor(f => f.includes('[Pasted text #3]'), 'the next prompt')
+  }, 30_000)
+
+  test('a prompt recalled in a new session keeps its text', async () => {
+    clearStoredImagePaths()
+    env.model.next(async function* () {
+      yield createAssistantMessage({ content: 'read it' })
+    })
+    const earlier = await mountLiveRepl()
+    await waitIdle(earlier)
+    earlier.write(pasteLong('FIRST'))
+    await earlier.waitFor(f => f.includes('[Pasted text #1]'), 'the paste')
+    await earlier.pressUntil(KEY.enter, f => f.includes('read it'), 'the answer')
+    await waitIdle(earlier)
+    await earlier.unmount()
+
+    const repl = await mountLiveRepl()
+    await waitIdle(repl)
+    await repl.pressUntil(KEY.up, f => f.includes('[Pasted text #1]'), 'the recalled prompt')
+    repl.write(pasteLong('SECOND'))
+    // Recalling with ↑ leaves the cursor at the start.
+    await repl.waitFor(f => f.includes('[Pasted text #2][Pasted text #1]'), 'both texts in the prompt')
+    await repl.pressUntil(KEY.enter, () => env.model.calls.length === 2, 'the submit')
+    expect(timesSent('FIRST')).toBe(300)
+    expect(timesSent('SECOND')).toBe(300)
   }, 30_000)
 })
