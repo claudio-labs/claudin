@@ -1,12 +1,9 @@
 import type { StructuredPatchHunk } from 'diff'
-import { access } from 'fs/promises'
-import { join } from 'path'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { execFileNoThrow, execFileNoThrowWithCwd } from 'src/shared/proc/execFileNoThrow.js'
+import { execFileNoThrowWithCwd } from 'src/shared/proc/execFileNoThrow.js'
 import {
   findGitRoot,
   getDefaultBranch,
-  getGitDir,
   getHead,
   getIsGit,
   gitExe,
@@ -35,10 +32,18 @@ export type GitDiffResult = {
 }
 
 const GIT_TIMEOUT_MS = 5000
-const MAX_FILES = 50
+/** Changed files listed one by one; past it only their number is known. */
+const MAX_FILES = 500
 const MAX_DIFF_SIZE_BYTES = 1_000_000 // 1 MB - skip files larger than this
-const MAX_LINES_PER_FILE = 400 // GitHub's auto-load limit
-const MAX_FILES_FOR_DETAILS = 500 // Skip per-file details if more files than this
+/** Lines kept of one file's diff: 10,000 take about 0.1 s to draw. */
+const MAX_LINES_PER_FILE = 10_000
+/**
+ * Room for the diff of every file together. A command that outgrows its buffer
+ * fails as a whole, so one generated file would hide all the small ones.
+ */
+const MAX_GIT_OUTPUT_BYTES = 20_000_000
+/** The tree with nothing in it, which git knows by this name in any repo. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
 const RENAME_BRACE_RE = /\{(.*?) => (.*?)\}/
 const RENAME_ARROW = ' => '
@@ -48,15 +53,37 @@ const RENAME_ARROW = ' => '
  * (multi-repo workspace diffing), or the ambient cwd otherwise. Always
  * resolves; callers fail-open on a non-zero `code`.
  */
-function runGit(
+export function runGit(
   args: string[],
   cwd?: string,
   timeout: number = GIT_TIMEOUT_MS,
 ): Promise<{ stdout: string; code: number }> {
-  const opts = { timeout, preserveOutputOnError: false }
-  return cwd
-    ? execFileNoThrowWithCwd(gitExe(), args, { ...opts, cwd })
-    : execFileNoThrow(gitExe(), args, opts)
+  return execFileNoThrowWithCwd(gitExe(), args, {
+    cwd,
+    timeout,
+    maxBuffer: MAX_GIT_OUTPUT_BYTES,
+    preserveOutputOnError: false,
+  })
+}
+
+/**
+ * `git diff` of the working tree against HEAD, or against nothing at all in a
+ * repo that has no commit yet.
+ */
+async function diffWorkingTree(
+  args: string[],
+  cwd?: string,
+): Promise<{ stdout: string; code: number }> {
+  const diffFrom = (base: string) =>
+    runGit(['--no-optional-locks', 'diff', base, ...args], cwd)
+  const result = await diffFrom('HEAD')
+  if (result.code === 0) return result
+  const head = await runGit(
+    ['--no-optional-locks', 'rev-parse', '--verify', '--quiet', 'HEAD'],
+    cwd,
+  )
+  // Exit 1 is how rev-parse says there is no such commit.
+  return head.code === 1 ? diffFrom(EMPTY_TREE) : result
 }
 
 /**
@@ -81,12 +108,10 @@ function parseRenamePath(raw: string): { path: string; renamedFrom?: string } {
 }
 
 /**
- * Fetch git diff stats and hunks comparing working tree to HEAD.
- * Returns null if not in a git repo or if git commands fail.
- *
- * Returns null during merge/rebase/cherry-pick/revert operations since the
- * working tree contains incoming changes that weren't intentionally
- * made by the user.
+ * Fetch git diff stats comparing the working tree to HEAD. `stats.filesCount`
+ * counts every changed file; `perFileStats` holds them all, up to MAX_FILES.
+ * Returns null when git could not say what changed: not a repo, a failed
+ * command, a timeout.
  */
 export async function fetchGitDiff(
   cwd?: string,
@@ -96,25 +121,23 @@ export async function fetchGitDiff(
   // root and let the git command fail-open instead.
   if (!cwd && !(await getIsGit())) return null
 
-  // Skip diff calculation during transient git states since the
-  // working tree contains incoming changes, not user-intentional edits
-  if (await isInTransientGitState(cwd)) {
-    return null
-  }
+  // `git diff` never sees an untracked file, so they are listed on their own.
+  const untracked = await listUntrackedFiles(cwd)
 
   // Quick probe: use --shortstat to get totals without loading all content.
   // This is O(1) memory and lets us detect massive diffs (e.g., jj workspaces)
   // before committing to expensive operations.
-  const { stdout: shortstatOut, code: shortstatCode } = await runGit(
-    ['--no-optional-locks', 'diff', 'HEAD', '--shortstat'],
+  const { stdout: shortstatOut, code: shortstatCode } = await diffWorkingTree(
+    ['--shortstat'],
     cwd,
   )
 
   if (shortstatCode === 0) {
     const quickStats = parseShortstat(shortstatOut)
-    if (quickStats && quickStats.filesCount > MAX_FILES_FOR_DETAILS) {
+    if (quickStats && quickStats.filesCount > MAX_FILES) {
       // Too many files - return accurate totals but skip per-file details
       // to avoid loading hundreds of MB into memory
+      quickStats.filesCount += untracked?.length ?? 0
       return {
         stats: quickStats,
         perFileStats: new Map(),
@@ -124,8 +147,8 @@ export async function fetchGitDiff(
   }
 
   // Get stats via --numstat (all uncommitted changes vs HEAD)
-  const { stdout: numstatOut, code: numstatCode } = await runGit(
-    ['--no-optional-locks', 'diff', 'HEAD', '--numstat'],
+  const { stdout: numstatOut, code: numstatCode } = await diffWorkingTree(
+    ['--numstat'],
     cwd,
   )
 
@@ -133,17 +156,20 @@ export async function fetchGitDiff(
 
   const { stats, perFileStats } = parseGitNumstat(numstatOut)
 
-  // Include untracked files (new files not yet staged)
+  // Nothing to list, and git could not say whether there are new files.
+  if (untracked === null && perFileStats.size === 0) return null
+
+  // Include untracked files (new files not yet staged) in the slots left.
   // Just filenames - no content reading for performance
-  const remainingSlots = MAX_FILES - perFileStats.size
-  if (remainingSlots > 0) {
-    const untrackedStats = await fetchUntrackedFiles(remainingSlots, cwd)
-    if (untrackedStats) {
-      stats.filesCount += untrackedStats.size
-      for (const [path, fileStats] of untrackedStats) {
-        perFileStats.set(path, fileStats)
-      }
-    }
+  const newFiles = untracked ?? []
+  stats.filesCount += newFiles.length
+  for (const path of newFiles.slice(0, MAX_FILES - perFileStats.size)) {
+    perFileStats.set(path, {
+      added: 0,
+      removed: 0,
+      isBinary: false,
+      isUntracked: true,
+    })
   }
 
   // Return stats only - hunks are fetched on-demand via fetchGitDiffHunks()
@@ -160,14 +186,10 @@ export async function fetchGitDiffHunks(
 ): Promise<Map<string, StructuredPatchHunk[]>> {
   if (!cwd && !(await getIsGit())) return new Map()
 
-  if (await isInTransientGitState(cwd)) {
-    return new Map()
-  }
-
   // Force standard a/ b/ prefixes so parseGitDiff matches regardless of the
   // user's diff.mnemonicPrefix / diff.noprefix git config.
-  const { stdout: diffOut, code: diffCode } = await runGit(
-    ['--no-optional-locks', 'diff', 'HEAD', '--src-prefix=a/', '--dst-prefix=b/'],
+  const { stdout: diffOut, code: diffCode } = await diffWorkingTree(
+    ['--src-prefix=a/', '--dst-prefix=b/'],
     cwd,
   )
 
@@ -187,7 +209,6 @@ export type NumstatResult = {
  * Parse git diff --numstat output into stats.
  * Format: <added>\t<removed>\t<filename>
  * Binary files show '-' for counts.
- * Only stores first MAX_FILES entries in perFileStats.
  */
 export function parseGitNumstat(stdout: string): NumstatResult {
   const lines = stdout.trim().split('\n').filter(Boolean)
@@ -215,15 +236,12 @@ export function parseGitNumstat(stdout: string): NumstatResult {
     added += fileAdded
     removed += fileRemoved
 
-    // Only store first MAX_FILES entries
-    if (perFileStats.size < MAX_FILES) {
-      perFileStats.set(filePath, {
-        added: fileAdded,
-        removed: fileRemoved,
-        isBinary,
-        ...(renamedFrom ? { renamedFrom } : {}),
-      })
-    }
+    perFileStats.set(filePath, {
+      added: fileAdded,
+      removed: fileRemoved,
+      isBinary,
+      ...(renamedFrom ? { renamedFrom } : {}),
+    })
   }
 
   return {
@@ -241,9 +259,9 @@ export function parseGitNumstat(stdout: string): NumstatResult {
  * Splits by "diff --git" and parses each file's hunks.
  *
  * Applies limits:
- * - MAX_FILES: stop after this many files
  * - Files >1MB: skipped entirely (not in result map)
- * - Files ≤1MB: parsed but limited to MAX_LINES_PER_FILE lines
+ * - Files ≤1MB: parsed but limited to MAX_LINES_PER_FILE lines. The hunk
+ *   headers keep git's own counts, which is how isCutAtLineCap can tell.
  */
 export function parseGitDiff(
   stdout: string,
@@ -255,9 +273,6 @@ export function parseGitDiff(
   const fileDiffs = stdout.split(/^diff --git /m).filter(Boolean)
 
   for (const fileDiff of fileDiffs) {
-    // Stop after MAX_FILES
-    if (result.size >= MAX_FILES) break
-
     // Skip files larger than 1MB. Measure actual UTF-8 bytes, not
     // string.length (UTF-16 code units) — a multibyte (e.g. CJK) diff of
     // several real MB has a much smaller .length and would slip past the cap.
@@ -355,7 +370,8 @@ export function parseGitDiff(
  * the reviewer can show it as an all-green diff. `git diff HEAD` omits
  * untracked files, so they otherwise have no hunks at all. Mirrors
  * parseGitDiff's hunk shape: lines are '+'-prefixed and flat-copied (`'' + l`)
- * to break V8 sliced-string references, and capped at MAX_LINES_PER_FILE.
+ * to break V8 sliced-string references, and capped at MAX_LINES_PER_FILE under
+ * a header that counts them all.
  */
 export function buildAddedFileHunks(content: string): StructuredPatchHunk[] {
   if (!content) return []
@@ -366,72 +382,33 @@ export function buildAddedFileHunks(content: string): StructuredPatchHunk[] {
   const added = lines.slice(0, MAX_LINES_PER_FILE).map(l => '+' + l)
   if (added.length === 0) return []
   return [
-    { oldStart: 0, oldLines: 0, newStart: 1, newLines: added.length, lines: added },
+    { oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length, lines: added },
   ]
 }
 
 /**
- * Check if we're in a transient git state (merge, rebase, cherry-pick, or revert).
- * During these operations, we skip diff calculation since the working
- * tree contains incoming changes that weren't intentionally made.
- *
- * Uses fs.access to check for transient ref files, avoiding process spawns.
+ * Whether the line cap cut these hunks: one of them holds fewer lines, on
+ * either side, than its header counts.
  */
-async function isInTransientGitState(cwd?: string): Promise<boolean> {
-  const gitDir = await getGitDir(cwd ?? getCwd())
-  if (!gitDir) return false
-
-  const transientFiles = [
-    'MERGE_HEAD',
-    'REBASE_HEAD',
-    'CHERRY_PICK_HEAD',
-    'REVERT_HEAD',
-  ]
-
-  const results = await Promise.all(
-    transientFiles.map(file =>
-      access(join(gitDir, file))
-        .then(() => true)
-        .catch(() => false),
-    ),
-  )
-  return results.some(Boolean)
+export function isCutAtLineCap(hunks: readonly StructuredPatchHunk[]): boolean {
+  return hunks.some(({ oldLines, newLines, lines }) => {
+    const added = lines.filter(line => line.startsWith('+')).length
+    const removed = lines.filter(line => line.startsWith('-')).length
+    const context = lines.length - added - removed
+    return context + removed < oldLines || context + added < newLines
+  })
 }
 
 /**
- * Fetch untracked file names (no content reading).
- * Returns file paths only - they'll be displayed with a note to stage them.
- *
- * @param maxFiles Maximum number of untracked files to include
+ * Untracked file names, gitignored ones excluded (no content reading), or null
+ * when git could not list them.
  */
-async function fetchUntrackedFiles(
-  maxFiles: number,
-  cwd?: string,
-): Promise<Map<string, PerFileStats> | null> {
-  // Get list of untracked files (excludes gitignored)
+async function listUntrackedFiles(cwd?: string): Promise<string[] | null> {
   const { stdout, code } = await runGit(
     ['--no-optional-locks', 'ls-files', '--others', '--exclude-standard'],
     cwd,
   )
-
-  if (code !== 0 || !stdout.trim()) return null
-
-  const untrackedPaths = stdout.trim().split('\n').filter(Boolean)
-  if (untrackedPaths.length === 0) return null
-
-  const perFileStats = new Map<string, PerFileStats>()
-
-  // Just record filenames, no content reading
-  for (const filePath of untrackedPaths.slice(0, maxFiles)) {
-    perFileStats.set(filePath, {
-      added: 0,
-      removed: 0,
-      isBinary: false,
-      isUntracked: true,
-    })
-  }
-
-  return perFileStats
+  return code === 0 ? stdout.trim().split('\n').filter(Boolean) : null
 }
 
 /**

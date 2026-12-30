@@ -1,5 +1,16 @@
-import { describe, expect, test } from 'bun:test'
-import { parseGitLog, parseStashList } from 'src/vcs/git/gitLog.js'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import {
+  fetchCommitDiff,
+  fetchCommitFiles,
+  fetchStashDiff,
+  fetchStashFiles,
+  parseGitLog,
+  parseStashList,
+} from 'src/vcs/git/gitLog.js'
 
 const US = '\x1f'
 const RS = '\x1e'
@@ -16,6 +27,46 @@ function commitLine(
 ): string {
   return `${graphPrefix}${US}${hash}${US}${short}${US}${author}${US}${subject}${US}${decoration}${RS}`
 }
+
+describe('a change of 60 small files and two large ones, 1.4 MB in all', () => {
+  let root: string
+  const git = (...args: string[]): string => {
+    const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+    const r = spawnSync('git', [...identity, ...args], { cwd: root, encoding: 'utf8' })
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
+    return r.stdout.trim()
+  }
+  const writeAll = (letter: string): void => {
+    for (let i = 0; i < 60; i++) writeFileSync(join(root, `f${i}.txt`), `${letter}\n`)
+    for (const name of ['x.lock', 'y.lock']) {
+      writeFileSync(join(root, name), `${letter.repeat(69)}\n`.repeat(5_000))
+    }
+  }
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'gitlog-wide-'))
+    git('init', '-q')
+    writeAll('a')
+    git('add', '-A')
+    git('commit', '-qm', 'base')
+  })
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+  test('in a stash: every file, each with its hunks', async () => {
+    writeAll('b')
+    git('stash')
+    expect(await fetchStashFiles('stash@{0}', root)).toHaveLength(62)
+    expect((await fetchStashDiff('stash@{0}', root)).size).toBe(62)
+  })
+
+  test('in a commit: the same', async () => {
+    writeAll('c')
+    git('commit', '-qam', 'wide')
+    const hash = git('rev-parse', 'HEAD')
+    expect(await fetchCommitFiles(hash, root)).toHaveLength(62)
+    expect((await fetchCommitDiff(hash, root)).size).toBe(62)
+  })
+})
 
 describe('parseGitLog', () => {
   test('parses a simple commit row', () => {

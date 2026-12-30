@@ -124,6 +124,24 @@ describe('buildTreeRows', () => {
     expect(r2).toMatchObject({ collapsed: false })
   })
 
+  it('a header counts the files its group does not list, and says when git could not read it', () => {
+    const rows = buildTreeRows(
+      [
+        group('/whole', ['a.ts']),
+        { ...group('/part', ['b.ts', 'c.ts']), unlisted: 3 },
+        { ...group('/over', []), unlisted: 812 },
+        { ...group('/broken', []), unread: true },
+      ],
+      new Set(),
+    )
+    expect(rows.flatMap(r => (r.kind === 'group' ? [r.meta] : []))).toEqual([
+      '1 file changed',
+      '2 of 5 files changed',
+      '812 files changed',
+      'could not be read',
+    ])
+  })
+
   it('draws an elbow on the last child and a straight bar on the rest', () => {
     const g = group('/r', [
       'src/alpha/beta/x.tsx',

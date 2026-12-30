@@ -24,7 +24,7 @@
  *
  * `parseGitDiff` (src/vcs/git/gitDiff.ts) supplies the hunk structure. The
  * add/remove counts are counted here from the raw section instead of from its
- * hunks, because it caps at 400 lines per file — counts derived from capped
+ * hunks, because it caps the lines of a file — counts derived from capped
  * hunks would silently understate a large file, and a WRONG stat table is worse
  * than no summary at all.
  */

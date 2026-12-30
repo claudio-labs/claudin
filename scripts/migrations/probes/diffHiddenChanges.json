@@ -1,0 +1,90 @@
+{
+  "test": [
+    "src/vcs/git/gitDiff.test.ts",
+    "src/vcs/git/gitLog.test.ts",
+    "src/vcs/diff/hooks/useDiffData.test.ts",
+    "src/vcs/diff/revertHunk.test.ts",
+    "src/vcs/diff/ui",
+    "src/terminal/ink/styles.border.test.ts"
+  ],
+  "source": "src/vcs/git/gitDiff.ts",
+  "probes": [
+    {
+      "name": "the whole diff gets the default 1 MB of room",
+      "find": "    maxBuffer: MAX_GIT_OUTPUT_BYTES,",
+      "replace": "    maxBuffer: 1_000_000,"
+    },
+    {
+      "name": "a repo with no commit cannot be read",
+      "find": "return head.code === 1 ? diffFrom(EMPTY_TREE) : result",
+      "replace": "return result"
+    },
+    {
+      "name": "past the file limit the total forgets the new files",
+      "find": "quickStats.filesCount += untracked?.length ?? 0",
+      "replace": "void untracked"
+    },
+    {
+      "name": "a failed listing of new files reads as none",
+      "find": "if (untracked === null && perFileStats.size === 0) return null",
+      "replace": "void 0"
+    },
+    {
+      "name": "the total counts only the new files listed",
+      "find": "stats.filesCount += newFiles.length",
+      "replace": "stats.filesCount += Math.min(newFiles.length, MAX_FILES - perFileStats.size)"
+    },
+    {
+      "name": "a cut new file claims to be whole",
+      "find": "newLines: lines.length, lines: added",
+      "replace": "newLines: added.length, lines: added"
+    },
+    {
+      "name": "a cut is looked for on the old side only",
+      "find": "return context + removed < oldLines || context + added < newLines",
+      "replace": "return context + removed < oldLines"
+    },
+    {
+      "name": "a file with no changed line counts as too large",
+      "source": "src/vcs/diff/hooks/useDiffData.ts",
+      "find": "isLargeFile: hasChangedLines && !hunks,",
+      "replace": "isLargeFile: !stats.isBinary && !isUntracked && !hunks,"
+    },
+    {
+      "name": "a repo git cannot read is an empty one",
+      "source": "src/vcs/diff/hooks/useWorkspaceDiff.ts",
+      "find": ": { unread: true }),",
+      "replace": ": {}),"
+    },
+    {
+      "name": "files left out of the list are not counted",
+      "source": "src/vcs/diff/hooks/useWorkspaceDiff.ts",
+      "find": "? { unlisted: result.stats.filesCount - files.length }",
+      "replace": "? {}"
+    },
+    {
+      "name": "the title of a cut file does not say so",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "isCutAtLineCap(effectiveHunks) ? ' (truncated)' : ''",
+      "replace": "false ? ' (truncated)' : ''"
+    },
+    {
+      "name": "the Log shows a diff that is too large as empty",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": ") : logFile?.isLargeFile ? (",
+      "replace": ") : false ? ("
+    },
+    {
+      "name": "the Log title of a cut file does not say so",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "${logFile?.isTruncated ? ' (truncated)' : ''}",
+      "replace": ""
+    },
+    {
+      "name": "a side that changes on its own keeps its old room",
+      "source": "src/terminal/ink/styles.ts",
+      "find": "    'borderLeft' in style ||\n",
+      "replace": ""
+    }
+  ]
+}

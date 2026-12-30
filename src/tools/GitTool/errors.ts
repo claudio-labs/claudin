@@ -16,11 +16,8 @@
  * "non-fast-forward" wording an invented regex would have looked for.
  *
  * In-progress state (rule 4 of the plan) is read out of the command's own
- * output, not from the filesystem. `isInTransientGitState`
- * (`src/vcs/git/gitDiff.ts:379`) answers a related question but is async and
- * returns a bare boolean, and this function is synchronous and receives no cwd
- * — so the two cannot share an implementation. Git's own text is also strictly
- * more informative: it names WHICH operation is unfinished.
+ * output, not from the filesystem: this function is synchronous and receives no
+ * cwd, and git's own text names WHICH operation is unfinished.
  */
 
 import { ghCommandPair, parseGitCommand } from 'src/tools/GitTool/grammar.js'

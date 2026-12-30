@@ -197,7 +197,8 @@ export async function hasStagedChanges(
 }
 
 /** The refusal for a file with staged changes, before the question and after it. */
-export const stagedRefusal = (path: string): string => `${path} has staged changes — unstage it first`
+export const stagedRefusal = (path: string): string =>
+  `${path} has staged changes or a conflict — unstage or resolve it first`
 
 /**
  * Takes `hunk` back out of `file` in the working tree of `repoRoot`. The hunk

@@ -7,7 +7,7 @@ import type { CommandResultDisplay } from 'src/commands/commands.js'
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js'
 import { useCommitDiff } from 'src/vcs/diff/hooks/useCommitDiff.js'
 import { useCommitFiles } from 'src/vcs/diff/hooks/useCommitFiles.js'
-import type { DiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
+import { type DiffFile, toDiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
 import { useGitLog } from 'src/vcs/hooks/useGitLog.js'
 import { useGitStashes } from 'src/vcs/hooks/useGitStashes.js'
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js'
@@ -25,8 +25,7 @@ import {
 } from 'src/vcs/git/git.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { readFileSafe } from 'src/shared/fs/file.js'
-import { plural } from 'src/shared/text/stringUtils.js'
-import { buildAddedFileHunks } from 'src/vcs/git/gitDiff.js'
+import { buildAddedFileHunks, isCutAtLineCap } from 'src/vcs/git/gitDiff.js'
 import { Dialog } from 'src/terminal/design-system/Dialog.js'
 import {
   useIsInsideModal,
@@ -40,6 +39,11 @@ import {
   LOG_SPLIT_MIN_COLUMNS,
 } from 'src/vcs/diff/ui/layout.js'
 import { buildDiffRenderModel } from 'src/vcs/diff/ui/collapse.js'
+import {
+  changedFilesText,
+  countUnlisted,
+  emptyListMessage,
+} from 'src/vcs/diff/ui/changeCount.js'
 import { CommitFileList } from 'src/vcs/diff/ui/CommitFileList.js'
 import { CommitGraph } from 'src/vcs/diff/ui/CommitGraph.js'
 import {
@@ -89,6 +93,9 @@ type Focus = 'list' | 'content'
 
 /** Columns DiffPane reserves for its cursor / selection marker. */
 const DIFF_GUTTER_WIDTH = 2
+
+/** Stands in for a diff over the size limits of gitDiff.ts. */
+const TOO_LARGE_TEXT = 'Diff too large to show'
 
 /**
  * Join `parts` with ` · ` into at most `width` columns, dropping from the tail
@@ -383,15 +390,8 @@ export function DiffDialog({
     let cancelled = false
     void stashes.loadStash(currentSource.ref).then(detail => {
       if (cancelled) return
-      const files: DiffFile[] = detail.files
-        .map(f => ({
-          path: f.path,
-          linesAdded: f.added,
-          linesRemoved: f.removed,
-          isBinary: f.isBinary,
-          isLargeFile: false,
-          isTruncated: false,
-        }))
+      const files = detail.files
+        .map(f => toDiffFile(f.path, f, detail.hunks.get(f.path)))
         .sort((a, b) => a.path.localeCompare(b.path))
       setStashDetail({
         ref: currentSource.ref,
@@ -792,6 +792,13 @@ export function DiffDialog({
   const commitHunks = useCommitDiff(selectedHash, logRoot, logDiffOpen)
   const logHunks = useMemo<StructuredPatchHunk[]>(
     () => (logSelectedFile ? (commitHunks?.get(logSelectedFile.path) ?? []) : []),
+    [commitHunks, logSelectedFile],
+  )
+  const logFile = useMemo(
+    () =>
+      logSelectedFile && commitHunks
+        ? toDiffFile(logSelectedFile.path, logSelectedFile, commitHunks.get(logSelectedFile.path))
+        : null,
     [commitHunks, logSelectedFile],
   )
   // No working-tree text exists for a historical commit, so gap collapsing is
@@ -1317,11 +1324,7 @@ export function DiffDialog({
 
   const localEmptyMessage = workspace.loading
     ? 'Loading diff…'
-    : currentSource.type === 'stash' && currentGroups.length === 0
-      ? 'Loading stash…'
-      : currentSource.type === 'turn'
-        ? 'No file changes in this turn'
-        : 'Working tree is clean'
+    : emptyListMessage(currentSource.type, currentGroups)
 
   // Diff content for the right pane / stacked body. Windowed to `height` in
   // both layouts — the dialog owns the scroll offset.
@@ -1339,7 +1342,7 @@ export function DiffDialog({
     if (f.isBinary)
       return <Text dimColor italic>Binary file - cannot display diff</Text>
     if (f.isLargeFile)
-      return <Text dimColor italic>Large file - diff exceeds 1 MB limit</Text>
+      return <Text dimColor italic>{TOO_LARGE_TEXT}</Text>
     if (f.isUntracked && effectiveHunks.length === 0)
       return <Text dimColor italic>New file not yet staged.</Text>
     if (f.renamedFrom && effectiveHunks.length === 0)
@@ -1395,10 +1398,7 @@ export function DiffDialog({
           width={takeover ? diffWidth : Math.min(diffWidth, INLINE_LIST_WIDTH)}
         />
       )
-    const filesTitle = `Files  ${allFiles.length} ${plural(
-      allFiles.length,
-      'file',
-    )} changed`
+    const filesTitle = `Files  ${changedFilesText(allFiles.length, countUnlisted(currentGroups))}`
     // Stats-only synthetic file — the same shape statsBorderText already takes.
     const filesStatsFile: DiffFile = {
       path: '',
@@ -1417,7 +1417,7 @@ export function DiffDialog({
     // full path spent a third of the rule repeating it.
     const diffTitle = selected
       ? `Diff: ${basename(selected.file.path)}${
-          selected.file.isTruncated ? ' (truncated)' : ''
+          isCutAtLineCap(effectiveHunks) ? ' (truncated)' : ''
         }${diffScrollLabel ? `  ${diffScrollLabel}` : ''}`
       : 'Diff'
     // Untracked files carry no git line counts; show the synthesized all-added
@@ -1506,6 +1506,8 @@ export function DiffDialog({
       <Text dimColor italic>Binary file - cannot display diff</Text>
     ) : commitHunks === null ? (
       <Text dimColor>Loading diff…</Text>
+    ) : logFile?.isLargeFile ? (
+      <Text dimColor italic>{TOO_LARGE_TEXT}</Text>
     ) : logDiffRows.length === 0 && logSelectedFile.renamedFrom ? (
       <Text dimColor italic>
         {`renamed from ${logSelectedFile.renamedFrom}`}
@@ -1520,7 +1522,7 @@ export function DiffDialog({
     )
     const contentEl = logDiffOpen ? commitDiffEl : filesEl
     const contentTitle = logDiffOpen
-      ? `Diff: ${logSelectedFile?.path ?? ''}`
+      ? `Diff: ${logSelectedFile?.path ?? ''}${logFile?.isTruncated ? ' (truncated)' : ''}`
       : commitFilesTitle
     const contentLabel = logDiffOpen ? logDiffScrollLabel : logFilesLabel
     body = split ? (

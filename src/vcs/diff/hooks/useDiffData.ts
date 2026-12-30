@@ -5,9 +5,9 @@ import {
   fetchGitDiffHunks,
   type GitDiffResult,
   type GitDiffStats,
+  isCutAtLineCap,
+  type PerFileStats,
 } from 'src/vcs/git/gitDiff.js'
-
-const MAX_LINES_PER_FILE = 400
 
 export type DiffFile = {
   path: string
@@ -30,6 +30,30 @@ export type DiffData = {
 }
 
 /**
+ * One changed file the way /diff lists it: git's counts, and what its hunks
+ * (none when git sent none for it) say about how much of it can be shown.
+ */
+export function toDiffFile(
+  path: string,
+  stats: PerFileStats,
+  hunks: StructuredPatchHunk[] | undefined,
+): DiffFile {
+  const isUntracked = stats.isUntracked ?? false
+  const hasChangedLines = !stats.isBinary && !isUntracked && stats.added + stats.removed > 0
+  return {
+    path,
+    linesAdded: stats.added,
+    linesRemoved: stats.removed,
+    isBinary: stats.isBinary,
+    // Changed lines and nothing to show for them: the diff was too large.
+    isLargeFile: hasChangedLines && !hunks,
+    isTruncated: hunks !== undefined && isCutAtLineCap(hunks),
+    isUntracked,
+    ...(stats.renamedFrom ? { renamedFrom: stats.renamedFrom } : {}),
+  }
+}
+
+/**
  * Convert a raw GitDiffResult + on-demand hunks into the display file list.
  * Pure — shared by useDiffData (single repo) and useWorkspaceDiff (per root).
  */
@@ -37,39 +61,9 @@ export function gitDiffResultToFiles(
   diffResult: GitDiffResult,
   hunks: Map<string, StructuredPatchHunk[]>,
 ): DiffFile[] {
-  const { perFileStats } = diffResult
-  const files: DiffFile[] = []
-
-  for (const [path, fileStats] of perFileStats) {
-    const fileHunks = hunks.get(path)
-    const isUntracked = fileStats.isUntracked ?? false
-
-    // Detect large file (in perFileStats but not in hunks, and not
-    // binary/untracked). A pure rename also has a numstat entry with no hunks
-    // (git emits no `@@` when the content is identical), so exclude renames —
-    // they render as a rename badge, not a "Large file" placeholder.
-    const isLargeFile =
-      !fileStats.isBinary && !isUntracked && !fileHunks && !fileStats.renamedFrom
-
-    // Detect truncated file (total > limit means we truncated)
-    const totalLines = fileStats.added + fileStats.removed
-    const isTruncated =
-      !isLargeFile && !fileStats.isBinary && totalLines > MAX_LINES_PER_FILE
-
-    files.push({
-      path,
-      linesAdded: fileStats.added,
-      linesRemoved: fileStats.removed,
-      isBinary: fileStats.isBinary,
-      isLargeFile,
-      isTruncated,
-      isUntracked,
-      ...(fileStats.renamedFrom ? { renamedFrom: fileStats.renamedFrom } : {}),
-    })
-  }
-
-  files.sort((a, b) => a.path.localeCompare(b.path))
-  return files
+  return [...diffResult.perFileStats]
+    .map(([path, stats]) => toDiffFile(path, stats, hunks.get(path)))
+    .sort((a, b) => a.path.localeCompare(b.path))
 }
 
 /**

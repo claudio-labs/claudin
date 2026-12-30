@@ -4,13 +4,14 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
-import { getIsGit } from 'src/vcs/git/git.js'
+import { getIsGit, gitExe } from 'src/vcs/git/git.js'
 import {
   buildAddedFileHunks,
   chooseDiffStatScope,
   fetchDiffStatSummary,
   fetchGitDiff,
   fetchGitDiffHunks,
+  isCutAtLineCap,
   parseGitDiff,
   parseGitNumstat,
   parseShortstat,
@@ -42,11 +43,45 @@ describe('buildAddedFileHunks', () => {
     expect(buildAddedFileHunks('')).toEqual([])
   })
 
-  test('caps at the 400-line per-file limit', () => {
-    const content = Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n')
-    const hunks = buildAddedFileHunks(content)
-    expect(hunks[0]!.lines).toHaveLength(400)
-    expect(hunks[0]!.newLines).toBe(400)
+  test('shows a 900-line file whole', () => {
+    const hunks = buildAddedFileHunks(numbered(900))
+    expect(hunks[0]!.lines).toHaveLength(900)
+    expect(isCutAtLineCap(hunks)).toBe(false)
+  })
+
+  test('past the 10,000-line cap the header still counts every line', () => {
+    const hunks = buildAddedFileHunks(numbered(10_050))
+    expect(hunks[0]!.lines).toHaveLength(10_000)
+    expect(hunks[0]!.newLines).toBe(10_050)
+    expect(isCutAtLineCap(hunks)).toBe(true)
+  })
+})
+
+/** `count` numbered lines, each after `prefix`. */
+function numbered(count: number, prefix = ''): string {
+  return Array.from({ length: count }, (_, i) => `${prefix}line ${i}`).join('\n')
+}
+
+describe('isCutAtLineCap', () => {
+  const hunk = (oldLines: number, newLines: number, lines: string[]) => ({
+    oldStart: 1,
+    oldLines,
+    newStart: 1,
+    newLines,
+    lines,
+  })
+
+  test('a hunk with every line its header counts is whole', () => {
+    expect(isCutAtLineCap([hunk(2, 3, [' a', '-b', '+c', '+d'])])).toBe(false)
+    // The blank a split leaves at the end, and a blank context line.
+    expect(isCutAtLineCap([hunk(2, 2, [' a', '', ''])])).toBe(false)
+    expect(isCutAtLineCap([])).toBe(false)
+  })
+
+  test('lines missing from either side are a cut, even when many are there', () => {
+    expect(isCutAtLineCap([hunk(3, 3, ['-a', '-b', '-c', '+d'])])).toBe(true)
+    expect(isCutAtLineCap([hunk(3, 1, ['-a', '+d'])])).toBe(true)
+    expect(isCutAtLineCap([hunk(1, 1, ['-a', '+b']), hunk(1, 1, [])])).toBe(true)
   })
 })
 
@@ -111,13 +146,11 @@ describe('parseGitNumstat', () => {
     })
   })
 
-  test('keeps per-file details for the first 50 files but totals all of them', () => {
-    const out = Array.from({ length: 60 }, (_, i) => `1\t2\tf${i}.ts`).join('\n')
+  test('keeps the details of every file', () => {
+    const out = Array.from({ length: 700 }, (_, i) => `1\t2\tf${i}.ts`).join('\n')
     const { stats, perFileStats } = parseGitNumstat(out)
-    expect(stats).toEqual({ filesCount: 60, linesAdded: 60, linesRemoved: 120 })
-    expect(perFileStats.size).toBe(50)
-    expect(perFileStats.has('f49.ts')).toBe(true)
-    expect(perFileStats.has('f50.ts')).toBe(false)
+    expect(stats).toEqual({ filesCount: 700, linesAdded: 700, linesRemoved: 1400 })
+    expect(perFileStats.size).toBe(700)
   })
 
   test('a filename containing a tab is kept whole', () => {
@@ -252,21 +285,20 @@ describe('parseGitDiff', () => {
     expect(parseGitDiff('not a header\n@@ -1 +1 @@\n-a\n+b\n').size).toBe(0)
   })
 
-  test('caps the lines of one file at 400 across all its hunks', () => {
-    const many = Array.from({ length: 450 }, (_, i) => `+l${i}`).join('\n')
-    const out = fileDiff('big.ts', `@@ -0,0 +1,450 @@\n${many}\n@@ -500 +500 @@\n+tail`)
+  test('caps the lines of one file at 10,000 across all its hunks, and it shows', () => {
+    const many = numbered(10_050, '+')
+    const out = fileDiff('big.ts', `@@ -0,0 +1,10050 @@\n${many}\n@@ -10500 +10500 @@\n+tail`)
     const parsed = parseGitDiff(out).get('big.ts')!
     expect(parsed).toHaveLength(2)
-    expect(parsed[0]!.lines).toHaveLength(400)
+    expect(parsed[0]!.lines).toHaveLength(10_000)
     expect(parsed[1]!.lines).toEqual([])
+    expect(isCutAtLineCap(parsed)).toBe(true)
+    expect(isCutAtLineCap(parseGitDiff(fileDiff('small.ts', body)).get('small.ts')!)).toBe(false)
   })
 
-  test('stops after 50 files', () => {
-    const out = Array.from({ length: 55 }, (_, i) => fileDiff(`f${i}.ts`, body)).join('')
-    const map = parseGitDiff(out)
-    expect(map.size).toBe(50)
-    expect(map.has('f49.ts')).toBe(true)
-    expect(map.has('f50.ts')).toBe(false)
+  test('keeps the hunks of every file', () => {
+    const out = Array.from({ length: 700 }, (_, i) => fileDiff(`f${i}.ts`, body)).join('')
+    expect(parseGitDiff(out).size).toBe(700)
   })
 
   test('skips a file diff over 1 MB measured in UTF-8 bytes, not string length', () => {
@@ -340,6 +372,17 @@ function makeRepo(files: Record<string, string>): {
   root: string
   git: (...args: string[]) => string
 } {
+  const repo = emptyRepo()
+  for (const [path, content] of Object.entries(files)) {
+    writeFileSync(join(repo.root, path), content)
+  }
+  repo.git('add', '-A')
+  repo.git('commit', '-q', '-m', 'init')
+  return repo
+}
+
+/** A repo with no commit yet. */
+function emptyRepo(): ReturnType<typeof makeRepo> {
   const root = mkdtempSync(join(tmpdir(), 'claudin-gitdiff-'))
   tempDirs.push(root)
   const git = (...args: string[]) => {
@@ -351,12 +394,22 @@ function makeRepo(files: Record<string, string>): {
   git('config', 'user.email', 't@t')
   git('config', 'user.name', 't')
   git('config', 'commit.gpgsign', 'false')
-  for (const [path, content] of Object.entries(files)) {
-    writeFileSync(join(root, path), content)
-  }
-  git('add', '-A')
-  git('commit', '-q', '-m', 'init')
   return { root, git }
+}
+
+/** A merge stopped on a conflict in a.txt, with b.txt merged on its own. */
+function conflictedRepo(): ReturnType<typeof makeRepo> {
+  const repo = makeRepo({ 'a.txt': 'one\ntwo\n', 'b.txt': 'b\n' })
+  const commit = (content: Record<string, string>, message: string): void => {
+    for (const [path, text] of Object.entries(content)) writeFileSync(join(repo.root, path), text)
+    repo.git('commit', '-q', '-am', message)
+  }
+  repo.git('checkout', '-q', '-b', 'theirs')
+  commit({ 'a.txt': 'one\ntheirs\n', 'b.txt': 'b, theirs\n' }, 'theirs')
+  repo.git('checkout', '-q', 'main')
+  commit({ 'a.txt': 'one\nours\n' }, 'ours')
+  expect(() => repo.git('merge', 'theirs')).toThrow()
+  return repo
 }
 
 describe('fetchGitDiff', () => {
@@ -391,12 +444,53 @@ describe('fetchGitDiff', () => {
     expect(result!.perFileStats.size).toBe(0)
   })
 
-  test('answers null mid-merge, mid-rebase, mid-cherry-pick and mid-revert', async () => {
-    for (const marker of ['MERGE_HEAD', 'REBASE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
+  test('lists the changes of a merge stopped on a conflict', async () => {
+    const { root } = conflictedRepo()
+    const result = await fetchGitDiff(root)
+    expect([...result!.perFileStats.keys()]).toEqual(['a.txt', 'b.txt'])
+    expect(result!.stats.filesCount).toBe(2)
+  })
+
+  test('lists the changes mid-rebase, mid-cherry-pick and mid-revert', async () => {
+    for (const marker of ['REBASE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
       const { root } = makeRepo({ 'a.ts': 'x\n' })
       writeFileSync(join(root, 'a.ts'), 'y\n')
       writeFileSync(join(root, '.git', marker), '0000000000000000000000000000000000000000\n')
+      expect([...(await fetchGitDiff(root))!.perFileStats.keys()]).toEqual(['a.ts'])
+    }
+  })
+
+  test('before the first commit, staged and new files are the changes', async () => {
+    const { root, git } = emptyRepo()
+    writeFileSync(join(root, 'staged.ts'), 'a\nb\n')
+    git('add', 'staged.ts')
+    writeFileSync(join(root, 'new.ts'), 'c\n')
+    const result = await fetchGitDiff(root)
+    expect(result!.stats).toEqual({ filesCount: 2, linesAdded: 2, linesRemoved: 0 })
+    expect(result!.perFileStats.get('new.ts')!.isUntracked).toBe(true)
+  })
+
+  test('a HEAD git cannot read is not a repo with no commit', async () => {
+    const { root } = makeRepo({ 'a.ts': 'x\n' })
+    writeFileSync(join(root, '.git', 'HEAD'), 'not a ref\n')
+    expect(await fetchGitDiff(root)).toBeNull()
+  })
+
+  test('no new files is not what a failed listing of them says', async () => {
+    const { root } = makeRepo({ 'a.ts': 'x\n' })
+    // A git that answers everything but `ls-files`.
+    const fake = join(root, '.git', 'fake-git')
+    const real = gitExe()
+    writeFileSync(fake, `#!/bin/sh\ncase "$*" in *ls-files*) exit 128;; esac\nexec "${real}" "$@"\n`, { mode: 0o755 })
+    gitExe.cache.set(undefined, fake)
+    try {
+      expect(gitExe()).toBe(fake)
       expect(await fetchGitDiff(root)).toBeNull()
+      // What it did read is still worth showing.
+      writeFileSync(join(root, 'a.ts'), 'y\n')
+      expect([...(await fetchGitDiff(root))!.perFileStats.keys()]).toEqual(['a.ts'])
+    } finally {
+      gitExe.cache.set(undefined, real)
     }
   })
 
@@ -406,7 +500,7 @@ describe('fetchGitDiff', () => {
     expect(await fetchGitDiff(dir)).toBeNull()
   })
 
-  test('over 500 changed files returns shortstat totals and no per-file details', async () => {
+  test('over 500 changed files gives the total, new files included, and lists none', async () => {
     const files: Record<string, string> = {}
     for (let i = 0; i < 501; i++) files[`f${i}.txt`] = 'a\n'
     const { root } = makeRepo(files)
@@ -414,23 +508,34 @@ describe('fetchGitDiff', () => {
     writeFileSync(join(root, 'untracked.txt'), 'u\n')
 
     const result = await fetchGitDiff(root)
-    expect(result!.stats).toEqual({ filesCount: 501, linesAdded: 501, linesRemoved: 501 })
+    expect(result!.stats).toEqual({ filesCount: 502, linesAdded: 501, linesRemoved: 501 })
     expect(result!.perFileStats.size).toBe(0)
     expect(result!.hunks.size).toBe(0)
   })
 
-  test('lists at most 50 files in total, untracked ones filling the remaining slots', async () => {
+  test('lists 73 changed files, the 3 new ones among them', async () => {
     const files: Record<string, string> = {}
-    for (let i = 0; i < 45; i++) files[`t${i}.txt`] = 'a\n'
+    for (let i = 0; i < 70; i++) files[`t${i}.txt`] = 'a\n'
     const { root } = makeRepo(files)
-    for (let i = 0; i < 45; i++) writeFileSync(join(root, `t${i}.txt`), 'b\n')
-    for (let i = 0; i < 10; i++) writeFileSync(join(root, `u${i}.txt`), 'u\n')
+    for (let i = 0; i < 70; i++) writeFileSync(join(root, `t${i}.txt`), 'b\n')
+    for (let i = 0; i < 3; i++) writeFileSync(join(root, `u${i}.txt`), 'u\n')
 
     const result = await fetchGitDiff(root)
-    expect(result!.perFileStats.size).toBe(50)
-    expect(result!.stats.filesCount).toBe(50)
+    expect(result!.perFileStats.size).toBe(73)
+    expect(result!.stats.filesCount).toBe(73)
     const untracked = [...result!.perFileStats.values()].filter(s => s.isUntracked)
-    expect(untracked).toHaveLength(5)
+    expect(untracked).toHaveLength(3)
+    expect((await fetchGitDiffHunks(root)).size).toBe(70)
+  })
+
+  test('past 500 files, new ones fill the remaining slots and the total counts them all', async () => {
+    const { root } = makeRepo({ 'a.ts': 'x\n' })
+    writeFileSync(join(root, 'a.ts'), 'y\n')
+    for (let i = 0; i < 520; i++) writeFileSync(join(root, `u${i}.txt`), 'u\n')
+    const result = await fetchGitDiff(root)
+    expect(result!.perFileStats.size).toBe(500)
+    expect(result!.perFileStats.has('a.ts')).toBe(true)
+    expect(result!.stats.filesCount).toBe(521)
   })
 })
 
@@ -496,11 +601,27 @@ describe('fetchGitDiffHunks', () => {
     expect([...(await fetchGitDiffHunks(root)).keys()]).toEqual(['a.ts'])
   })
 
-  test('is empty mid-merge', async () => {
-    const { root } = makeRepo({ 'a.ts': 'x\n' })
-    writeFileSync(join(root, 'a.ts'), 'y\n')
-    writeFileSync(join(root, '.git', 'MERGE_HEAD'), '0000000000000000000000000000000000000000\n')
-    expect((await fetchGitDiffHunks(root)).size).toBe(0)
+  test('shows both sides of a conflict', async () => {
+    const lines = (await fetchGitDiffHunks(conflictedRepo().root)).get('a.txt')![0]!.lines
+    expect(lines).toContain('+<<<<<<< HEAD')
+    expect(lines).toContain('+theirs')
+  })
+
+  test('before the first commit, a staged file is all additions', async () => {
+    const { root, git } = emptyRepo()
+    writeFileSync(join(root, 'staged.ts'), 'a\n')
+    git('add', 'staged.ts')
+    expect((await fetchGitDiffHunks(root)).get('staged.ts')![0]!.lines).toContain('+a')
+  })
+
+  test('large files do not take the small ones with them', async () => {
+    // Two files of 700 KB each: under the cap of one file, over 1 MB together.
+    const text = (word: string): string => `${word.repeat(69)}\n`.repeat(5_000)
+    const { root } = makeRepo({ 'a.lock': text('a'), 'b.lock': text('a'), 'small.ts': 'x\n' })
+    writeFileSync(join(root, 'a.lock'), text('b'))
+    writeFileSync(join(root, 'b.lock'), text('b'))
+    writeFileSync(join(root, 'small.ts'), 'y\n')
+    expect([...(await fetchGitDiffHunks(root)).keys()]).toEqual(['a.lock', 'b.lock', 'small.ts'])
   })
 
   test('is empty outside a git repo', async () => {

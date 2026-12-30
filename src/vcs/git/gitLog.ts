@@ -1,16 +1,11 @@
 import type { StructuredPatchHunk } from 'diff'
-import {
-  execFileNoThrow,
-  execFileNoThrowWithCwd,
-} from 'src/shared/proc/execFileNoThrow.js'
-import { getIsGit, gitExe } from 'src/vcs/git/git.js'
-import { parseGitDiff, parseGitNumstat, type PerFileStats } from 'src/vcs/git/gitDiff.js'
+import { getIsGit } from 'src/vcs/git/git.js'
+import { parseGitDiff, parseGitNumstat, type PerFileStats, runGit } from 'src/vcs/git/gitDiff.js'
 
 // Read-only git data for the diff reviewer's Log tab and stash sources.
-// Kept separate from gitDiff.ts (which these import for parsing) and from
-// git.ts (which these import for gitExe/getIsGit) to avoid an import cycle.
+// Kept separate from gitDiff.ts (which these import for running and parsing)
+// and from git.ts (which these import for getIsGit) to avoid an import cycle.
 
-const GIT_TIMEOUT_MS = 5000
 const DEFAULT_LOG_LIMIT = 50
 
 // ASCII separators embedded in git --format strings: US (\x1f) between fields,
@@ -53,17 +48,6 @@ export type StashEntry = {
   ref: string
   subject: string
   branch: string
-}
-
-/** Run a git command against an explicit root when `cwd` is set, else ambient. */
-function runGit(
-  args: string[],
-  cwd?: string,
-): Promise<{ stdout: string; code: number }> {
-  const opts = { timeout: GIT_TIMEOUT_MS, preserveOutputOnError: false }
-  return cwd
-    ? execFileNoThrowWithCwd(gitExe(), args, { ...opts, cwd })
-    : execFileNoThrow(gitExe(), args, opts)
 }
 
 /** Parse a "(HEAD -> main, origin/main, tag: v1)" decoration into ref names. */

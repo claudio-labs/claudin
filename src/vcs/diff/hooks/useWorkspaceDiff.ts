@@ -64,11 +64,15 @@ export function useWorkspaceDiff(
             fetchGitDiffHunks(root),
             getBranch(root),
           ])
+          const files = result ? gitDiffResultToFiles(result, hunks) : []
           return {
             root,
             name: basename(root),
             branch,
-            files: result ? gitDiffResultToFiles(result, hunks) : [],
+            files,
+            ...(result
+              ? { unlisted: result.stats.filesCount - files.length }
+              : { unread: true }),
             hunks,
           }
         }),

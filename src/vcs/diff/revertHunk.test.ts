@@ -108,9 +108,26 @@ describe('revertHunk', () => {
     const [hunk] = hunksOf('a.txt')
     expect(await revertHunk(repo, tracked('a.txt'), hunk!)).toEqual({
       ok: false,
-      reason: 'a.txt has staged changes — unstage it first',
+      reason: 'a.txt has staged changes or a conflict — unstage or resolve it first',
     })
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe(changed.join('\n') + '\n')
+  })
+
+  test('refuses a file in conflict: taking a hunk back would drop one side of the merge', async () => {
+    const edited = (line: string): string[] => ['line 1', line, ...LINES.slice(2)]
+    const base = git('rev-parse', '--abbrev-ref', 'HEAD').trim()
+    git('checkout', '-qb', 'theirs')
+    write('a.txt', edited('theirs'))
+    git('commit', '-qam', 'theirs')
+    git('checkout', '-q', base)
+    write('a.txt', edited('ours'))
+    git('commit', '-qam', 'ours')
+    expect(() => git('merge', 'theirs')).toThrow()
+    const conflicted = readFileSync(join(repo, 'a.txt'), 'utf8')
+    const [hunk] = hunksOf('a.txt')
+    expect(await hasStagedChanges(repo, 'a.txt')).toBe(true)
+    expect(await revertHunk(repo, tracked('a.txt'), hunk!)).toEqual({ ok: false, reason: stagedRefusal('a.txt') })
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe(conflicted)
   })
 
   test('refuses a hunk the file moved away from since the diff, and writes nothing', async () => {
@@ -290,6 +307,6 @@ describe('hasStagedChanges', () => {
   })
 
   test('the refusal names the file', () => {
-    expect(stagedRefusal('a.ts')).toBe('a.ts has staged changes — unstage it first')
+    expect(stagedRefusal('a.ts')).toBe('a.ts has staged changes or a conflict — unstage or resolve it first')
   })
 })

@@ -31,13 +31,23 @@ describe('gitDiffResultToFiles', () => {
     expect(files[0]!.renamedFrom).toBe('a.ts')
   })
 
-  test('a non-binary, non-untracked file with no hunks IS a large file', () => {
+  test('changed lines with no hunks to show for them IS a large file', () => {
     const files = gitDiffResultToFiles(
-      result({ 'big.bin': { added: 0, removed: 0, isBinary: false } }),
+      result({
+        'big.lock': { added: 90_000, removed: 0, isBinary: false },
+        'moved.lock': { added: 90_000, removed: 1, isBinary: false, renamedFrom: 'old.lock' },
+      }),
       new Map(),
     )
-    expect(files[0]!.isLargeFile).toBe(true)
-    expect(files[0]!.renamedFrom).toBeUndefined()
+    expect(files.map(f => f.isLargeFile)).toEqual([true, true])
+  })
+
+  test('a file with no changed line, like one that only became executable, is not large', () => {
+    const files = gitDiffResultToFiles(
+      result({ 'run.sh': { added: 0, removed: 0, isBinary: false } }),
+      new Map(),
+    )
+    expect(files[0]!.isLargeFile).toBe(false)
   })
 
   test('a rename WITH content changes keeps its hunks and is not large', () => {
@@ -71,13 +81,20 @@ describe('gitDiffResultToFiles', () => {
     expect(files[0]!.isLargeFile).toBe(false)
   })
 
-  test('a file whose churn exceeds the per-file line cap is truncated', () => {
+  test('truncated is what its hunks say, whatever the size of the change', () => {
+    const cut = { ...hunk(), newLines: 12_000 }
     const files = gitDiffResultToFiles(
-      result({ 'huge.ts': { added: 300, removed: 200, isBinary: false } }),
-      new Map([['huge.ts', [hunk()]]]),
+      result({
+        'cut.ts': { added: 11_999, removed: 0, isBinary: false },
+        'whole.ts': { added: 300, removed: 200, isBinary: false },
+      }),
+      new Map([
+        ['cut.ts', [cut]],
+        ['whole.ts', [hunk()]],
+      ]),
     )
-    expect(files[0]!.isTruncated).toBe(true)
-    expect(files[0]!.isLargeFile).toBe(false)
+    expect(files.map(f => f.isTruncated)).toEqual([true, false])
+    expect(files.map(f => f.isLargeFile)).toEqual([false, false])
   })
 
   test('a normal small file with hunks carries no special flags', () => {
