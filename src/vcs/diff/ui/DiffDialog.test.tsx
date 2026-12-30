@@ -152,34 +152,74 @@ describe('the working tree', () => {
     expect(git('worktree', 'add', '-q', worktree)).toBe(0)
     writeFileSync(join(worktree, 'a.txt'), 'changed\n')
     const { frame } = await open('The main checkout is clean', worktree)
-    expect(frame()).toContain('source: main checkout, not this worktree')
+    expect(frame()).toContain('source: main checkout, not its worktrees')
     expect(frame()).not.toContain(CLEAN)
   }, 30_000)
 })
 
-test('x asks about the hunk on screen, not one left behind, and y takes it back', async () => {
-  for (const name of ['a.txt', 'b.txt']) write(name, 'old\n')
-  commitAll()
-  write('a.txt', 'new a\n')
-  write('b.txt', 'new b\n')
-  const { frame, press, write: type } = await open('+new a')
-  await press(RIGHT, text => text.includes('x revert hunk'), 'the diff')
-  const restore = slowGitOn('status', join(root, '.git'))
-  try {
-    type('x')
-    await press(LEFT, text => !text.includes('x revert hunk'), 'the list')
-    await press(DOWN, text => text.includes('+new b'), 'the other file')
-    await Bun.sleep(1500)
-    expect(frame()).not.toContain('Revert the hunk')
-  } finally {
-    restore()
+describe('x asks about the hunk on screen, not one left behind while git looked', () => {
+  const inDiff = (text: string): boolean => text.includes('x revert hunk')
+
+  /** Presses x in the diff of the file on screen, and `leave`s it before git has answered. */
+  async function pressAndLeave(leave: (press: ScreenHarness['press']) => Promise<void>): Promise<void> {
+    const { frame, press, write: type } = screen!
+    await press(RIGHT, inDiff, 'the diff')
+    const restore = slowGitOn('status', join(root, '.git'))
+    try {
+      type('x')
+      // Read together with a key that is no escape sequence, x would be text.
+      await Bun.sleep(100)
+      await leave(press)
+      await Bun.sleep(1500)
+      expect(frame()).not.toContain('Revert the hunk')
+    } finally {
+      restore()
+    }
   }
-  await press(RIGHT, text => text.includes('x revert hunk'), 'its diff')
-  await press('x', text => text.includes('Revert the hunk at line 1'), 'its own question')
-  await press('y', text => text.includes('Hunk reverted'), 'the revert')
-  expect(readFileSync(join(root, 'b.txt'), 'utf8')).toBe('old\n')
-  expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('new a\n')
-}, 30_000)
+
+  test('for another file, whose own question y answers', async () => {
+    for (const name of ['a.txt', 'b.txt']) write(name, 'old\n')
+    commitAll()
+    write('a.txt', 'new a\n')
+    write('b.txt', 'new b\n')
+    const { press } = await open('+new a')
+    await pressAndLeave(async () => {
+      await press(LEFT, text => !inDiff(text), 'the list')
+      await press(DOWN, text => text.includes('+new b'), 'the other file')
+    })
+    await press(RIGHT, inDiff, 'its diff')
+    await press('x', text => text.includes('Revert the hunk at line 1'), 'its own question')
+    await press('y', text => text.includes('Hunk reverted'), 'the revert')
+    expect(readFileSync(join(root, 'b.txt'), 'utf8')).toBe('old\n')
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('new a\n')
+  }, 30_000)
+
+  test('for a file of the same name in another repo', async () => {
+    write('same.txt', 'old\n')
+    write('.gitignore', 'inner/\n')
+    commitAll()
+    git('init', '-q', 'inner')
+    write('inner/same.txt', 'old\n')
+    git('-C', 'inner', 'add', '-A')
+    expect(git('-C', 'inner', 'commit', '-q', '-m', 'base')).toBe(0)
+    write('same.txt', 'new outside\n')
+    write('inner/same.txt', 'new inside\n')
+    await open('+new outside')
+    await pressAndLeave(async press => {
+      await press(LEFT, text => !inDiff(text), 'the list')
+      await press(DOWN, text => !text.includes('+new outside'), 'the header of the other repo')
+      await press(DOWN, text => text.includes('+new inside'), 'its file')
+    })
+  }, 30_000)
+
+  test('for the Log', async () => {
+    write('a.txt', 'old\n')
+    commitAll()
+    write('a.txt', 'new\n')
+    await open('+new')
+    await pressAndLeave(press => press(TAB, text => text.includes('↑/↓ commits'), 'the Log'))
+  }, 30_000)
+})
 
 describe('the size of one file', () => {
   test('a 900-line new file is 900 lines', async () => {

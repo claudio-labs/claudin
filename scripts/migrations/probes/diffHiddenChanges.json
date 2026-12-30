@@ -248,10 +248,10 @@
       "replace": "return false"
     },
     {
-      "name": "a file the path matches as a pattern speaks for it",
+      "name": "x takes a file name for a pattern",
       "source": "src/vcs/diff/revertHunk.ts",
-      "find": ".find(file => file.path === path)?.letters",
-      "replace": "[0]?.letters"
+      "find": "['--literal-pathspecs', ...args]",
+      "replace": "args"
     },
     {
       "name": "x is offered on a submodule",
@@ -304,7 +304,7 @@
     {
       "name": "the question of x comes up over another file",
       "source": "src/vcs/diff/ui/DiffDialog.tsx",
-      "find": "    if (selectedKeyRef.current !== selectedKey) return\n",
+      "find": "    if (onScreenRef.current !== onScreen) return\n",
       "replace": ""
     },
     {
@@ -318,6 +318,23 @@
       "source": "src/vcs/diff/ui/DiffDialog.tsx",
       "find": "emptyListMessage(currentSource.type, currentGroups, shadowedRoots.size > 0)",
       "replace": "emptyListMessage(currentSource.type, currentGroups)"
+    },
+    {
+      "name": "the question of x comes up over the same name in another repo",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "${selected?.root ?? ''}:",
+      "replace": ""
+    },
+    {
+      "name": "the question of x comes up over the Log",
+      "source": "src/vcs/diff/ui/DiffDialog.tsx",
+      "find": "const onScreen = `${activeTab}:${selectedKey}`",
+      "replace": "const onScreen = selectedKey"
+    },
+    {
+      "name": "a file moved by hand is there under both names",
+      "find": "    else if (letters.includes('D') && oldNames.has(path)) continue\n",
+      "replace": ""
     }
   ]
 }

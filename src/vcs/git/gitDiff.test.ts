@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
@@ -572,9 +572,13 @@ describe('fetchGitDiff', () => {
     expect(stats).toEqual({ filesCount: 4, linesAdded: 0, linesRemoved: 0 })
   })
 
-  test('a renamed file is one change, though git status names both ends', async () => {
+  test.each(['git mv', 'mv'])('a file renamed with %s is one change, though git status names both ends', async how => {
     const { root, git } = makeRepo({ 'old.txt': numbered(20), 'z.txt': 'z\n' })
-    git('mv', 'old.txt', 'new.txt')
+    if (how === 'git mv') git('mv', 'old.txt', 'new.txt')
+    else {
+      renameSync(join(root, 'old.txt'), join(root, 'new.txt'))
+      git('add', 'new.txt')
+    }
     writeFileSync(join(root, 'z.txt'), 'staged\n')
     git('add', 'z.txt')
     writeFileSync(join(root, 'z.txt'), 'z\n')

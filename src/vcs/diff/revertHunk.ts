@@ -45,8 +45,9 @@ const SUBMODULE_LINE_RE = /^[+-]Subproject commit [0-9a-f]{40}/
 const CONFLICT_LETTERS_RE = /U|AA|DD/
 const GIT_ERROR_PREFIX_RE = /^error:\s*/
 
+// Literal, because git takes a name like `[id].tsx` or `:x` for a pattern.
 const runGit: RunGit = (args, cwd, input) =>
-  execFileNoThrowWithCwd(gitExe(), args, {
+  execFileNoThrowWithCwd(gitExe(), ['--literal-pathspecs', ...args], {
     cwd,
     timeout: GIT_TIMEOUT_MS,
     ...(input !== undefined && { input }),
@@ -214,8 +215,7 @@ export async function indexBlocker(
     repoRoot,
   )
   if (status.code !== 0) return firstLine(status.stderr) || 'git status failed'
-  // By name: git also takes a path like `a[1].ts` for a pattern, matching a1.ts.
-  const letters = parsePorcelainZ(status.stdout).find(file => file.path === path)?.letters
+  const letters = parsePorcelainZ(status.stdout)[0]?.letters
   // The first letter is the index against HEAD, a blank when they agree.
   if (letters === undefined || letters[0] === ' ') return null
   return CONFLICT_LETTERS_RE.test(letters)

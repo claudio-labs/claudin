@@ -126,11 +126,14 @@ export async function fetchGitDiff(
   const { stats, perFileStats } = parseGitNumstat(numstat.stdout)
   // `git diff HEAD` compares the text of the files the index knows, and nothing
   // else, so the new ones and what only the index holds are added by name.
+  const oldNames = new Set([...perFileStats.values()].map(file => file.renamedFrom))
   for (const { letters, path } of parsePorcelainZ(status.stdout)) {
     const compared = perFileStats.get(path)
     const file = compared ?? { added: 0, removed: 0, isBinary: false }
     // Compared and untracked: out of the index, so deleted, and still on disk.
     if (letters === '??') perFileStats.set(path, { ...file, isUntracked: true })
+    // Moved without `git mv`, so deleted here, and listed by its new name.
+    else if (letters.includes('D') && oldNames.has(path)) continue
     else if (!compared) perFileStats.set(path, { ...file, statusOnly: letters.trim() })
   }
   stats.filesCount = perFileStats.size

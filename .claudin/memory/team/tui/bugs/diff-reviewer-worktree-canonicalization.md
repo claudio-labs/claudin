@@ -15,7 +15,7 @@ paths:
 
 **Status:** **Write-side consequence (2026-11-08, PR #341):** the deferral stopped being display-only once `/diff` could write. The review's bug agent proved that `x` (hunk revert) started in a worktree session ran `git apply -R` in the MAIN checkout, overwriting another checkout's uncommitted work. The chosen fix was not to un-canonicalize but to refuse: `worktreeShadowedRoots` (`src/vcs/diff/revertHunk.ts`) makes `x` decline inside a worktree, pinned by `revertHunk.worktree.test.ts`. Whoever fixes the grouping should diff and revert against the worktree's own `findGitRoot` and then lift that refusal ([[plandex-ports]]).
 
-Since #444 (2026-12-30) the screen says whose changes it lists: `source: main checkout, not this worktree`, and `The main checkout is clean`.
+Since #444 (2026-12-30) the screen says whose changes it lists: `source: main checkout, not its worktrees`, and `The main checkout is clean`.
 
 **Why not fixed:** Canonicalization is intentional for project IDENTITY (shared config/memory/agent state across worktrees) and `resolveCanonicalRoot` carries security validation. The user reviewed the trade-off and chose to leave it as-is for now — independent nested repos (each its own `.git` directory, e.g. the aargau-*/business monorepo) are the real use case and work fully.
 

@@ -189,6 +189,19 @@ describe('revertHunk', () => {
     expect(readFileSync(join(repo, 'a'), 'utf8')).toBe('one\n2\n')
   })
 
+  test.each([':x', '*.txt', 'a[1].txt'])('takes back a hunk of %s, which git could take for a pattern', async name => {
+    // Two of them match a1.txt, which has staged changes.
+    for (const file of [name, 'a1.txt']) write(file, ['one', 'two'])
+    git('add', '.')
+    git('commit', '-qm', 'names')
+    for (const file of [name, 'a1.txt']) write(file, ['one', '2'])
+    git('add', 'a1.txt')
+    const [hunk] = hunksOf(name)
+    expect(await revertHunk(repo, tracked(name), hunk!)).toEqual({ ok: true })
+    expect(readFileSync(join(repo, name), 'utf8')).toBe('one\ntwo\n')
+    expect(readFileSync(join(repo, 'a1.txt'), 'utf8')).toBe('one\n2\n')
+  })
+
   test('refuses a hunk the file moved away from since the diff, and writes nothing', async () => {
     const changed = [...LINES]
     changed[1] = 'line 2 edited'
@@ -385,11 +398,6 @@ describe('indexBlocker', () => {
   ])('git status says "%s"', async (letters, blocker) => {
     const { run } = fakeGit({ 0: { code: 0, stdout: letters && `${letters} x.ts\0` } })
     expect(await indexBlocker('/repo', 'x.ts', run)).toBe(blocker)
-  })
-
-  test('another file that the path matches as a pattern does not speak for it', async () => {
-    const { run } = fakeGit({ 0: { code: 0, stdout: ' M a1.ts\0M  a[1].ts\0' } })
-    expect(await indexBlocker('/repo', 'a[1].ts', run)).toBe('a[1].ts has staged changes — unstage it first')
   })
 
   test('a git status that fails blocks it too', async () => {

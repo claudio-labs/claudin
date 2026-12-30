@@ -748,9 +748,10 @@ export function DiffDialog({
   }
 
   // Reset reveal, scroll, cursor and any open selection when the file changes.
-  const selectedKey = `${sourceIndex}:${selectedPath}`
-  const selectedKeyRef = useRef(selectedKey)
-  selectedKeyRef.current = selectedKey
+  const selectedKey = `${sourceIndex}:${selected?.root ?? ''}:${selectedPath}`
+  const onScreen = `${activeTab}:${selectedKey}`
+  const onScreenRef = useRef(onScreen)
+  onScreenRef.current = onScreen
   useEffect(() => {
     foldGaps()
     setDiffScroll(0)
@@ -950,8 +951,8 @@ export function DiffDialog({
     const root = selected.root || getCwd()
     // Refused before the question rather than after the y.
     const held = await indexBlocker(root, selected.file.path)
-    // Git may be slow, and the reader on another file by now.
-    if (selectedKeyRef.current !== selectedKey) return
+    // Git may be slow, and the reader on another file or tab by now.
+    if (onScreenRef.current !== onScreen) return
     if (held) {
       setRevertNotice(`Not reverted: ${held}`)
       return
@@ -1250,7 +1251,7 @@ export function DiffDialog({
   const sourceLabel =
     currentSource.type === 'working'
       ? shadowedRoots.size > 0
-        ? 'main checkout, not this worktree'
+        ? 'main checkout, not its worktrees'
         : 'working tree'
       : currentSource.type === 'turn'
         ? `T${currentSource.turn.turnIndex}`
