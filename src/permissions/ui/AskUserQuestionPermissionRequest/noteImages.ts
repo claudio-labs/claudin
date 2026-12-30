@@ -29,23 +29,19 @@ export function withoutMarker(notes: OptionNotes, { marker, gap, typed }: NoteMa
   )
 }
 
-/** The images the notes still name. */
-export function imagesNamedIn(notesByQuestion: Record<string, OptionNotes>, pasted: NoteImage[]): NoteImage[] {
-  const text = Object.values(notesByQuestion).flatMap(notes => Object.values(notes)).join('\n')
-  return pasted.filter(({ marker }) => text.includes(marker))
-}
-
 /**
- * The notes, by question, and the images they name, once those were read. A
- * marker with no image behind it goes back to what was typed.
+ * The notes, by question, and the images they still name, once those were
+ * read. A marker with no image behind it goes back to what was typed.
  */
 export async function settleNoteImages(
   notesByQuestion: Record<string, OptionNotes>,
-  named: NoteImage[],
+  pasted: NoteImage[],
 ): Promise<{ notesByQuestion: Record<string, OptionNotes>; images: PastedContent[] }> {
+  const text = Object.values(notesByQuestion).flatMap(notes => Object.values(notes)).join('\n')
   let settled = notesByQuestion
   const images: PastedContent[] = []
-  for (const noteImage of named) {
+  for (const noteImage of pasted) {
+    if (!text.includes(noteImage.marker)) continue
     const read = await noteImage.image
     if (read) {
       images.push(read)
@@ -82,14 +78,13 @@ export function cursorAfterLoss(before: string, after: string, offset: number): 
 }
 
 /**
- * The nearer end of the marker the cursor is inside of, if it is in one. Up and
- * down can leave it there, where the next key would break the marker, and its
- * image would not be sent.
+ * A cursor that moved into a marker goes on to its end, the way it was going:
+ * inside, the next key would break the marker, and its image would not be sent.
  */
-export function cursorOutOfMarkers(note: string, offset: number): number {
+export function cursorOutOfMarkers(note: string, offset: number, from: number): number {
   for (const { 0: marker, index: start } of note.matchAll(MARKERS_RE)) {
     const end = start + marker.length
-    if (offset > start && offset < end) return offset - start < end - offset ? start : end
+    if (offset > start && offset < end) return offset > from ? end : start
   }
   return offset
 }

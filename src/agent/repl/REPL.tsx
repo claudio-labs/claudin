@@ -2220,9 +2220,9 @@ export function REPL({
   // agent — displayedMessages is a different array there, and onAgentSubmit
   // doesn't use the placeholder anyway.
   const placeholderText = userInputOnProcessing && !viewedAgentTask && fullDisplayedMessages.length <= userInputBaselineRef.current ? userInputOnProcessing : undefined;
-  // By its callback, not its place or its `toolUseID`: a dialog that sends
-  // pasted images is done some time after Enter, when another request may be
-  // first, and some providers repeat the ids between agents.
+  // By its callback, not its place or its `toolUseID`: two Enters can close a
+  // dialog twice, when another request is already first, and some providers
+  // repeat the ids between agents.
   const shownRequest = toolUseConfirmQueue[0];
   const removeShownRequest = () => setToolUseConfirmQueue(queue => queue.filter(({
     onAllow

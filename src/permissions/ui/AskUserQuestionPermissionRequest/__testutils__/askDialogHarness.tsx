@@ -32,6 +32,8 @@ export const KEY = {
   tab: '\t',
   space: ' ',
   backspace: '\x7F',
+  altLeft: '\x1B[1;3D',
+  altRight: '\x1B[1;3C',
   ctrlA: '\x01',
   ctrlN: '\x0E',
   ctrlV: '\x16',
@@ -64,6 +66,9 @@ export type AskDialog = {
   rejected: Array<string | undefined>
   rejectedBlocks: Array<ContentBlockParam[] | undefined>
   doneCount: () => number
+  /** What Esc does once the dialog is closed. */
+  stopTurn: () => void
+  stoppedCount: () => number
   cleanup: () => Promise<void>
 }
 
@@ -100,7 +105,13 @@ export async function settleHighlighter(): Promise<void> {
 
 export async function mountAskDialog(
   questions: Question[],
-  options?: { columns?: number; mode?: 'default' | 'plan'; messages?: Message[] },
+  options?: {
+    columns?: number
+    mode?: 'default' | 'plan'
+    messages?: Message[]
+    /** The request came from another process, so it has no turn here. */
+    otherProcess?: boolean
+  },
 ): Promise<AskDialog> {
   await settleHighlighter()
 
@@ -108,15 +119,20 @@ export async function mountAskDialog(
   const rejected: Array<string | undefined> = []
   const rejectedBlocks: Array<ContentBlockParam[] | undefined> = []
   let done = 0
+  let stopped = 0
+  const abortController = new AbortController()
 
   const toolUseConfirm = {
+    toolUseContext: options?.otherProcess ? {} : { abortController },
     input: { questions },
     description: '',
     toolUseID: 'toolu_test',
     permissionResult: { behavior: 'ask', message: 'Answer questions?' },
     permissionPromptStartTimeMs: 0,
     onUserInteraction() {},
-    onAbort() {},
+    onAbort() {
+      stopped++
+    },
     onAllow(updatedInput: AllowCall, _updates: unknown, _feedback?: string, contentBlocks?: ContentBlockParam[]) {
       allowed.push({ ...updatedInput, contentBlocks })
     },
@@ -183,6 +199,8 @@ export async function mountAskDialog(
     rejected,
     rejectedBlocks,
     doneCount: () => done,
+    stopTurn: () => abortController.abort(),
+    stoppedCount: () => stopped,
     cleanup: mounted.cleanup,
   }
 }

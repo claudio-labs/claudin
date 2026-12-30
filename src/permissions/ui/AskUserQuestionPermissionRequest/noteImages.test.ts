@@ -5,7 +5,6 @@ import {
   addImagePaths,
   cursorAfterLoss,
   cursorOutOfMarkers,
-  imagesNamedIn,
   type NoteImage,
   settleNoteImages,
 } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js'
@@ -18,18 +17,17 @@ const pasted = (marker: string, read: PastedContent | null, typed = '', gap = ''
   image: Promise.resolve(read),
 })
 
-describe('imagesNamedIn', () => {
-  test('leaves out an image no note names any more', () => {
-    const [first, second] = [pasted('[Image #1]', image(1)), pasted('[Image #11]', image(11))]
-    expect(imagesNamedIn({ one: { Alpha: 'like' }, two: { Gamma: 'not [Image #11]' } }, [first, second])).toEqual([second])
-  })
-})
-
 describe('settleNoteImages', () => {
   test('gives the images the notes name, whatever the question', async () => {
     const notes = { one: { Alpha: 'like [Image #2]' }, two: { Gamma: '[Image #1] and this' } }
     const settled = await settleNoteImages(notes, [pasted('[Image #1]', image(1)), pasted('[Image #2]', image(2))])
     expect(settled).toEqual({ notesByQuestion: notes, images: [image(1), image(2)] })
+  })
+
+  test('does not wait for an image no note names any more', async () => {
+    const never: NoteImage = { ...pasted('[Image #1]', null), image: new Promise(() => {}) }
+    const notes = { one: { Alpha: 'like [Image #11]' } }
+    expect(await settleNoteImages(notes, [never])).toEqual({ notesByQuestion: notes, images: [] })
   })
 
   test('a marker with no image behind it goes back to what was typed', async () => {
@@ -82,11 +80,12 @@ describe('cursorAfterLoss', () => {
 })
 
 describe('cursorOutOfMarkers', () => {
-  test('goes to the nearer end of the marker it is in, and is left alone out of one', () => {
-    const note = 'a [Image #1] b [Image #22]'
-    const at = [...Array(note.length + 1).keys()].map(offset => cursorOutOfMarkers(note, offset))
-    expect(at).toEqual([
-      0, 1, 2, 2, 2, 2, 2, 12, 12, 12, 12, 12, 12, 13, 14, 15, 15, 15, 15, 15, 15, 26, 26, 26, 26, 26, 26,
-    ])
+  const note = 'a [Image #1] b'
+  const from = (offset: number): number[] =>
+    [...Array(note.length + 1).keys()].map(to => cursorOutOfMarkers(note, to, offset))
+
+  test('goes on to the end of the marker it moved into', () => {
+    expect(from(0)).toEqual([0, 1, 2, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 13, 14])
+    expect(from(14)).toEqual([0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 12, 13, 14])
   })
 })

@@ -15,6 +15,7 @@ import {
   type Gate,
   gate,
   KEY,
+  type LiveRepl,
   mountLiveRepl,
   PROMPT_READY,
   type QueryEvent,
@@ -218,16 +219,64 @@ describe('<REPL> an image pasted in a question\'s note', () => {
   }, 30_000)
 })
 
-describe('<REPL> the question after one whose answer was slow', () => {
-  test('is not answered by the one given up with Esc', async () => {
-    clearStoredImagePaths()
-    await settleHighlighter()
+describe('<REPL> the question after one whose image is still being read', () => {
+  /** Holds back the image on the clipboard until `read` opens. */
+  function slowClipboard() {
     const read = gate()
     const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
       await read.promise
       return { base64: RED, mediaType: 'image/png' }
     })
-    env.model.next(askingTurn({ answer: 'got the first' }))
+    return { read, restore: () => clipboard.mockRestore() }
+  }
+
+  /** Answers the question on screen with an image in the note of its first option. */
+  async function answerWithImage(repl: LiveRepl): Promise<void> {
+    await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+    repl.write('\x16')
+    await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+    await repl.pressUntil(KEY.enter, f => !f.includes('Note on'), 'the note saved')
+    repl.write(KEY.enter)
+    await repl.waitFor(f => !f.includes('Which one?'), 'the dialog closed')
+  }
+
+  test("is another agent's: it comes up at once, and the first answer goes on its own", async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const { read, restore } = slowClipboard()
+    const results: UserMessage[] = []
+    env.model.next(askingTurn({ results, answer: 'got the example' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the question')
+      const answered: string[] = []
+      queueBehind('What does the teammate do?', answered)
+      await answerWithImage(repl)
+      await repl.waitFor(f => f.includes('What does the teammate do?'), "the teammate's question")
+      expect(results).toEqual([])
+
+      read.open()
+      await repl.waitUntil(() => results.length === 1, 'the first answer')
+      expect(results[0]?.imagePasteIds).toEqual([1])
+      await Bun.sleep(50)
+      expect(repl.frame()).toContain('What does the teammate do?')
+      expect(answered).toEqual([])
+      await repl.pressUntil(KEY.enter, () => answered.length > 0, 'its answer')
+      expect(answered).toEqual(['allow'])
+    } finally {
+      restore()
+    }
+  }, 30_000)
+
+  test('is not answered by the one Esc stopped', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const { read, restore } = slowClipboard()
+    const results: UserMessage[] = []
+    env.model.next(askingTurn({ results, answer: 'got the first' }))
     env.model.next(askingTurn({ asks: [ask('Which two?')], answer: 'got the second' }))
 
     const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
@@ -235,186 +284,18 @@ describe('<REPL> the question after one whose answer was slow', () => {
       await waitIdle(repl)
       await submitPrompt(repl, 'ask me')
       await repl.waitFor(f => f.includes('Which one?'), 'the first question')
-      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
-      repl.write('\x16')
-      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
-      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
+      await answerWithImage(repl)
       repl.write(KEY.escape)
       await waitIdle(repl)
       await submitPrompt(repl, 'ask me again')
       await repl.waitFor(f => f.includes('Which two?'), 'the second question')
       read.open()
+      await Bun.sleep(100)
+      expect(repl.frame()).toContain('Which two?')
+      expect(results[0]?.message.content).toEqual([expect.objectContaining({ type: 'tool_result', is_error: true })])
       await repl.pressUntil(KEY.enter, f => f.includes('got the second'), 'the answer')
     } finally {
-      clipboard.mockRestore()
-    }
-  }, 30_000)
-
-  test('is another agent\'s, and Esc on the first leaves it to be answered', async () => {
-    clearStoredImagePaths()
-    await settleHighlighter()
-    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockReturnValue(new Promise(() => {}))
-    env.model.next(askingTurn({ answer: 'never' }))
-
-    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
-    try {
-      await waitIdle(repl)
-      await submitPrompt(repl, 'ask me')
-      await repl.waitFor(f => f.includes('Which one?'), 'the question')
-      const answered: string[] = []
-      queueBehind('What does the teammate do?', answered)
-      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
-      repl.write('\x16')
-      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
-      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
-      repl.write(KEY.escape)
-      await repl.waitFor(f => f.includes('What does the teammate do?'), "the teammate's question")
-      await repl.pressUntil(KEY.enter, () => answered.length > 0, 'its answer')
-      expect(answered).toEqual(['allow'])
-    } finally {
-      clipboard.mockRestore()
-    }
-  }, 30_000)
-
-  test("is another agent's, and what is typed while the first is on its way does not answer it", async () => {
-    clearStoredImagePaths()
-    await settleHighlighter()
-    const read = gate()
-    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
-      await read.promise
-      return { base64: RED, mediaType: 'image/png' }
-    })
-    env.model.next(askingTurn({ answer: 'got the example' }))
-
-    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
-    try {
-      await waitIdle(repl)
-      await submitPrompt(repl, 'ask me')
-      await repl.waitFor(f => f.includes('Which one?'), 'the question')
-      const answered: string[] = []
-      queueBehind('What does the teammate do?', answered)
-      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
-      repl.write('\x16')
-      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
-      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
-
-      // One more thing to say, with the image landing in the middle of it.
-      repl.write('n')
-      await repl.waitFor(f => f.includes('Note on "Alpha"'), 'the note again')
-      read.open()
-      await Bun.sleep(100)
-      repl.write('2')
-      await repl.waitFor(f => f.includes('[Image #1]2'), 'what was typed')
-      repl.write(KEY.enter)
-      await repl.waitFor(f => !f.includes('Note on'), 'the note saved')
-      expect(answered).toEqual([])
-      await repl.pressUntil(KEY.enter, f => f.includes('What does the teammate do?'), "the teammate's question")
-      expect(answered).toEqual([])
-    } finally {
-      clipboard.mockRestore()
-    }
-  }, 30_000)
-
-  test("is another agent's, and stays when the first was withdrawn and its answer still lands", async () => {
-    clearStoredImagePaths()
-    await settleHighlighter()
-    const read = gate()
-    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
-      await read.promise
-      return { base64: RED, mediaType: 'image/png' }
-    })
-    const results: UserMessage[] = []
-    env.model.next(askingTurn({ results, answer: 'got the example' }))
-
-    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
-    try {
-      await waitIdle(repl)
-      await submitPrompt(repl, 'ask me')
-      await repl.waitFor(f => f.includes('Which one?'), 'the question')
-      const answered: string[] = []
-      queueBehind('What does the teammate do?', answered)
-      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
-      repl.write('\x16')
-      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
-      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
-      // As a hook or the remote control does when it answers first.
-      getLeaderToolUseConfirmQueue()!(queue => queue.slice(1))
-      await repl.waitFor(f => f.includes('What does the teammate do?'), "the teammate's question")
-      read.open()
-      await repl.waitUntil(() => results.length === 1, 'the late answer')
-      await Bun.sleep(50)
-      expect(repl.frame()).toContain('What does the teammate do?')
-      await repl.pressUntil(KEY.enter, () => answered.length > 0, 'its answer')
-      expect(answered).toEqual(['allow'])
-    } finally {
-      clipboard.mockRestore()
-    }
-  }, 30_000)
-
-  test('can be taken back in the dialog that ctrl+o brings back', async () => {
-    clearStoredImagePaths()
-    await settleHighlighter()
-    const read = gate()
-    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
-      await read.promise
-      return { base64: RED, mediaType: 'image/png' }
-    })
-    const results: UserMessage[] = []
-    env.model.next(askingTurn({ results, answer: 'got the answer' }))
-
-    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
-    try {
-      await waitIdle(repl)
-      await submitPrompt(repl, 'ask me')
-      await repl.waitFor(f => f.includes('Which one?'), 'the question')
-      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
-      repl.write('\x16')
-      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
-      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
-      repl.write(KEY.ctrlO)
-      await repl.waitFor(f => !f.includes('Which one?'), 'the transcript')
-      repl.write(KEY.ctrlO)
-      await repl.waitFor(f => f.includes('Reading pasted images before sending…'), 'the question, still on its way')
-      repl.write(KEY.down)
-      await repl.waitFor(f => !f.includes('Reading pasted images'), 'the answer taken back')
-      read.open()
-      await Bun.sleep(100)
-      expect(results).toEqual([])
-      await repl.pressUntil(KEY.enter, f => f.includes('got the answer'), 'the answer')
-      expect(JSON.stringify(results[0]?.message.content)).toContain('=\\"Beta\\"')
-    } finally {
-      clipboard.mockRestore()
-    }
-  }, 30_000)
-
-  test('is not needed for the first to arrive when ctrl+o takes it off the screen', async () => {
-    clearStoredImagePaths()
-    await settleHighlighter()
-    const read = gate()
-    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
-      await read.promise
-      return { base64: RED, mediaType: 'image/png' }
-    })
-    const results: UserMessage[] = []
-    env.model.next(askingTurn({ results, answer: 'got the example' }))
-
-    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
-    try {
-      await waitIdle(repl)
-      await submitPrompt(repl, 'ask me')
-      await repl.waitFor(f => f.includes('Which one?'), 'the question')
-      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
-      repl.write('\x16')
-      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
-      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images before sending…'), 'the wait')
-      repl.write(KEY.ctrlO)
-      await repl.waitFor(f => !f.includes('Reading pasted images'), 'the transcript')
-      read.open()
-      await repl.waitUntil(() => results.length === 1, 'the answer')
-      expect(results[0]?.imagePasteIds).toEqual([1])
-      expect(JSON.stringify(results[0]?.message.content)).toContain('=\\"Alpha\\"')
-    } finally {
-      clipboard.mockRestore()
+      restore()
     }
   }, 30_000)
 

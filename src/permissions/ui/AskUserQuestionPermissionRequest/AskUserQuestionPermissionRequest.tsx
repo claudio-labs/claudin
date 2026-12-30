@@ -3,7 +3,7 @@ import React, { Suspense, use, useCallback, useMemo, useRef, useState } from 're
 import { useSettings } from 'src/platform/useSettings.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
-import { Text, useInput, useTheme } from 'src/terminal/ink.js';
+import { useTheme } from 'src/terminal/ink.js';
 import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js';
 import { useAppState } from 'src/terminal/state/AppState.js';
 import type { AppState } from 'src/terminal/state/AppState.js';
@@ -21,13 +21,13 @@ import { isPlanModeInterviewPhaseEnabled } from 'src/agent/plans/planModeV2.js';
 import { getPlanFilePath } from 'src/agent/plans/plans.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
 import { convertImagesToBlocks, keepPastedImage } from 'src/permissions/ui/pastedImages.js';
+import { closeAndAnswer } from 'src/permissions/ui/AskUserQuestionPermissionRequest/closeAndAnswer.js';
 import type { AttachNoteImage } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
-import { addImagePaths, imagesNamedIn, type NoteImage, settleNoteImages } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js';
+import { addImagePaths, type NoteImage, settleNoteImages } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js';
 import { QuestionView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.js';
 import { formatOptionNotes } from 'src/tools/AskUserQuestionTool/optionNotes.js';
 import { SubmitQuestionsView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/SubmitQuestionsView.js';
 import { useMultipleChoiceState } from 'src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.js';
-import { useSendAnswer } from 'src/permissions/ui/AskUserQuestionPermissionRequest/useSendAnswer.js';
 const MIN_CONTENT_HEIGHT = 12;
 const MIN_CONTENT_WIDTH = 40;
 // Lines used by chrome around the content area (nav bar, title, footer, help text, etc.)
@@ -179,11 +179,6 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   }
   const [pastedContentsByQuestion, setPastedContentsByQuestion] = useState(t6);
   const [firstImageId] = useState(() => getNextImagePasteId(toolUseContext.messages));
-  const {
-    isReadingImages,
-    send,
-    takeBack
-  } = useSendAnswer(toolUseConfirm.onAllow);
   let t7;
   if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
     t7 = function onImagePaste(questionText: string, base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, _sourcePath?: string) {
@@ -307,7 +302,7 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   const handleCancel = t12;
   let t13;
   if ($[32] !== allImageAttachments || $[33] !== answers || $[34] !== isInPlanMode || $[35] !== metadataSource || $[36] !== onDone || $[37] !== questions || $[38] !== toolUseConfirm) {
-    t13 = () => send(allImageAttachments.length > 0, async () => {
+    t13 = () => closeAndAnswer(toolUseConfirm, onDone, async () => {
       const questionsWithAnswers = questions.map(q_1 => {
         const answer = answers[q_1.question];
         if (answer) {
@@ -322,10 +317,7 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
 
     Questions asked:\n${questionsWithAnswers}`;
       const imageBlocks = await convertImagesToBlocks(allImageAttachments);
-      return () => {
-        onDone();
-        toolUseConfirm.onReject(feedback, imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
-      };
+      return () => toolUseConfirm.onReject(feedback, imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
     });
     $[32] = allImageAttachments;
     $[33] = answers;
@@ -341,7 +333,7 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   const handleRespondToClaude = t13;
   let t14;
   if ($[40] !== allImageAttachments || $[41] !== answers || $[42] !== isInPlanMode || $[43] !== metadataSource || $[44] !== onDone || $[45] !== questions || $[46] !== toolUseConfirm) {
-    t14 = () => send(allImageAttachments.length > 0, async () => {
+    t14 = () => closeAndAnswer(toolUseConfirm, onDone, async () => {
       const questionsWithAnswers_0 = questions.map(q_2 => {
         const answer_0 = answers[q_2.question];
         if (answer_0) {
@@ -354,10 +346,7 @@ Stop asking clarifying questions and proceed to finish the plan with the informa
 
 Questions asked and answers provided:\n${questionsWithAnswers_0}`;
       const imageBlocks_0 = await convertImagesToBlocks(allImageAttachments);
-      return () => {
-        onDone();
-        toolUseConfirm.onReject(feedback_0, imageBlocks_0 && imageBlocks_0.length > 0 ? imageBlocks_0 : undefined);
-      };
+      return () => toolUseConfirm.onReject(feedback_0, imageBlocks_0 && imageBlocks_0.length > 0 ? imageBlocks_0 : undefined);
     });
     $[40] = allImageAttachments;
     $[41] = answers;
@@ -373,48 +362,41 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
   const handleFinishPlanInterview = t14;
   let t15;
   if ($[48] !== allImageAttachments || $[49] !== isInPlanMode || $[50] !== metadataSource || $[51] !== onDone || $[52] !== questionStates || $[53] !== questions || $[54] !== toolUseConfirm) {
-    t15 = (answersToSubmit: Record<string, string>) => {
-      const typedNotes = Object.fromEntries(questions.map(q => [q.question, questionStates[q.question]?.notes ?? {}]));
-      const named = imagesNamedIn(typedNotes, noteImagesRef.current);
-      return send(allImageAttachments.length + named.length > 0, async () => {
-        const {
-          notesByQuestion,
-          images
-        } = await settleNoteImages(typedNotes, named);
-        const annotations: Record<string, {
-          preview?: string;
-          notes?: string;
-        }> = {};
-        for (const q_3 of questions) {
-          const answer_1 = answersToSubmit[q_3.question];
-          const notes = addImagePaths(formatOptionNotes(q_3, notesByQuestion[q_3.question]), images);
-          const selectedOption = answer_1 ? q_3.options.find((opt_1: QuestionOption) => opt_1.label === answer_1) : undefined;
-          const preview = selectedOption?.preview;
-          if (preview || notes) {
-            annotations[q_3.question] = {
-              ...(preview && {
-                preview
-              }),
-              ...(notes && {
-                notes
-              })
-            };
-          }
+    t15 = (answersToSubmit: Record<string, string>) => closeAndAnswer(toolUseConfirm, onDone, async () => {
+      const {
+        notesByQuestion,
+        images
+      } = await settleNoteImages(Object.fromEntries(questions.map(q => [q.question, questionStates[q.question]?.notes ?? {}])), noteImagesRef.current);
+      const annotations: Record<string, {
+        preview?: string;
+        notes?: string;
+      }> = {};
+      for (const q_3 of questions) {
+        const answer_1 = answersToSubmit[q_3.question];
+        const notes = addImagePaths(formatOptionNotes(q_3, notesByQuestion[q_3.question]), images);
+        const selectedOption = answer_1 ? q_3.options.find((opt_1: QuestionOption) => opt_1.label === answer_1) : undefined;
+        const preview = selectedOption?.preview;
+        if (preview || notes) {
+          annotations[q_3.question] = {
+            ...(preview && {
+              preview
+            }),
+            ...(notes && {
+              notes
+            })
+          };
         }
-        const updatedInput = {
-          ...toolUseConfirm.input,
-          answers: answersToSubmit,
-          ...(Object.keys(annotations).length > 0 && {
-            annotations
-          })
-        };
-        const contentBlocks = await convertImagesToBlocks([...allImageAttachments, ...images].sort((a, b) => a.id - b.id));
-        return () => {
-          onDone();
-          toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined);
-        };
-      });
-    };
+      }
+      const updatedInput = {
+        ...toolUseConfirm.input,
+        answers: answersToSubmit,
+        ...(Object.keys(annotations).length > 0 && {
+          annotations
+        })
+      };
+      const contentBlocks = await convertImagesToBlocks([...allImageAttachments, ...images].sort((a, b) => a.id - b.id));
+      return () => toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined);
+    });
     $[48] = allImageAttachments;
     $[49] = isInPlanMode;
     $[50] = metadataSource;
@@ -543,9 +525,6 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
     t22 = $[77];
   }
   useKeybindings(t20, t22);
-  // Before the rest of the dialog, so that it hears each key first.
-  const keyListener = <KeyListener onKey={takeBack} />;
-  const readingImages = isReadingImages && <Text dimColor>Reading pasted images before sending…</Text>;
   if (currentQuestion) {
     let t23;
     if ($[78] !== currentQuestion.question) {
@@ -601,7 +580,7 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
     } else {
       t26 = $[106];
     }
-    return <>{keyListener}{t26}{readingImages}</>;
+    return t26;
   }
   if (isInSubmitView) {
     let t23;
@@ -620,17 +599,8 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
     } else {
       t23 = $[114];
     }
-    return <>{keyListener}{t23}{readingImages}</>;
+    return t23;
   }
-  return null;
-}
-/** Hears the keys no global binding took. Listeners go in the order they mount. */
-function KeyListener({
-  onKey
-}: {
-  onKey: () => void;
-}): null {
-  useInput(onKey);
   return null;
 }
 function _temp6(c_1: PastedContent) {

@@ -332,75 +332,33 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
   }
   const RED_FILE = { base64: RED, mediaType: 'image/png', path: red }
 
-  test('is waited for by the answer, not by the note, in a dialog that says so and stays up', async () => {
-    const reads = holdReads()
-    const dialog = await mountAskDialog([question()])
-    try {
-      await dialog.press('n', 'x', KEY.ctrlV, KEY.enter)
-      await dialog.waitForText('⎿ x [Image #1]')
-      await dialog.press(KEY.enter)
-      await dialog.waitForText('Reading pasted images before sending…')
-      expect(dialog.frame()).toContain('Esc to cancel')
-      expect(dialog.allowed).toEqual([])
-      reads.land(RED_FILE)
-      const call = await waitForAllow(dialog)
-      expect(call.answers).toEqual({ 'Which one?': 'Alpha' })
-      expect(sentImages(call.contentBlocks)).toEqual([RED])
-    } finally {
-      reads.restore()
-      await dialog.cleanup()
-    }
-  })
-
-  test('is sent once, with the last answer given meanwhile', async () => {
-    const reads = holdReads()
-    const dialog = await mountAskDialog([question()])
-    try {
-      await dialog.press('n', KEY.ctrlV, KEY.enter)
-      await dialog.waitForText('⎿ [Image #1]')
-      await dialog.press(KEY.enter)
-      await dialog.waitForText('Reading pasted images before sending…')
-      await dialog.press(KEY.down, KEY.enter)
-      reads.land(RED_FILE)
-      const call = await waitForAllow(dialog)
-      expect(call.answers).toEqual({ 'Which one?': 'Beta' })
-      expect(dialog.allowed).toHaveLength(1)
-      expect(dialog.doneCount()).toBe(1)
-    } finally {
-      reads.restore()
-      await dialog.cleanup()
-    }
-  })
-
-  // The dialog must not close under someone typing: the next keys would go to
-  // the one behind it, and could approve a command.
-  for (const [what, asked, keys] of [
-    ['a note is opened', [question()], ['n']],
-    ['a note is opened in a question with previews', [PREVIEWED], ['n']],
-    ['an arrow is pressed', [question()], [KEY.down]],
-    ['an arrow is pressed in a question with previews', [PREVIEWED], [KEY.down]],
-    ['text is typed on Other', [question()], [KEY.down, KEY.down, 'x']],
-    ['an arrow is pressed in the review', [question(), SECOND], [KEY.down]],
-    ['the question before is opened from the review', [question(), SECOND], [KEY.left]],
+  // A dialog that waited for its image closed under whatever was typed next, and
+  // the keys after that went to the request behind it.
+  for (const [where, asked] of [
+    ['a plain question', [question()]],
+    ['a question with previews', [PREVIEWED]],
+    ['the review of two', [question(), SECOND]],
   ] as const) {
-    test(`takes the answer back, and is not sent, once ${what}`, async () => {
+    test(`is waited for by the answer, not by the dialog: ${where}`, async () => {
       const reads = holdReads()
       const dialog = await mountAskDialog([...asked])
       try {
-        await dialog.press('n', KEY.ctrlV, KEY.enter, KEY.enter)
+        await dialog.press('n', 'x', KEY.ctrlV, KEY.enter)
+        await dialog.waitForText('x [Image #1]')
         if (asked.length > 1) {
+          await dialog.press(KEY.enter)
           await dialog.waitForText('Which two?')
           await dialog.press(KEY.enter)
           await dialog.waitForText('Review your answers')
-          await dialog.press(KEY.enter)
         }
-        await dialog.waitForText('Reading pasted images before sending…')
-        await dialog.press(...keys)
-        expect(dialog.frame()).not.toContain('Reading pasted images')
-        reads.land(RED_FILE)
-        await Bun.sleep(50)
-        expect(dialog.allowed).toEqual([])
         expect(dialog.doneCount()).toBe(0)
+        await dialog.press(KEY.enter)
+        expect(dialog.doneCount()).toBe(1)
+        expect(dialog.allowed).toEqual([])
+        reads.land(RED_FILE)
+        const call = await waitForAllow(dialog)
+        expect(sentImages(call.contentBlocks)).toEqual([RED])
+        expect(dialog.stoppedCount()).toBe(0)
       } finally {
         reads.restore()
         await dialog.cleanup()
@@ -408,21 +366,37 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
     })
   }
 
-  test('is sent with what was typed since, by another Enter', async () => {
+  // The dialog of an agent that was stopped can still be on screen.
+  for (const when of ['before', 'after'] as const) {
+    test(`is not waited for when the turn is stopped ${when} Enter, and the request ends with it`, async () => {
+      const reads = holdReads()
+      const dialog = await mountAskDialog([question()])
+      try {
+        await dialog.press('n', KEY.ctrlV, KEY.enter)
+        if (when === 'before') dialog.stopTurn()
+        await dialog.press(KEY.enter)
+        expect(dialog.doneCount()).toBe(1)
+        if (when === 'after') dialog.stopTurn()
+        await waitForCondition(() => dialog.stoppedCount() === 1, { label: 'the request ended' })
+        reads.land(RED_FILE)
+        await Bun.sleep(50)
+        expect(dialog.allowed).toEqual([])
+        expect(dialog.stoppedCount()).toBe(1)
+      } finally {
+        reads.restore()
+        await dialog.cleanup()
+      }
+    })
+  }
+
+  test('is waited for when the request came from another process, which has no turn here', async () => {
     const reads = holdReads()
-    const dialog = await mountAskDialog([PREVIEWED])
+    const dialog = await mountAskDialog([question()], { otherProcess: true })
     try {
       await dialog.press('n', KEY.ctrlV, KEY.enter, KEY.enter)
-      await dialog.waitForText('Reading pasted images before sending…')
-      await dialog.press('n', ' ', '2')
+      expect(dialog.doneCount()).toBe(1)
       reads.land(RED_FILE)
-      await dialog.press('x', KEY.enter)
-      // That only saved the note.
-      await Bun.sleep(50)
-      expect(dialog.allowed).toEqual([])
-      await dialog.press(KEY.enter)
       const call = await waitForAllow(dialog)
-      expect(call.annotations?.['Which layout?']?.notes).toBe(`"Grid": [Image #1: ${red}] 2x`)
       expect(sentImages(call.contentBlocks)).toEqual([RED])
     } finally {
       reads.restore()
@@ -484,23 +458,15 @@ describe('AskUserQuestion dialog — an answer with no image', () => {
 })
 
 describe('AskUserQuestion dialog — an answer whose images cannot be sent', () => {
-  test('leaves the dialog as it was, to send it again', async () => {
-    const convert = spyOn(imageResizer, 'maybeResizeAndDownsampleImageBlock').mockImplementationOnce(async () => {
-      await Bun.sleep(200)
-      throw new Error('no room')
-    })
+  test('ends its request, which would stay open for good', async () => {
+    const convert = spyOn(imageResizer, 'maybeResizeAndDownsampleImageBlock').mockRejectedValue(new Error('no room'))
     const dialog = await mountAskDialog([question()])
     try {
       await dialog.press('n')
       await drop(dialog, red, '[Image #1]')
-      await dialog.press(KEY.enter, KEY.down, KEY.enter)
-      await dialog.waitForText('Reading pasted images before sending…')
-      await waitForCondition(() => !dialog.frame().includes('before sending…'), { label: 'the wait over' })
+      await dialog.press(KEY.enter, KEY.enter)
+      await waitForCondition(() => dialog.stoppedCount() === 1, { label: 'the request ended' })
       expect(dialog.allowed).toEqual([])
-      await dialog.press(KEY.enter)
-      const call = await waitForAllow(dialog)
-      expect(call.answers).toEqual({ 'Which one?': 'Beta' })
-      expect(sentImages(call.contentBlocks)).toEqual([RED])
     } finally {
       convert.mockRestore()
       await dialog.cleanup()
@@ -509,6 +475,20 @@ describe('AskUserQuestion dialog — an answer whose images cannot be sent', () 
 })
 
 describe('AskUserQuestion dialog — the cursor in a note with an image', () => {
+  test('goes over its marker by words, both ways', async () => {
+    const dialog = await mountAskDialog([question()])
+    try {
+      await dialog.press('n', 'a')
+      await drop(dialog, red, 'a [Image #1]')
+      await dialog.press(' ', 'b', KEY.ctrlA, ...Array(6).fill(KEY.altRight), 'X')
+      await dialog.waitForText('a [Image #1] bX')
+      await dialog.press(...Array(6).fill(KEY.altLeft), 'Y')
+      await dialog.waitForText('Ya [Image #1] bX')
+    } finally {
+      await dialog.cleanup()
+    }
+  })
+
   test('is not left inside its marker by an arrow, where the next key would break it', async () => {
     const dialog = await mountAskDialog([PREVIEWED])
     try {

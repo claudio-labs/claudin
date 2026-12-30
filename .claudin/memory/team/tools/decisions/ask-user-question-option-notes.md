@@ -47,9 +47,10 @@ imagem de exemplo"):
   `toolExecution`. Numbered by position, a deleted image shifted the labels and the transcript drew the
   wrong file.
 - "Chat about this" and "Skip interview" send no notes, so no note images either.
-- While its images are read the dialog stays up, with a line under it, and any key in it takes the answer
-  back, to be sent again with Enter (`useSendAnswer.ts`). A dialog must not close under someone typing: the
-  next keys go to the request behind it, and a "2" typed in a note approved another agent's command.
+- Enter closes the dialog at once, and its request is answered when the images are read
+  (`closeAndAnswer.ts`). Until then the turn waits under the usual "Asking you…", and Esc stops it. A dialog
+  has to close on the key that answers it: the keys after that go to the request behind it, and a "2" typed
+  in a note approved another agent's command.
 - The dialog on screen takes only its own request off the REPL's queue, told apart by its `onAllow`.
   `onDone` used to take the first one, so two Enters closed two dialogs, and the request behind the second
   was never answered.
@@ -69,9 +70,11 @@ imagem de exemplo"):
   which lost letters typed in the next 100 ms.
 - Taking a closed dialog off the REPL's queue by its `toolUseID`. Some providers number the calls of each
   agent from 0, so answering one agent dropped the request of another.
-- A waiting line in place of the dialog. With no dialog mounted, Esc fell to `CancelRequestHandler`, which
-  empties the whole queue, and did nothing in vim's INSERT mode; and an answer dropped when its dialog
-  unmounts is lost with ctrl+o.
+- A dialog that waits for its images, in the three shapes #445 tried. Replaced by a line: Esc fell to
+  `CancelRequestHandler`, which empties the whole queue, and ctrl+o lost the answer. Left up: it closed under
+  whatever was typed next. Left up, with any key taking the answer back: the external editor's chord never
+  reached the listener, so the text from before the edit was sent, and one notch of the wheel took the
+  answer back in silence.
 
 **Evidence:** session 2026-11-01 (plan `iterative-mixing-pudding`). Fixed alongside, own commits:
 the Other text was sent twice (as answer and again as `user notes`), and a multi-select Other

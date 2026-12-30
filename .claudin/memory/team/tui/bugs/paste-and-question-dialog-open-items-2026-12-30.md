@@ -1,6 +1,6 @@
 ---
 name: paste-and-question-dialog-open-items-2026-12-30
-description: "Open after #445: image links after /resume, ctrl+g hint, previews at 34 columns, pastes, repeated call ids"
+description: "Open after #445: image links after /resume, ctrl+g hint, 34 columns, pastes, repeated call ids, teammate images"
 type: project
 paths:
   - "src/terminal/hooks/usePasteHandler.ts"
@@ -9,9 +9,10 @@ paths:
   - "src/permissions/ui/AskUserQuestionPermissionRequest/PreviewQuestionView.tsx"
   - "src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.tsx"
   - "src/permissions/toolPermission/PermissionContext.ts"
+  - "src/agent/coordinator/useInboxPoller.ts"
 ---
 
-Five defects that are on main and that #445 leaves as they are.
+Six defects that are on main and that #445 leaves as they are.
 
 1. **Symptom:** after a `/resume` inside the app, `[Image #1]` of the resumed conversation opens the file of the
    session before it. **Where:** `storedImagePaths` in `imageStore.ts` is keyed by the image's number alone, and that
@@ -35,6 +36,10 @@ Five defects that are on main and that #445 leaves as they are.
    opens with what was left in the first. **Where:** `remove` and `update` of `createPermissionQueueOps`
    (`PermissionContext.ts`) go by `toolUseID`, and so does the `key` of `<PermissionRequest>` in `REPL.tsx`. #445 only
    fixed the way out of a dialog that was answered. **Repro:** none, by reading.
+6. **Symptom:** a teammate in another process (tmux) gets the answer to its question without the images pasted in it,
+   on Other or in a note. The path of a dropped file does reach it, in the note's marker. **Where:** `onAllow` in
+   `useInboxPoller.ts` takes no `contentBlocks`, and the mailbox message has no field for them. **Repro:** none, by
+   reading.
 
 **Status:** open, 2026-12-30.
 

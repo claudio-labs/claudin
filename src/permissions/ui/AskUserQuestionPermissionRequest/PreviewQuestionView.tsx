@@ -133,14 +133,13 @@ export function PreviewQuestionView({
 
   // Re-submit the answer (plain label) when exiting notes input.
   // Notes are stored in questionStates and collected at submit time via annotations.
-  // Not when that would send it: an answer taken back to edit its note waits for Enter.
   const handleNotesExit = useCallback(() => {
     setIsInNotesInput(false);
     onTextInputFocus(false);
-    if (selectedValue && !hideSubmitTab) {
+    if (selectedValue) {
       onAnswer(questionText, selectedValue);
     }
-  }, [selectedValue, hideSubmitTab, questionText, onAnswer, onTextInputFocus]);
+  }, [selectedValue, questionText, onAnswer, onTextInputFocus]);
   const handleDownFromPreview = useCallback(() => {
     setIsFooterFocused(true);
   }, []);

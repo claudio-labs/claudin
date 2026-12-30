@@ -49,17 +49,24 @@ export function NoteInput({
   onAttachImage
 }: Props): React.ReactNode {
   const [cursorOffset, setCursorOffset] = useState(value.length);
-  const written = useRef(value);
+  // What was last written here, and where the cursor was.
+  const last = useRef({
+    text: value,
+    offset: cursorOffset
+  });
   const write = (text: string) => {
-    written.current = text;
+    last.current.text = text;
     onChange(text);
   };
   // On every commit: a marker can go in the one that brought it, and `value` is
   // then what it was. Text not written here is a marker gone back.
   useLayoutEffect(() => {
-    const kept = value === written.current ? cursorOffset : cursorAfterLoss(written.current, value, cursorOffset);
-    written.current = value;
-    const offset = cursorOutOfMarkers(value, kept);
+    const kept = value === last.current.text ? cursorOffset : cursorAfterLoss(last.current.text, value, cursorOffset);
+    const offset = cursorOutOfMarkers(value, kept, last.current.offset);
+    last.current = {
+      text: value,
+      offset
+    };
     if (offset !== cursorOffset) setCursorOffset(offset);
   });
   // While a note is typed, Esc belongs to it: it would cancel the whole turn.
