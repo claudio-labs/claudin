@@ -1,6 +1,6 @@
 ---
 name: transcript-search-enter-before-count-drops-query
-description: ctrl+o transcript `/` search — Enter before the match count arrives drops the query; open. The 0-count-over-visible-matches cause is fixed
+description: "ctrl+o transcript `/` search: Enter before the match count arrives drops the query; open"
 type: project
 paths:
   - src/agent/repl/ui/REPLTranscriptView.tsx

@@ -69,8 +69,8 @@ deliberate safety margin. The `head_limit` suppression is expensive (it holds
 
 Two traps this work exposed, both live outside the Grep code:
 - **`buildTool` wrapped Grep in a 30s result cache keyed on input alone**, so
-  three tests silently asserted against a cached result. #437 removes that cache
-  ([[stale-grep-glob-from-result-cache]]).
+  three tests silently asserted against a cached result. #437 removed that cache
+  ([[tool-result-cache-removed]]).
 - **Importing anything from `GrepTool.ts` in a script hits the GrepTool ↔
   GlobTool/UI cycle** ("Cannot access 'GrepTool' before initialization"). That
   is why `buildSymbolsOutput` now lives in its own `symbolsOutput.ts`.
@@ -127,19 +127,17 @@ the demand: 2,569 range reads vs 1,318 full, 192 outline, 117 symbol; 33.3% of
 path-instances are read ≥2×, 141 read ≥5×, tail at 20×; 248 results (5.9%) came
 back as an auto-outline.
 
-What exists today, verified in code: the dedup gate at
-`FileReadTool.ts:816-824` fires ONLY on `existingState && !isPartialView &&
-offset !== undefined && view === undefined && symbol === undefined` plus an
-exact `offset`/`limit` match and `mtimeMs === timestamp`, returning
-`{type:'file_unchanged'}` with `noResultCache` (`:918-929`). The slice-walk case
-— a different range against a prior range — is **telemetry only, explicitly no
-behavior change** (`:1124-1141`), and that is exactly the 22.9% bucket.
+What exists today (re-read 2026-12-30): the dedup gate in `FileReadTool.ts`
+fires ONLY for an entry a Read wrote (`offset` set, not `isPartialView`, not
+`dedupExempt`), with no `view`, `symbol` or `encoding`, on an exact
+`offset`/`limit` match and an unchanged mtime, and returns
+`{type:'file_unchanged'}`. A different range of the same file always gets its
+body, and that is exactly the 22.9% bucket.
 Constraints any delta reply must clear: gate on `getClippedIds()` like
-`GitTool/delta.ts:303`; `isPartialView: true` REFUSES Edit/Write/apply_patch/
-NotebookEdit, so a delta must be modelled as a real body or it blocks editing;
-`readFileState` is an LRU of 100 entries / 25 MB (`fileStateCache.ts:106,110`),
-so an eviction is indistinguishable from a first read; mtime is the only
-freshness signal.
+`GitTool/delta.ts`; `isPartialView: true` makes Write and NotebookEdit refuse,
+so a delta must be modelled as a real body or it blocks them; `readFileState`
+is an LRU of 500 entries with a byte cap (`fileStateCache.ts`), so an eviction
+is indistinguishable from a first read; mtime is the only freshness signal.
 
 ### D4 — Make the existing redirects actually fire (52k chars, effort S) — STILL OPEN
 Status 2026-09-24: since #244 the lanes advise instead of refusing, and they still

@@ -2,6 +2,7 @@
 name: headless-sync-plugin-install-broken-import
 description: A stale relative import hung headless -p under CLAUDIN_SYNC_PLUGIN_INSTALL (PR #57); TS2307 triage
 type: project
+verified: 2026-12-30
 ---
 
 `src/platform/headless/print/turnLoop.ts` imported `'../utils/plugins/loadPluginHooks.js'`, which

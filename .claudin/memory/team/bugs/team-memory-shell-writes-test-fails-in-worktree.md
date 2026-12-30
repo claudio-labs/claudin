@@ -2,6 +2,7 @@
 name: team-memory-shell-writes-test-fails-in-worktree
 description: teamMemoryShellWrites test fails in any linked worktree (team dir is the main checkout's); open
 type: project
+verified: 2026-12-30
 paths:
   - src/tools/BashTool/teamMemoryShellWrites.test.ts
 ---

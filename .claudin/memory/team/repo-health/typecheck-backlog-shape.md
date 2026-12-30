@@ -2,6 +2,7 @@
 name: typecheck-backlog-shape
 description: How to read the tsc backlog and the baseline ratchet; it reached zero and was hand-fixable after all
 type: project
+verified: 2026-12-30
 ---
 
 **Owns:** how to READ this repo's tsc backlog and the `typecheck:ci` ratchet —
@@ -79,11 +80,9 @@ Shape of the backlog, measured 2026-08-06 on branch `chore/repo-improvements`
   retired by declaring them, but only with all-`any` exports, and doing so buys
   no type safety — an unresolved import is already `any`. See
   [[missing-subsystems-retired-by-all-any-declarations]] for the current list,
-  which is wider than the obvious optional subsystems. It is also spread wider
-  than it was: the reorg dissolved `src/services/`, so the 87 declaration-only
-  modules now sit in every slice, led by `src/platform/` (23), `src/commands/`
-  (20) and `src/agent/` (13). Enumerate them by finding each `.d.ts` with no
-  `.ts`/`.tsx` sibling.
+  which is wider than the obvious optional subsystems. There were 87 such
+  modules after the 2026-08 reorg; the dead-code rounds left 14 (2026-12-30).
+  Enumerate them by finding each `.d.ts` with no `.ts`/`.tsx` sibling.
 - The rest are genuine mismatches, newly visible now that the central types
   resolve.
 

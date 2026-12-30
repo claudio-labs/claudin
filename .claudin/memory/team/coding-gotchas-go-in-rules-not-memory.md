@@ -8,9 +8,12 @@ In this repo, a durable **coding gotcha or invariant** belongs in a
 `.claudin/rules/*.md` file (auto-loaded when an edited file matches the rule's
 `paths`), NOT as a team memory. Team `memory/team/` is reserved for project state,
 decisions, and external references that are not coding rules. Current rules
-(2026-09-24): `ink-tui.md` (forked Ink renderer), `cache.md` (prompt/tool-result
-cache), `testing.md` (mock leaks, known full-suite flakes, typecheck baseline,
-break-and-restore), `build-system.md` + `typescript-patterns.md`
+(2026-12-30): `ink-tui.md` (forked Ink renderer), `cache.md` (the prompt cache) with
+six companions that load on their own paths (`cache-loop`, `cache-relief`,
+`cache-sessions`, `cache-subagents`, `cache-read-gate`, `cache-claude-shim`),
+`testing.md` (mock leaks, known full-suite flakes, typecheck baseline,
+break-and-restore) with six more (`testing-ink`, `-mcp`, `-providers`, `-scripts`,
+`-toolchains`, `-types`), `build-system.md` + `typescript-patterns.md`
 (feature()/`--compile` constraints), `code-design.md` (seams, read before write),
 `search-strategy.md` (module map), and `git-conventions.md`, the one rule with no
 `paths`, so always-on. `agent-safety.md` was deleted on 2026-09-24

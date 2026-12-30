@@ -2,6 +2,7 @@
 name: opencode-sst-feature-gap-reference
 description: Port-candidate backlog from the SST opencode monorepo (scouted 2026-06-24), not the openclaude fork
 type: reference
+verified: 2026-12-30
 ---
 
 **Tree moved (verified 2026-11-12):** `packages/opencode/src` was deleted in `44b6938b2a` (2026-07-20). The code now lives in `packages/core/src` (session, permission, tool/plugin, snapshot), `packages/ai` (provider-error, cache protocols), `packages/cli` (acp) and `packages/tui`. Every `path:line` below is pre-move; read it with `git show 44b6938b2a^:<path>`. Since the move: `doom_loop` and `prune` are gone from the runtime, the LSP runtime is gone (edit carries a TODO), formatter-on-write survives (`core/src/file-write.ts:84-89`). Already in claudin: `invalid`, spill-to-disk, single-flight OAuth refresh, sub-agent resume.

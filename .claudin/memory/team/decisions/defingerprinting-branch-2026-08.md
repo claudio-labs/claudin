@@ -4,6 +4,7 @@ description: feat/claudin-identity stripped upstream identity from wire, bundle,
 type: project
 scope: identity — wire headers, env vars, MCP client info
 impact: functional
+verified: 2026-12-30
 ---
 
 **Decision:** `feat/claudin-identity` (2026-08-15, 12 commits) removed upstream identity along

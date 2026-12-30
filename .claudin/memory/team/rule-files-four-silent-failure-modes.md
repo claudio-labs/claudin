@@ -2,6 +2,7 @@
 name: rule-files-four-silent-failure-modes
 description: "A .claudin/rules/ file can fail silently four ways: inert, unconditional, wrong fenced facts, drift"
 type: project
+verified: 2026-12-30
 ---
 
 Rule files are injected into context with **no validation of any kind** — no zod

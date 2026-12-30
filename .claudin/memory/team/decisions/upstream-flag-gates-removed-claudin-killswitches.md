@@ -4,6 +4,7 @@ description: All 94 upstream flag gates inlined 2026-09-25; six flipped-on featu
 type: project
 scope: every former upstream flag read site; src/platform/analytics/ (deleted)
 impact: structural
+verified: 2026-12-30
 ---
 
 **Decision:** every upstream remote-flag gate (GrowthBook keys under Claude

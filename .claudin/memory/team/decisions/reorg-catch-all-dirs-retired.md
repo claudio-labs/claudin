@@ -4,6 +4,7 @@ description: The 2026-08 reorg replaced seven catch-all dirs with feature slices
 type: project
 scope: architecture
 impact: structural
+verified: 2026-12-30
 ---
 
 **Decision:** Branch `refactor/screaming-arch`, 2026-08-14/15, 21 commits, ~3.5k files. The
@@ -43,16 +44,11 @@ sibling gate that resolves every `mock.module` specifier is
 
 **Two things the reorg did NOT establish, so don't cite them as invariants:**
 
-- `src/shared/` is not a leaf layer. **Superseded 2026-09-21:** the ratchet that
-  paragraph asked for exists now. `moduleBoundaries.test.ts` counts the imports
-  reaching *up* out of `src/shared/` into a slice and fails above **131** — a
-  ceiling, not a target, so it only goes down. The four cheapest offenders moved
-  out the same day (`constants/outputStyles.ts` → `agent/outputStyles/`,
-  `fs/notebook.ts` → `tools/shared/`, `completionCache.ts` and `cleanup.ts` →
-  `platform/`). Left deliberately, on importer count: `tokenEstimation.ts` (13
-  upward, 44 importers, 19 of them relative from `scripts/bench/`) and
-  `proc/Shell.ts` (12 upward, 41 importers, 4 benches naming its path as a
-  string).
+- `src/shared/` is not a leaf layer. Since 2026-09-21 `moduleBoundaries.test.ts`
+  counts the imports reaching *up* out of it into a slice and fails above a
+  ceiling that only goes down: 131 then, **97** since the 2026-12 round moved
+  seventeen subsystems to their owners, `tokenEstimation.ts` and `proc/Shell.ts`
+  among them ([[slice-ownership-round-2026-12]]).
 - The names that sound leaf-level collected the most. `constants/` held the
   entire system prompt (2.5k lines, now `src/agent/prompts/`) and `types/` held
   `Tool`'s own type surface. Treat "it's just constants" as a warning sign.

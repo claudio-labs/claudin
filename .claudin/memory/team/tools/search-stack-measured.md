@@ -22,8 +22,9 @@ worth it since it is what makes a truncated 100-path list useful.
 **no cache of any kind** (pure function, re-reads and re-scans on every Grep
 symbols call, every Read outline, every Rename). GrepTool symbols mode caps at 50
 files and reads each whole: measured 17.8 ms on 50 random files, **188 ms on the 50
-largest** — repeated identically on the next call. RenameTool's `discoveryMemo`
-(60 s TTL, mtime+size stamps) is the only memo and is Rename-only.
+largest** — repeated identically on the next call. Refactor's `discoveryMemo`
+(`rename/findSites.ts`, 60 s TTL, mtime+size stamps) is the only memo, and only
+a rename uses it.
 
 **Why:** the real gap is not speed, it is that no tool answers "where is symbol X
 defined" repo-wide. Read's `symbol=` is file-scoped (`file_path` required).
@@ -34,7 +35,7 @@ has `goToDefinition`/`findReferences`/`workspaceSymbol`, but servers come
 (`src/platform/lsp/config.ts:48-51`), so for a default user the tool is permanently
 present and permanently returns `LSP_UNAVAILABLE_MESSAGE`. `workspaceSymbol` also
 requires a `filePath` anyway. The accidental best repo-wide identifier lookup is
-`Rename mode:"preview"` — a rename tool used as a query.
+a Refactor rename with `mode: "preview"` — a rename tool used as a query.
 
 **How to apply:** don't optimize the ripgrep layer, it is already optimal. Before
 proposing a symbol *index*, re-read [[repo-map-rejected-orientation-measured]] and
@@ -44,8 +45,9 @@ measured data, so the bar is a measurement, not an argument.
 **CORRECTION 2026-08-12, same day.** This memory originally named two candidates —
 an mtime-keyed scanSymbols cache, and a first-class definition lookup. A census of
 528 transcripts / 280 sessions killed both, and found the real defect. See
-[[outline-blind-to-nested-members]]: the cache has no work to do (the 60 s
-tool-result cache already absorbs all but 5.5% of repeat scans), LSPTool is the
+[[outline-blind-to-nested-members]]: the cache has no work to do (repeats are too
+rare and too cheap, measured again when #437 took the tool-result cache out:
+[[tool-result-cache-removed]]), LSPTool is the
 wrong surface (0 calls ever, and it is
 a *deferred* tool), and a definition lookup built on today's scanner returns "no
 definition" for 35 of the 60 most-grepped identifiers because the scanner cannot see

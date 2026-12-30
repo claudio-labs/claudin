@@ -37,6 +37,10 @@ clips rewrote ~800k each for $142, and 400 sub-agent 5m-TTL expiries cost $592).
   decision and depends on the model obeying.
 - "Clip only if the clip reaches the target, otherwise compact". Real-vs-estimate unit noise
   would compact on a clip 2% short of the target.
+- Pinging the main thread's 1h tier too. Two simulations, neither built. Over 10-25..30 a ping every
+  55 min would have saved 6 of 9 idle rewrites ($13.9), but a prefix kept warm never gets its idle-gap
+  clip, so later calls read the longer context ($13.5). Over 11-04..11 it came to +$1.5 a week at Opus
+  5.5 prices and +$9 at Fable 5.2's (`scripts/bench/tokens/keepalive-sim.ts`).
 
 **Evidence:**
 - Break-probe spec `scripts/migrations/probes/cacheCensus20261009.json`: 16 probes red, the

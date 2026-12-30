@@ -2,7 +2,12 @@
 name: missing-subsystems-retired-by-all-any-declarations
 description: All-any declarations retire ~107 TS2307 for 70 modules this fork lacks; concrete shapes were worse
 type: project
+verified: 2026-12-30
 ---
+
+**Where it stands (2026-12-30):** 14 of these declarations are left. The dead-code rounds of 2026-09 deleted the
+rest with the commands and subsystems that imported them, so most paths below are history. The two lessons hold: `any`
+is what keeps tsc quiet, and a stub that answers `() => null` can hang whatever waits on it.
 
 `tsc` reports ~107 TS2307 ("cannot find module") against 70 relative paths that
 do not exist in this fork: most of `src/platform/server/`, and all of `src/platform/daemon/`,
@@ -32,8 +37,8 @@ Two consequences matter more than the win:
 it was ("every call site is behind a `feature()` flag that is off, so the stub is
 never reached"). Measured across the 85: 9 call sites are type-only (erased at
 emit), ~57 are `await import()` on gated paths, and **19 are eager value imports
-in `src/commands/commands.ts`** that genuinely do hit the `() => null` stub at runtime —
-which is exactly why `/upgrade` and `/extra-usage` hang (see
+in `src/commands/commands.ts`** that genuinely did hit the `() => null` stub at runtime —
+which is exactly why `/upgrade` and `/extra-usage` hung until they were removed (see
 [[upsell-commands-missing-login]]). A generator cannot assert "never reached at
 runtime" per file; do not let it.
 

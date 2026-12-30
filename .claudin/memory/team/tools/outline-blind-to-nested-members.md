@@ -27,9 +27,9 @@ noise". (That assertion lived in `scanSymbols.test.ts` until the 2026-09-19
 split; the 3322-line test is now 15 siblings under `codeOutline/`.)
 
 Two claims from round 1 that the census killed are still dead: a `scanSymbols`
-cache (the tool-result cache already covers it — only 5.5% of scans fall outside
-the 60 s TTL) and LSPTool as a definition-lookup surface (0 calls ever, and it
-is `shouldDefer`).
+cache (repeats are too rare and too cheap to pay for one, measured again when the
+tool-result cache went: [[tool-result-cache-removed]]) and LSPTool as a
+definition-lookup surface (0 calls ever, and it is `shouldDefer`).
 
 ## Round 2 — the precision defect nobody was looking for
 

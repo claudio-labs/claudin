@@ -2,6 +2,7 @@
 name: mechanical-rewrites-skip-producers
 description: Repo-wide path rewrites skip producers, rewrite records, leave prose pointers (2026-08 reorg, all 3)
 type: feedback
+verified: 2026-12-30
 ---
 
 A repo-wide mechanical rewrite (path alias migration, directory reorg) walks

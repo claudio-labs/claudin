@@ -1,6 +1,6 @@
 ---
 name: inline-fullreset-per-message
-description: "In-place repaint: a frame that fits takes it only when known to be on the last rows (#182, #304, #440); how to prove a log-update.ts change"
+description: "In-place repaint: when a frame takes it, and how to prove a log-update.ts change (#182, #304, #440)"
 type: project
 ---
 
