@@ -69,6 +69,7 @@ export function useWorkspaceDiff(
             name: basename(root),
             branch,
             files: result ? gitDiffResultToFiles(result, hunks) : [],
+            unread: !result || result.isPartial,
             hunks,
           }
         }),

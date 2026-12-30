@@ -470,17 +470,10 @@ export type GitFileStatus = {
   untracked: string[]
 }
 
-export const getFileStatus = async (cwd?: string): Promise<GitFileStatus> => {
-  const args = ['--no-optional-locks', 'status', '--porcelain']
-  const { stdout } = cwd
-    ? await execFileNoThrowWithCwd(gitExe(), args, {
-        cwd,
-        timeout: 5000,
-        preserveOutputOnError: false,
-      })
-    : await execFileNoThrow(gitExe(), args, {
-        preserveOutputOnError: false,
-      })
+export const getFileStatus = async (): Promise<GitFileStatus> => {
+  const { stdout } = await execFileNoThrow(gitExe(), ['--no-optional-locks', 'status', '--porcelain'], {
+    preserveOutputOnError: false,
+  })
 
   const tracked: string[] = []
   const untracked: string[] = []
@@ -518,23 +511,23 @@ export const getChangedPaths = async (cwd: string): Promise<string[]> => {
     timeout: 5000,
     preserveOutputOnError: false,
   })
-  return parsePorcelainZ(stdout).map(path => join(root, path))
+  return parsePorcelainZ(stdout).map(({ path }) => join(root, path))
 }
 
 const RENAMED_OR_COPIED = new Set(['R', 'C'])
 
-/** The paths of `git status --porcelain -z` output, as git prints them. */
-export function parsePorcelainZ(stdout: string): string[] {
+/** The paths of `git status --porcelain -z` output, as git prints them, each with its two letters. */
+export function parsePorcelainZ(stdout: string): { letters: string; path: string }[] {
   const fields = stdout.split('\0')
-  const paths: string[] = []
+  const files: { letters: string; path: string }[] = []
   for (let i = 0; i < fields.length; i++) {
     const entry = fields[i]!
     // `XY path`: two status letters and a space.
     if (entry.length < 4) continue
-    paths.push(entry.slice(3))
+    files.push({ letters: entry.slice(0, 2), path: entry.slice(3) })
     if (RENAMED_OR_COPIED.has(entry[0]!) || RENAMED_OR_COPIED.has(entry[1]!)) i++
   }
-  return paths
+  return files
 }
 
 export const getWorktreeCount = async (): Promise<number> => {

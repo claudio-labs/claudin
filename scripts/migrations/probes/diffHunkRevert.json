@@ -27,7 +27,7 @@
     {
       "name": "review UX: staged is refused before the question",
       "source": "src/vcs/diff/ui/DiffDialog.tsx",
-      "find": "    if (await hasStagedChanges(root, selected.file.path)) {\n",
+      "find": "    if (held) {\n",
       "replace": "    if (false) {\n"
     },
     {
@@ -38,8 +38,8 @@
     },
     {
       "name": "a file with staged changes is refused",
-      "find": "  if (await hasStagedChanges(repoRoot, file.path, run)) {\n",
-      "replace": "  if (false) {\n"
+      "find": "  if (held) return { ok: false, reason: held }\n",
+      "replace": ""
     },
     {
       "name": "the hunk must still be in a fresh diff",

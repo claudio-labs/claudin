@@ -52,8 +52,9 @@ export function renderDiffRows(
           fileContent ?? null,
         ).render(theme, width, false)
       : null
-    if (lines) rows.push(...lines)
-    else for (const raw of segment.hunk.lines) rows.push(raw)
+    // One at a time: a call takes only so many arguments, and a long file has
+    // more rows than that.
+    for (const row of lines ?? segment.hunk.lines) rows.push(row)
   }
   return rows
 }

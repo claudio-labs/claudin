@@ -1,7 +1,5 @@
-// The explorer's pane keys on macOS. ExplorerDialog has no render harness (it
-// drives the workspace scan and the highlighter), so its wiring is pinned on
-// the source text, as DiffDialog's is. The bindings themselves are tested in
-// keybindings/defaultBindings.test.ts.
+// The explorer's pane keys on macOS, pinned on the source text as DiffDialog's
+// are. The bindings themselves are tested in keybindings/defaultBindings.test.ts.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -16,7 +14,7 @@ describe('ExplorerDialog pane keys', () => {
   test('the pane keys are Explorer actions, off while an overlay has the keys', () => {
     expect(source).toContain("      'explorer:focusEditor': () => {\n")
     expect(source).toContain("      'explorer:focusTree': () => {\n")
-    expect(source).toContain("    { context: 'Explorer', isActive: !prompt && !confirmDelete && !fuzzy },\n")
+    expect(source).toContain("    { context: 'Explorer', isActive: !prompt && !confirmDelete && !leaving && !fuzzy },\n")
     expect(source).not.toContain('key.ctrl && key.rightArrow')
     expect(source).not.toContain('key.ctrl && key.leftArrow')
     expect(source).not.toContain('readPaneChord')

@@ -11,6 +11,7 @@
 import type { DiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
 import { buildTreeRows, type TreeRow } from 'src/vcs/diff/ui/fileTree.js'
 import type { RepoGroup } from 'src/vcs/diff/ui/types.js'
+import type { Theme } from 'src/terminal/theme/theme.js'
 import { basename, relative, resolve } from 'path'
 
 /** Wrap a flat list of project-relative paths as one synthetic RepoGroup. */
@@ -57,34 +58,45 @@ export function collapseKeyOf(row: TreeRow): string | null {
 export const CHANGED_GROUP_KEY = '\u0000explorer-changed'
 
 /**
- * A changed file tagged with the repo it came from. The workspace scan picks up
- * nested repos, so a changed file's OWN root — not the explorer's cwd — is what
- * opens/renames/deletes it, and `label` (its path as seen from the explorer
- * root) is what keeps same-named files apart in the flat list and what matches
- * the project tree's keys for status tinting.
+ * A changed file as the explorer names it: by the path that leads to it from
+ * the explorer root, which every action resolves against, whatever repo it is
+ * in. `label` is what the flat list shows.
  */
 export type ChangedEntry = { file: DiffFile; root: string; label: string }
 
-/** Path of `path` (relative to `repoRoot`) as seen from the explorer root. */
-function labelFor(explorerRoot: string, repoRoot: string, path: string): string {
-  const rel = relative(explorerRoot, resolve(repoRoot, path))
-  // A workspace root outside the cwd (e.g. `/add-dir`) has no sane relative
-  // form — name it by its repo folder instead of a `../../..` chain.
-  return rel && !rel.startsWith('..') ? rel : `${basename(repoRoot)}/${path}`
-}
-
-/** Flatten every repo group's changed files into root-tagged, labelled entries. */
+/** Flatten every repo group's changed files, named from the explorer root. */
 export function collectChangedFiles(
   explorerRoot: string,
   groups: RepoGroup[],
 ): ChangedEntry[] {
   return groups.flatMap(g =>
-    g.files.map(file => ({
-      file,
-      root: g.root,
-      label: labelFor(explorerRoot, g.root, file.path),
-    })),
+    g.files.map(file => {
+      const path = relative(explorerRoot, resolve(g.root, file.path))
+      return {
+        file: { ...file, path },
+        root: explorerRoot,
+        // Not inside the explorer root, the repo's folder says more than a
+        // `../../..` chain, or than nothing for a file the root itself replaced.
+        label: path === '' || path.startsWith('..') ? `${basename(g.root)}/${file.path}` : path,
+      }
+    }),
   )
+}
+
+/**
+ * Git status → tint (modified amber, new/untracked green, renamed blue). These
+ * must be THEME keys: `colorize` only understands theme values (`ansi:*`,
+ * `#hex`, `rgb()`, `ansi256()`), so a bare `'yellow'` silently renders
+ * uncolored.
+ */
+function tintOf(f: DiffFile): keyof Theme {
+  if (f.isUntracked || f.isNewFile) return 'success'
+  return f.renamedFrom ? 'suggestion' : 'warning'
+}
+
+/** The tint of each changed file, by the path its rows go by. */
+export function tintByPath(entries: ChangedEntry[]): Map<string, keyof Theme> {
+  return new Map(entries.map(e => [e.file.path, tintOf(e.file)]))
 }
 
 /**

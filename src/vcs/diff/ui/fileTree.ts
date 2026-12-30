@@ -1,7 +1,7 @@
 import type { StructuredPatchHunk } from 'diff'
 import { basename } from 'path'
 import type { DiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
-import { plural } from 'src/shared/text/stringUtils.js'
+import { changedFilesText } from 'src/vcs/diff/ui/changeCount.js'
 import type { RepoGroup } from 'src/vcs/diff/ui/types.js'
 
 /**
@@ -201,10 +201,7 @@ export function buildTreeRows(
         kind: 'group',
         key: group.root,
         name: group.name,
-        meta: `${group.files.length} ${plural(
-          group.files.length,
-          'file',
-        )} changed`,
+        meta: changedFilesText(group.files.length, group.unread),
         branch: group.branch,
         repoIndex: repoIndex++,
         collapsed: groupCollapsed,

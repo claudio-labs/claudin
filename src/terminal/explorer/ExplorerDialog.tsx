@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, statSync, unlinkSync } from 'fs'
+import { existsSync, mkdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import { basename, dirname, resolve } from 'path'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js'
@@ -6,7 +6,6 @@ import {
   clearFileSuggestionCaches,
   getProjectFilePaths,
 } from 'src/terminal/prompt-suggestion/fileSuggestions.js'
-import type { DiffFile } from 'src/vcs/diff/hooks/useDiffData.js'
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js'
 import { useWorkspaceDiff } from 'src/vcs/diff/hooks/useWorkspaceDiff.js'
 import { Box, Text, useInput, useTheme } from 'src/terminal/ink.js'
@@ -15,8 +14,9 @@ import type {
   LocalJSXCommandOnDone,
 } from 'src/shared/types/command.js'
 import type { TreeRow } from 'src/vcs/diff/ui/fileTree.js'
+import { findGitRoot } from 'src/vcs/git/git.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { writeFileSyncAndFlush, writeTextContent } from 'src/shared/fs/file.js'
+import { writeTextContent } from 'src/shared/fs/file.js'
 import { readFileSyncWithMetadata } from 'src/shared/fs/fileRead.js'
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js'
 import { focusKeyHint } from 'src/terminal/keybindings/focusKeyHint.js'
@@ -24,7 +24,7 @@ import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js'
 import { logError } from 'src/shared/log.js'
 import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import type { Color } from 'src/terminal/ink/styles.js'
-import { getTheme, type Theme, themeColorToAnsi } from 'src/terminal/theme/theme.js'
+import { getTheme, themeColorToAnsi } from 'src/terminal/theme/theme.js'
 import { Dialog } from 'src/terminal/design-system/Dialog.js'
 import { DiffFileList, INLINE_LIST_WIDTH } from 'src/vcs/diff/ui/DiffFileList.js'
 import { expectEditorHighlighter } from 'src/vcs/diff/structured/colorDiff.js'
@@ -41,6 +41,7 @@ import {
   insertNewline,
   insertText,
   leaveInsert,
+  markSaved,
   moveDown,
   moveLeft,
   moveLineEnd,
@@ -70,6 +71,7 @@ import {
   CHANGED_GROUP_KEY,
   collectChangedFiles,
   initialCollapsed,
+  tintByPath,
 } from 'src/terminal/explorer/tree.js'
 
 type Props = {
@@ -77,30 +79,9 @@ type Props = {
   context: LocalJSXCommandContext
 }
 
-/**
- * Git status → tint for the tree (modified amber, new/untracked green, renamed
- * blue). These must be THEME keys: `colorize` only understands theme values
- * (`ansi:*`, `#hex`, `rgb()`, `ansi256()`), so a bare `'yellow'` silently
- * renders uncolored.
- */
-const STATUS_COLORS: Record<string, keyof Theme> = {
-  modified: 'warning',
-  new: 'success',
-  untracked: 'success',
-  renamed: 'suggestion',
-}
-
-function statusOf(f: DiffFile): string {
-  if (f.isUntracked) return 'untracked'
-  if (f.isNewFile) return 'new'
-  if (f.renamedFrom) return 'renamed'
-  return 'modified'
-}
-
 type OpenFile = {
   relPath: string
   fullPath: string
-  root: string
   encoding: BufferEncoding
   lineEnding: 'LF' | 'CRLF'
   finalNewline: boolean
@@ -111,6 +92,13 @@ type OpenFile = {
 }
 
 const MAX_EDIT_BYTES = 2 * 1024 * 1024
+
+/**
+ * The unsaved edit of each folder an explorer is open on. The REPL takes the
+ * dialog off the screen without closing it, as ctrl+o does for the transcript,
+ * and mounts a new one after that, which finds the edit here.
+ */
+const unsavedEdits = new Map<string, { open: OpenFile; editor: EditorState }>()
 
 /** Top-aligned border title (mirrors DiffDialog.paneTitle). */
 function paneTitle(text: string): {
@@ -160,9 +148,13 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     () => new Set([CHANGED_GROUP_KEY]),
   )
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [focus, setFocus] = useState<'tree' | 'editor'>('tree')
-  const [open, setOpen] = useState<OpenFile | null>(null)
-  const [editor, setEditor] = useState<EditorState | null>(null)
+  const [focus, setFocus] = useState<'tree' | 'editor'>(() => (unsavedEdits.has(root) ? 'editor' : 'tree'))
+  const [open, setOpen] = useState<OpenFile | null>(() => unsavedEdits.get(root)?.open ?? null)
+  const [editor, setEditor] = useState<EditorState | null>(() => unsavedEdits.get(root)?.editor ?? null)
+  useEffect(() => {
+    if (open && editor?.dirty) unsavedEdits.set(root, { open, editor })
+    else unsavedEdits.delete(root)
+  }, [root, open, editor])
   const [treeMessage, setTreeMessage] = useState('')
   // `/` quick-open overlay state (null when closed).
   const [fuzzy, setFuzzy] = useState<{ query: string; selected: number } | null>(
@@ -172,14 +164,14 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   // both reuse the same typing handler and right-pane input line.
   const [prompt, setPrompt] = useState<
     | { kind: 'create'; value: string }
-    | { kind: 'rename'; from: string; root: string; value: string }
+    | { kind: 'rename'; from: string; value: string }
     | null
   >(null)
-  // Pending `d` delete confirmation for a file (null when not confirming).
-  const [confirmDelete, setConfirmDelete] = useState<{
-    relPath: string
-    root: string
-  } | null>(null)
+  // The file a pending `d` is about to delete (null when not confirming).
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  // An action that would drop the open file's unsaved edits, held back until
+  // the user says what happens to them (null when nothing is waiting).
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null)
   // Pending first key of a two-stroke chord (g for gg, d for dd, y for yy).
   const pendingOpRef = useRef<string | null>(null)
 
@@ -218,20 +210,19 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
 
   // Git status for tree tinting + the "Changed" quick-access group at the top.
   const workspace = useWorkspaceDiff(
-    useMemo(() => [root], [root]),
+    // The repo's own root, not the folder the explorer is open on: git names
+    // changed files from there, and `d` would delete a namesake in here.
+    useMemo(() => {
+      const repo = findGitRoot(root)
+      return repo ? [repo] : []
+    }, [root]),
     useMemo(() => [root], [root]),
   )
   const changedFiles = useMemo(
     () => collectChangedFiles(root, workspace.groups),
     [workspace.groups, root],
   )
-  const statusByPath = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const e of changedFiles) {
-      m.set(e.label, STATUS_COLORS[statusOf(e.file)] ?? 'warning')
-    }
-    return m
-  }, [changedFiles])
+  const statusByPath = useMemo(() => tintByPath(changedFiles), [changedFiles])
   const changedRows = useMemo<TreeRow[]>(
     () => buildChangedRows(changedFiles, collapsed),
     [changedFiles, collapsed],
@@ -254,7 +245,20 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     }
   }, [allRows.length, selectedIndex])
 
-  const close = (): void => onDone('Explorer closed', { display: 'system' })
+  /** Run `go`, which gives up the open buffer, asking first about unsaved edits. */
+  function leaveBuffer(go: () => void): void {
+    if (editor?.dirty) setLeaving({ go })
+    else go()
+  }
+
+  /** Closes for good: an edit still unsaved by now was given up. */
+  const finish: LocalJSXCommandOnDone = (...result) => {
+    unsavedEdits.delete(root)
+    onDone(...result)
+  }
+
+  const close = (): void =>
+    leaveBuffer(() => finish('Explorer closed', { display: 'system' }))
 
   /** Apply a pure editor transform, preserving the null guard. */
   const apply = (fn: (s: EditorState) => EditorState): void =>
@@ -277,11 +281,22 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       .catch(logError)
   }
 
-  function openFileAt(relPath: string, fileRoot: string): void {
+  function openFileAt(relPath: string): void {
     // Drop any half-typed tree chord (e.g. a lone 'g') so it can't leak into
     // the editor's chord handler and eat the first keystroke after focus moves.
     pendingOpRef.current = null
-    const fullPath = resolve(fileRoot, relPath)
+    // The file being edited is already open: go back to it as it is.
+    if (editor?.dirty && open?.fullPath === resolve(root, relPath)) {
+      setTreeMessage('')
+      setFocus('editor')
+      return
+    }
+    leaveBuffer(() => loadFile(relPath))
+  }
+
+  /** Read a file from disk into the editor, in place of the open one. */
+  function loadFile(relPath: string): void {
+    const fullPath = resolve(root, relPath)
     let st
     try {
       st = statSync(fullPath)
@@ -295,7 +310,6 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       setOpen({
         relPath,
         fullPath,
-        root: fileRoot,
         encoding: 'utf8',
         lineEnding: 'LF',
         finalNewline: true,
@@ -325,7 +339,6 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     setOpen({
       relPath,
       fullPath,
-      root: fileRoot,
       encoding: meta.encoding,
       lineEnding: meta.lineEndings,
       finalNewline: raw.endsWith('\n'),
@@ -336,6 +349,26 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     setEditor(createEditorState(raw))
     setTreeMessage('')
     setFocus('editor')
+  }
+
+  /** Create an empty file, with its folders, and open it ready to type. */
+  function createFile(relPath: string, fullPath: string): void {
+    // It may exist by now: saving the edits brought it back, or the agent wrote it.
+    if (existsSync(fullPath)) {
+      loadFile(relPath)
+      return
+    }
+    try {
+      mkdirSync(dirname(fullPath), { recursive: true })
+      writeFileSync(fullPath, '', { flag: 'wx' })
+      refreshFiles()
+    } catch (e) {
+      logError(e)
+      setTreeMessage(`Cannot create ${relPath}`)
+      return
+    }
+    loadFile(relPath)
+    setEditor(e => (e ? enterInsert(e, 'i') : e))
   }
 
   /** Write the buffer to disk. Returns a status message. */
@@ -378,7 +411,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       logError(e)
     }
     setOpen(o => (o ? { ...o, mtimeMs } : o))
-    setEditor(e => (e ? { ...e, dirty: false } : e))
+    apply(markSaved)
     const n = editor.lines.length
     return { ok: true, message: `"${open.relPath}" ${n}L written` }
   }
@@ -423,32 +456,28 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       setSelectedIndex(Math.max(0, allRows.length - 1))
     } else if (key.rightArrow || input === 'l') {
       if (!row) return
-      if (row.kind === 'file') openFileAt(row.file.path, row.root)
+      if (row.kind === 'file') openFileAt(row.file.path)
       else if (row.collapsed) toggleDir(row.key)
     } else if (key.leftArrow || input === 'h') {
       if (row && row.kind !== 'file' && !row.collapsed) toggleDir(row.key)
     } else if (key.return) {
       if (!row) return
-      if (row.kind === 'file') openFileAt(row.file.path, row.root)
+      if (row.kind === 'file') openFileAt(row.file.path)
       else toggleDir(row.key)
     } else if (input === '/') {
       setFuzzy({ query: '', selected: 0 })
     } else if (input === '@') {
-      // Mention the path as seen from the explorer root — a nested repo's file
-      // is `inner/site/index.html` here, not the repo-relative `site/index.html`.
-      if (row?.kind === 'file') mentionFile(row.label ?? row.file.path)
+      if (row?.kind === 'file') mentionFile(row.file.path)
     } else if (input === 'a') {
       setPrompt({ kind: 'create', value: createPrefill(row, root) })
     } else if (input === 'd') {
-      if (row?.kind === 'file')
-        setConfirmDelete({ relPath: row.file.path, root: row.root })
+      if (row?.kind === 'file') setConfirmDelete(row.file.path)
       else setTreeMessage('Select a file to delete')
     } else if (input === 'r') {
       if (row?.kind === 'file')
         setPrompt({
           kind: 'rename',
           from: row.file.path,
-          root: row.root,
           value: row.file.path,
         })
       else setTreeMessage('Select a file to rename')
@@ -470,27 +499,14 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
         return
       }
       if (prompt.kind === 'create') {
-        const exists = existsSync(res.fullPath)
         setPrompt(null)
-        if (!exists) {
-          try {
-            mkdirSync(dirname(res.fullPath), { recursive: true })
-            writeFileSyncAndFlush(res.fullPath, '', { encoding: 'utf8' })
-            refreshFiles()
-          } catch (e) {
-            logError(e)
-            setTreeMessage(`Cannot create ${res.relPath}`)
-            return
-          }
-        }
-        openFileAt(res.relPath, root)
-        // A brand-new empty file opens ready to type; an existing one stays in
-        // normal mode like any other open.
-        if (!exists) setEditor(e => (e ? enterInsert(e, 'i') : e))
+        // An existing file opens like any other.
+        if (existsSync(res.fullPath)) openFileAt(res.relPath)
+        else leaveBuffer(() => createFile(res.relPath, res.fullPath))
         return
       }
       // rename
-      const oldFull = resolve(prompt.root, prompt.from)
+      const oldFull = resolve(root, prompt.from)
       if (res.fullPath !== oldFull && existsSync(res.fullPath)) {
         setTreeMessage(`Target exists: ${res.relPath}`)
         setPrompt(null)
@@ -509,8 +525,15 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
         setTreeMessage(`Cannot rename ${prompt.from}`)
         return
       }
-      // Reopen under the new path so the editor's view stays coherent.
-      if (wasOpen) openFileAt(res.relPath, root)
+      if (!wasOpen) return
+      if (!editor?.dirty) {
+        loadFile(res.relPath)
+        return
+      }
+      // Unsaved edits go with the file: reading it again would drop them.
+      setOpen(o => (o ? { ...o, relPath: res.relPath, fullPath: res.fullPath } : o))
+      setTreeMessage('')
+      setFocus('editor')
       return
     }
     if (key.backspace || key.delete) {
@@ -529,8 +552,8 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       setConfirmDelete(null)
       return
     }
-    const { relPath, root: fileRoot } = confirmDelete
-    const fullPath = resolve(fileRoot, relPath)
+    const relPath = confirmDelete
+    const fullPath = resolve(root, relPath)
     setConfirmDelete(null)
     try {
       unlinkSync(fullPath)
@@ -545,7 +568,26 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   }
 
   function mentionFile(relPath: string): void {
-    onDone(undefined, { nextInput: `@${relPath} ` })
+    leaveBuffer(() => finish(undefined, { nextInput: `@${relPath} ` }))
+  }
+
+  /** Unsaved edits: `y` saves them and goes on, `n` drops them, any other key stays. */
+  function handleLeavingKey(input: string): void {
+    if (!leaving) return
+    setLeaving(null)
+    if (input === 'n' || input === 'N') {
+      leaving.go()
+      return
+    }
+    if (input !== 'y' && input !== 'Y') return
+    const res = save(false)
+    if (res.ok) {
+      leaving.go()
+      return
+    }
+    // Refused: back to the file, where the message says what can be done.
+    setEditor(e => (e ? { ...leaveInsert(e), command: '', message: res.message } : e))
+    setFocus('editor')
   }
 
   function handleEditorKey(input: string, key: KeyState): void {
@@ -736,7 +778,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     if (key.return) {
       const r = fuzzyResults[fuzzy?.selected ?? 0]
       setFuzzy(null)
-      if (r) openFileAt(r.path, root)
+      if (r) openFileAt(r.path)
       return
     }
     if (key.upArrow) {
@@ -777,13 +819,16 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
         setFocus('tree')
       },
     },
-    { context: 'Explorer', isActive: !prompt && !confirmDelete && !fuzzy },
+    { context: 'Explorer', isActive: !prompt && !confirmDelete && !leaving && !fuzzy },
   )
 
   useInput((input, key) => {
     const k = key as KeyState
+    // Only a bare letter answers a question: ctrl+y is not a yes.
+    const answer = k.ctrl || k.meta ? '' : input
     if (prompt) handlePromptKey(input, k)
-    else if (confirmDelete) handleConfirmDeleteKey(input)
+    else if (confirmDelete) handleConfirmDeleteKey(answer)
+    else if (leaving) handleLeavingKey(answer)
     else if (fuzzy) handleFuzzyKey(input, k)
     else if (focus === 'tree') handleTreeKey(input, k)
     else handleEditorKey(input, k)
@@ -827,7 +872,9 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     )
 
   const modeLine = (() => {
-    if (confirmDelete) return `Delete "${confirmDelete.relPath}"? (y/n)`
+    if (leaving)
+      return `Save changes to "${basename(open?.relPath ?? '')}"? (y save · n discard · esc stay)`
+    if (confirmDelete) return `Delete "${confirmDelete}"? (y/n)`
     if (prompt?.kind === 'create') return 'type name · enter create · esc cancel'
     if (prompt?.kind === 'rename') return 'new name · enter rename · esc cancel'
     if (fuzzy) return 'type to find · ↑/↓ select · enter open · esc cancel'
@@ -945,7 +992,7 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     >
       {projectLine}
       {body}
-      <Text dimColor italic>
+      <Text color={leaving ? 'warning' : undefined} dimColor={!leaving} italic={!leaving}>
         {modeLine}
       </Text>
     </Dialog>
