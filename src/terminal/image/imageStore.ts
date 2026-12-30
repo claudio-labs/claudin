@@ -106,6 +106,17 @@ export function getStoredImagePath(imageId: number): string | null {
 }
 
 /**
+ * The first id from `floor` on that no stored image has. An id names its file
+ * here, and the prompt and the dialogs each count on their own: without this
+ * check one writes over the other's image.
+ */
+export function nextFreeImageId(floor: number): number {
+  let id = floor
+  while (storedImagePaths.has(id)) id++
+  return id
+}
+
+/**
  * Clear the in-memory cache of stored image paths.
  */
 export function clearStoredImagePaths(): void {

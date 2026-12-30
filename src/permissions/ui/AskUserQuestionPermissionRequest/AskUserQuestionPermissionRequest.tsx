@@ -14,9 +14,10 @@ import { type CliHighlight, getCliHighlightPromise } from 'src/shared/text/cliHi
 import type { PastedContent } from 'src/platform/config/config.js';
 import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
 import { maybeResizeAndDownsampleImageBlock } from 'src/terminal/image/imageResizer.js';
-import { cacheImagePath, storeImage } from 'src/terminal/image/imageStore.js';
+import { cacheImagePath, nextFreeImageId, storeImage } from 'src/terminal/image/imageStore.js';
 import { logError } from 'src/shared/log.js';
 import { applyMarkdown } from 'src/shared/text/markdown.js';
+import { getNextImagePasteId, setImagePasteId } from 'src/agent/messages/imagePasteIds.js';
 import { isPlanModeInterviewPhaseEnabled } from 'src/agent/plans/planModeV2.js';
 import { getPlanFilePath } from 'src/agent/plans/plans.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
@@ -80,6 +81,7 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   const $ = _c(116);
   const {
     toolUseConfirm,
+    toolUseContext,
     onDone,
     onReject,
     highlight
@@ -173,27 +175,16 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
     t6 = $[15];
   }
   const [pastedContentsByQuestion, setPastedContentsByQuestion] = useState(t6);
-  const nextPasteIdRef = useRef(0);
+  const [firstImageId] = useState(() => getNextImagePasteId(toolUseContext.messages));
   let t7;
   if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
     t7 = function onImagePaste(questionText: string, base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, _sourcePath?: string) {
-      nextPasteIdRef.current = nextPasteIdRef.current + 1;
-      const pasteId = nextPasteIdRef.current;
-      const newContent: PastedContent = {
-        id: pasteId,
-        type: "image",
-        content: base64Image,
-        mediaType: mediaType || "image/png",
-        filename: filename || "Pasted image",
-        dimensions
-      };
-      cacheImagePath(newContent);
-      storeImage(newContent);
+      const newContent = keepPastedImage(firstImageId, base64Image, mediaType, filename, dimensions);
       setPastedContentsByQuestion(prev => ({
         ...prev,
         [questionText]: {
           ...(prev[questionText] ?? {}),
-          [pasteId]: newContent
+          [newContent.id]: newContent
         }
       }));
     };
@@ -603,6 +594,20 @@ function _temp2(contents: Record<number, PastedContent>) {
 function _temp(opt: QuestionOption) {
   return opt.preview;
 }
+/** Numbers a pasted image and writes its file where the transcript looks for it. */
+function keepPastedImage(firstId: number, base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions): PastedContent {
+  const image: PastedContent = {
+    id: nextFreeImageId(firstId),
+    type: 'image',
+    content: base64Image,
+    mediaType: mediaType || 'image/png',
+    filename: filename || 'Pasted image',
+    dimensions
+  };
+  cacheImagePath(image);
+  void storeImage(image);
+  return image;
+}
 async function convertImagesToBlocks(images: PastedContent[]): Promise<ImageBlockParam[] | undefined> {
   if (images.length === 0) return undefined;
   return Promise.all(images.map(async img => {
@@ -615,6 +620,7 @@ async function convertImagesToBlocks(images: PastedContent[]): Promise<ImageBloc
       }
     };
     const resized = await maybeResizeAndDownsampleImageBlock(block);
+    setImagePasteId(resized.block, img.id);
     return resized.block;
   }));
 }

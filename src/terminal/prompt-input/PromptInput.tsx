@@ -79,7 +79,7 @@ import type { PromptInputHelpers } from 'src/agent/handlePromptSubmit.js';
 import { extractDraggedFilePaths } from 'src/terminal/input/dragDropPaths.js';
 import { getImageFromClipboard, PASTE_THRESHOLD } from 'src/terminal/image/imagePaste.js';
 import type { ImageDimensions } from 'src/terminal/image/imageResizer.js';
-import { cacheImagePath, storeImage } from 'src/terminal/image/imageStore.js';
+import { cacheImagePath, nextFreeImageId, storeImage } from 'src/terminal/image/imageStore.js';
 import { isMacosOptionChar, MACOS_OPTION_SPECIAL_CHARS } from 'src/terminal/input/keyboardShortcuts.js';
 import { logError } from 'src/shared/log.js';
 import { isOpus1mMergeEnabled, modelDisplayString } from 'src/providers/model/model.js';
@@ -1148,7 +1148,10 @@ function PromptInput({
   }
   function onImagePaste(image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, sourcePath?: string) {
     onModeChange('prompt');
-    const pasteId = nextPasteIdRef.current++;
+    // A dialog's image takes its number after this count was read: the prompt
+    // is back on screen before the dialog's answer reaches `messages`.
+    const pasteId = nextFreeImageId(nextPasteIdRef.current);
+    nextPasteIdRef.current = pasteId + 1;
     const newContent: PastedContent = {
       id: pasteId,
       type: 'image',

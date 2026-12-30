@@ -30,7 +30,6 @@ import type {
   StopHookInfo,
 } from 'src/shared/types/message.js'
 import { recordFromVerdict } from 'src/permissions/toolPermission/permissionLogging.js'
-import { count } from 'src/shared/data/array.js'
 import { createAttachmentMessage } from 'src/agent/attachments/attachments.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import {
@@ -54,6 +53,7 @@ import {
   createToolResultStopMessage,
   createUserMessage,
 } from 'src/agent/messages/messages.js'
+import { imagePasteIdsOf } from 'src/agent/messages/imagePasteIds.js'
 import { withHookRewriteNote } from 'src/agent/messages/rejection.js'
 import type {
   PermissionDecisionReason,
@@ -143,18 +143,6 @@ export function classifyToolError(error: unknown): string {
     return 'Error'
   }
   return 'UnknownError'
-}
-
-function getNextImagePasteId(messages: Message[]): number {
-  let maxId = 0
-  for (const message of messages) {
-    if (message.type === 'user' && message.imagePasteIds) {
-      for (const id of message.imagePasteIds) {
-        if (id > maxId) maxId = id
-      }
-    }
-  }
-  return maxId + 1
 }
 
 export type MessageUpdateLazy<M extends Message = Message> = {
@@ -673,26 +661,10 @@ async function checkPermissionsAndCallTool(
       messageContent.push(...rejectContentBlocks)
     }
 
-    // Generate sequential imagePasteIds so each image renders with a distinct label
-    let rejectImageIds: number[] | undefined
-    if (rejectContentBlocks?.length) {
-      const imageCount = count(
-        rejectContentBlocks,
-        (b: ContentBlockParam) => b.type === 'image',
-      )
-      if (imageCount > 0) {
-        const startId = getNextImagePasteId(toolUseContext.messages)
-        rejectImageIds = Array.from(
-          { length: imageCount },
-          (_, i) => startId + i,
-        )
-      }
-    }
-
     resultingMessages.push({
       message: createUserMessage({
         content: messageContent,
-        imagePasteIds: rejectImageIds,
+        imagePasteIds: imagePasteIdsOf(rejectContentBlocks, toolUseContext.messages),
         toolUseResult: `Error: ${errorMessage}`,
         sourceToolAssistantUUID: assistantMessage.uuid,
         permissionDecision: deniedBy,
@@ -882,26 +854,10 @@ async function checkPermissionsAndCallTool(
         contentBlocks.push(...allowContentBlocks)
       }
 
-      // Generate sequential imagePasteIds so each image renders with a distinct label
-      let allowImageIds: number[] | undefined
-      if (allowContentBlocks?.length) {
-        const imageCount = count(
-          allowContentBlocks,
-          (b: ContentBlockParam) => b.type === 'image',
-        )
-        if (imageCount > 0) {
-          const startId = getNextImagePasteId(toolUseContext.messages)
-          allowImageIds = Array.from(
-            { length: imageCount },
-            (_, i) => startId + i,
-          )
-        }
-      }
-
       resultingMessages.push({
         message: createUserMessage({
           content: contentBlocks,
-          imagePasteIds: allowImageIds,
+          imagePasteIds: imagePasteIdsOf(allowContentBlocks, toolUseContext.messages),
           toolUseResult:
             toolUseContext.agentId && !toolUseContext.preserveToolUseResults
               ? undefined

@@ -6,6 +6,7 @@
 //
 // NOT a `.test` file — it exports helpers, it does not register tests.
 
+import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import * as React from 'react'
 
 import { AskUserQuestionPermissionRequest } from 'src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.js'
@@ -16,6 +17,7 @@ import {
   waitForCondition,
 } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { getCliHighlightPromise } from 'src/shared/text/cliHighlight.js'
+import type { Message } from 'src/shared/types/message.js'
 import { KeybindingSetup } from 'src/terminal/keybindings/KeybindingProviderSetup.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
@@ -29,11 +31,19 @@ export const KEY = {
   left: '\x1B[D',
   tab: '\t',
   space: ' ',
+  backspace: '\x7F',
+  ctrlV: '\x16',
 } as const
+
+/** What a terminal sends for a paste. A dropped file is a paste of its path, and
+ *  cmd+v with only an image on the clipboard is an empty one. */
+export const paste = (text: string): string => `\x1B[200~${text}\x1B[201~`
 
 export type AllowCall = {
   answers: Record<string, string>
   annotations?: Record<string, { preview?: string; notes?: string }>
+  /** What rides beside the tool result: the pasted images. */
+  contentBlocks?: ContentBlockParam[]
 }
 
 export type AskDialog = {
@@ -46,6 +56,7 @@ export type AskDialog = {
   waitForText: (text: string) => Promise<void>
   allowed: AllowCall[]
   rejected: Array<string | undefined>
+  rejectedBlocks: Array<ContentBlockParam[] | undefined>
   doneCount: () => number
   cleanup: () => Promise<void>
 }
@@ -63,14 +74,13 @@ export function question(over: Partial<Question> = {}): Question {
   }
 }
 
-export async function mountAskDialog(
-  questions: Question[],
-  options?: { columns?: number; mode?: 'default' | 'plan' },
-): Promise<AskDialog> {
-  // The dialog suspends on the shared highlighter promise, and a keystroke sent
-  // to the fallback is lost when the real body replaces it. Awaiting it is not
-  // enough: `use()` still suspends once on a promise React has not tracked, so
-  // mark it fulfilled the way React's own thenable tracking would.
+/**
+ * The dialog suspends on the shared highlighter promise, and a keystroke sent
+ * to the fallback is lost when the real body replaces it. Awaiting it is not
+ * enough: `use()` still suspends once on a promise React has not tracked, so
+ * mark it fulfilled the way React's own thenable tracking would.
+ */
+export async function settleHighlighter(): Promise<void> {
   const highlighter = getCliHighlightPromise() as Promise<unknown> & {
     status?: string
     value?: unknown
@@ -80,9 +90,17 @@ export async function mountAskDialog(
     highlighter.status = 'fulfilled'
     highlighter.value = value
   }
+}
+
+export async function mountAskDialog(
+  questions: Question[],
+  options?: { columns?: number; mode?: 'default' | 'plan'; messages?: Message[] },
+): Promise<AskDialog> {
+  await settleHighlighter()
 
   const allowed: AllowCall[] = []
   const rejected: Array<string | undefined> = []
+  const rejectedBlocks: Array<ContentBlockParam[] | undefined> = []
   let done = 0
 
   const toolUseConfirm = {
@@ -93,11 +111,12 @@ export async function mountAskDialog(
     permissionPromptStartTimeMs: 0,
     onUserInteraction() {},
     onAbort() {},
-    onAllow(updatedInput: AllowCall) {
-      allowed.push(updatedInput)
+    onAllow(updatedInput: AllowCall, _updates: unknown, _feedback?: string, contentBlocks?: ContentBlockParam[]) {
+      allowed.push({ ...updatedInput, contentBlocks })
     },
-    onReject(feedback?: string) {
+    onReject(feedback?: string, contentBlocks?: ContentBlockParam[]) {
       rejected.push(feedback)
+      rejectedBlocks.push(contentBlocks)
     },
     async recheckPermission() {},
   } as unknown as ToolUseConfirm
@@ -116,7 +135,7 @@ export async function mountAskDialog(
       <KeybindingSetup>
         <AskUserQuestionPermissionRequest
           toolUseConfirm={toolUseConfirm}
-          toolUseContext={{} as never}
+          toolUseContext={{ messages: options?.messages ?? [] } as never}
           onDone={() => {
             done++
           }}
@@ -156,6 +175,7 @@ export async function mountAskDialog(
     waitForText,
     allowed,
     rejected,
+    rejectedBlocks,
     doneCount: () => done,
     cleanup: mounted.cleanup,
   }
