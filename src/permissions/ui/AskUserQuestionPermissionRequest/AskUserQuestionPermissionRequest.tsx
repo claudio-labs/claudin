@@ -3,7 +3,7 @@ import React, { Suspense, use, useCallback, useMemo, useRef, useState } from 're
 import { useSettings } from 'src/platform/useSettings.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
-import { useTheme } from 'src/terminal/ink.js';
+import { Box, Text, useTheme } from 'src/terminal/ink.js';
 import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js';
 import { useAppState } from 'src/terminal/state/AppState.js';
 import type { AppState } from 'src/terminal/state/AppState.js';
@@ -21,6 +21,7 @@ import { isPlanModeInterviewPhaseEnabled } from 'src/agent/plans/planModeV2.js';
 import { getPlanFilePath } from 'src/agent/plans/plans.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
 import { convertImagesToBlocks, keepPastedImage } from 'src/permissions/ui/pastedImages.js';
+import { useDialogExit } from 'src/permissions/ui/useDialogExit.js';
 import type { AttachNoteImage } from 'src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.js';
 import { addImagePaths, type NoteImage, settleNoteImages } from 'src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.js';
 import { QuestionView } from 'src/permissions/ui/AskUserQuestionPermissionRequest/QuestionView.js';
@@ -178,6 +179,10 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   }
   const [pastedContentsByQuestion, setPastedContentsByQuestion] = useState(t6);
   const [firstImageId] = useState(() => getNextImagePasteId(toolUseContext.messages));
+  const {
+    isWaiting,
+    leave
+  } = useDialogExit();
   let t7;
   if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
     t7 = function onImagePaste(questionText: string, base64Image: string, mediaType?: string, filename?: string, dimensions?: ImageDimensions, _sourcePath?: string) {
@@ -294,7 +299,7 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   const handleCancel = t12;
   let t13;
   if ($[32] !== allImageAttachments || $[33] !== answers || $[34] !== isInPlanMode || $[35] !== metadataSource || $[36] !== onDone || $[37] !== questions || $[38] !== toolUseConfirm) {
-    t13 = async () => {
+    t13 = () => leave(async () => {
       const questionsWithAnswers = questions.map(q_1 => {
         const answer = answers[q_1.question];
         if (answer) {
@@ -309,9 +314,11 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
 
     Questions asked:\n${questionsWithAnswers}`;
       const imageBlocks = await convertImagesToBlocks(allImageAttachments);
-      onDone();
-      toolUseConfirm.onReject(feedback, imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
-    };
+      return () => {
+        onDone();
+        toolUseConfirm.onReject(feedback, imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
+      };
+    });
     $[32] = allImageAttachments;
     $[33] = answers;
     $[34] = isInPlanMode;
@@ -326,7 +333,7 @@ function AskUserQuestionPermissionRequestBody(t0: AskUserQuestionBodyProps) {
   const handleRespondToClaude = t13;
   let t14;
   if ($[40] !== allImageAttachments || $[41] !== answers || $[42] !== isInPlanMode || $[43] !== metadataSource || $[44] !== onDone || $[45] !== questions || $[46] !== toolUseConfirm) {
-    t14 = async () => {
+    t14 = () => leave(async () => {
       const questionsWithAnswers_0 = questions.map(q_2 => {
         const answer_0 = answers[q_2.question];
         if (answer_0) {
@@ -339,9 +346,11 @@ Stop asking clarifying questions and proceed to finish the plan with the informa
 
 Questions asked and answers provided:\n${questionsWithAnswers_0}`;
       const imageBlocks_0 = await convertImagesToBlocks(allImageAttachments);
-      onDone();
-      toolUseConfirm.onReject(feedback_0, imageBlocks_0 && imageBlocks_0.length > 0 ? imageBlocks_0 : undefined);
-    };
+      return () => {
+        onDone();
+        toolUseConfirm.onReject(feedback_0, imageBlocks_0 && imageBlocks_0.length > 0 ? imageBlocks_0 : undefined);
+      };
+    });
     $[40] = allImageAttachments;
     $[41] = answers;
     $[42] = isInPlanMode;
@@ -356,7 +365,7 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
   const handleFinishPlanInterview = t14;
   let t15;
   if ($[48] !== allImageAttachments || $[49] !== isInPlanMode || $[50] !== metadataSource || $[51] !== onDone || $[52] !== questionStates || $[53] !== questions || $[54] !== toolUseConfirm) {
-    t15 = async (answersToSubmit: Record<string, string>) => {
+    t15 = (answersToSubmit: Record<string, string>) => leave(async () => {
       const {
         notesByQuestion,
         images
@@ -389,9 +398,11 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
         })
       };
       const contentBlocks = await convertImagesToBlocks([...allImageAttachments, ...images].sort((a, b) => a.id - b.id));
-      onDone();
-      toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined);
-    };
+      return () => {
+        onDone();
+        toolUseConfirm.onAllow(updatedInput, [], undefined, contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined);
+      };
+    });
     $[48] = allImageAttachments;
     $[49] = isInPlanMode;
     $[50] = metadataSource;
@@ -520,6 +531,9 @@ Questions asked and answers provided:\n${questionsWithAnswers_0}`;
     t22 = $[77];
   }
   useKeybindings(t20, t22);
+  if (isWaiting) {
+    return <Box marginTop={1}><Text dimColor>Reading pasted images… · Esc to cancel</Text></Box>;
+  }
   if (currentQuestion) {
     let t23;
     if ($[78] !== currentQuestion.question) {

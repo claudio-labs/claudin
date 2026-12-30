@@ -4,7 +4,8 @@
     "src/permissions/ui/AskUserQuestionPermissionRequest/noteImages.test.ts",
     "src/permissions/ui/AskUserQuestionPermissionRequest/use-multiple-choice-state.test.ts",
     "src/tools/AskUserQuestionTool/optionNotes.test.ts",
-    "src/agent/repl/REPL.pastes.test.tsx"
+    "src/agent/repl/REPL.pastes.test.tsx",
+    "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.images.test.tsx"
   ],
   "source": "src/permissions/ui/AskUserQuestionPermissionRequest/AskUserQuestionPermissionRequest.tsx",
   "probes": [
@@ -105,33 +106,15 @@
       "replace": "  return file !== null;\n"
     },
     {
-      "name": "a drop loses the paths that are not an image",
-      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": " : path).join(' ');\n",
-      "replace": " : '').join(' ');\n"
-    },
-    {
       "name": "the cursor stays before what ctrl+v put in",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
       "find": "    setCursorOffset(cursorOffset + pasted.length);\n",
       "replace": ""
     },
     {
-      "name": "the cursor is left inside a path that comes back",
-      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "      if (!found) setCursorOffset(offset => Math.max(0, offset + typed.length - pasted.length));\n",
-      "replace": ""
-    },
-    {
       "name": "the external editor leaves the cursor where it was",
       "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
       "find": "    setCursorOffset(content.length);\n",
-      "replace": ""
-    },
-    {
-      "name": "what the external editor saved is lost",
-      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
-      "find": "    onChange(content);\n",
       "replace": ""
     },
     {
@@ -159,10 +142,70 @@
       "replace": "{false as boolean ? <>Enter or Esc"
     },
     {
-      "name": "a second Enter answers the next question",
+      "name": "the cursor is left inside a path that comes back",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    setCursorOffset(offset => offset > start ? Math.max(start, offset + value.length - before.length) : offset);\n",
+      "replace": ""
+    },
+    {
+      "name": "the cursor moves for a marker that was after it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "setCursorOffset(offset => offset > start ? ",
+      "replace": "setCursorOffset(offset => true as boolean ? "
+    },
+    {
+      "name": "what the external editor saved is lost",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "    write(content);\n",
+      "replace": ""
+    },
+    {
+      "name": "a drop loses the paths that are not an image",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "i === 0 ? gap : '') : path);\n",
+      "replace": "i === 0 ? gap : '') : '');\n"
+    },
+    {
+      "name": "a drop loses the space after it",
+      "source": "src/permissions/ui/AskUserQuestionPermissionRequest/NoteInput.tsx",
+      "find": "(SPACE_AFTER_RE.test(input) ? ' ' : '')",
+      "replace": "''"
+    },
+    {
+      "name": "a bracket in the name of a file breaks what is shown",
+      "source": "src/tools/AskUserQuestionTool/optionNotes.ts",
+      "find": ".*?\\.(?:png|jpe?g|gif|webp)\\]/gi",
+      "replace": ".*?\\.\\w+\\]/g"
+    },
+    {
+      "name": "an answer overtaken by another is sent too",
+      "source": "src/permissions/ui/useDialogExit.ts",
+      "find": "      if (isLast()) close()\n",
+      "replace": "      close()\n"
+    },
+    {
+      "name": "an answer given up on takes the next dialog with it",
+      "source": "src/permissions/ui/useDialogExit.ts",
+      "find": "      lastExit.current++\n",
+      "replace": ""
+    },
+    {
+      "name": "the dialog does not say it is waiting",
+      "source": "src/permissions/ui/useDialogExit.ts",
+      "find": "      if (isLast()) setIsWaiting(true)\n",
+      "replace": ""
+    },
+    {
+      "name": "the plan review is answered twice",
+      "source": "src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.tsx",
+      "find": "      await leave(async () => {\n",
+      "replace": "      await (async (prepare: () => Promise<() => void>) => (await prepare())())(async () => {\n"
+    },
+    {
+      "name": "the queue takes a dialog out by the id of its call",
       "source": "src/agent/repl/REPL.tsx",
-      "find": "queue.filter(({ toolUseID }) => toolUseID !== toolUseConfirmQueue[0]?.toolUseID)",
-      "replace": "queue.slice(1)"
+      "find": "setToolUseConfirmQueue(([_, ...tail]) => tail)",
+      "replace": "setToolUseConfirmQueue(queue => queue.filter(({ toolUseID }) => toolUseID !== toolUseConfirmQueue[0]?.toolUseID))"
     }
   ]
 }

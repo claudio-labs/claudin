@@ -10,7 +10,7 @@ paths:
 ---
 
 **Decision:** every AskUserQuestion option can carry its own note. `n` on the focused option opens a
-`Note on "<label>":` line between the list and the footer (Enter/Esc save, ctrl+g editor); the note
+`Note on "<label>":` line between the list and the footer (Enter/Esc save, ctrl+x ctrl+e editor); the note
 shows as `⎿ <note>` under the option's description, in the Review (Submit) tab and in the transcript.
 Preview questions switched too: their notes are per design now, no longer one per question.
 
@@ -47,6 +47,8 @@ imagem de exemplo"):
   `toolExecution`. Numbered by position, a deleted image shifted the labels and the transcript drew the
   wrong file.
 - "Chat about this" and "Skip interview" send no notes, so no note images either.
+- A dialog that sends images closes through `permissions/ui/useDialogExit.ts`. Two Enters used to close two
+  dialogs, and the request behind the second one was never answered.
 - Probes: `askUserQuestionImages.json` for the notes, `pasteNumbers.json` for the count.
 
 **Rejected:**
@@ -61,6 +63,8 @@ imagem de exemplo"):
 - Putting the image in the text once it was read, as the prompt does (#445 began so). A slow file wiped the
   note of another option, and Enter right after ctrl+v lost the image. Pasted text went through `onPaste`,
   which lost letters typed in the next 100 ms.
+- Taking a closed dialog off the REPL's queue by its `toolUseID`. Some providers number the calls of each
+  agent from 0, so answering one agent dropped the request of another.
 
 **Evidence:** session 2026-11-01 (plan `iterative-mixing-pudding`). Fixed alongside, own commits:
 the Other text was sent twice (as answer and again as `user notes`), and a multi-select Other

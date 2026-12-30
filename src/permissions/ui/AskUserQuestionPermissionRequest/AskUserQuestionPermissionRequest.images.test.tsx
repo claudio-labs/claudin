@@ -289,6 +289,16 @@ describe('AskUserQuestion dialog — an image in a note', () => {
     }
   })
 
+  test('a drop keeps the space the terminal types after it', async () => {
+    const dialog = await mountAskDialog([question()])
+    try {
+      await dialog.press('n', paste(`${red} `), ...'lo', KEY.enter)
+      await dialog.waitForText('⎿ [Image #1] lo')
+    } finally {
+      await dialog.cleanup()
+    }
+  })
+
   test('the external editor leaves the cursor past the marker, where typing goes on', async () => {
     const spies = [
       spyOn(editor, 'getExternalEditor').mockReturnValue('vim'),
@@ -321,17 +331,38 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
   }
   const RED_FILE = { base64: RED, mediaType: 'image/png', path: red }
 
-  test('is waited for by the answer, not by the note', async () => {
+  test('is waited for by the answer, not by the note, and the dialog says so', async () => {
     const reads = holdReads()
     const dialog = await mountAskDialog([question()])
     try {
       await dialog.press('n', 'x', KEY.ctrlV, KEY.enter)
       await dialog.waitForText('⎿ x [Image #1]')
       await dialog.press(KEY.enter)
-      expect(dialog.allowed).toEqual([])
+      await dialog.waitForText('Reading pasted images… · Esc to cancel')
+      // The answer is on its way: a key would change what it no longer reads.
+      await dialog.press(KEY.down, KEY.enter)
       reads.land(RED_FILE)
       const call = await waitForAllow(dialog)
+      expect(call.answers).toEqual({ 'Which one?': 'Alpha' })
       expect(sentImages(call.contentBlocks)).toEqual([RED])
+    } finally {
+      reads.restore()
+      await dialog.cleanup()
+    }
+  })
+
+  test('is sent once, with the last answer, when another is given before the dialog says so', async () => {
+    const reads = holdReads()
+    const dialog = await mountAskDialog([question()])
+    try {
+      await dialog.press('n', KEY.ctrlV, KEY.enter)
+      await dialog.waitForText('⎿ [Image #1]')
+      await dialog.press(KEY.enter + KEY.down + KEY.enter)
+      reads.land(RED_FILE)
+      const call = await waitForAllow(dialog)
+      expect(call.answers).toEqual({ 'Which one?': 'Beta' })
+      expect(dialog.allowed).toHaveLength(1)
+      expect(dialog.doneCount()).toBe(1)
     } finally {
       reads.restore()
       await dialog.cleanup()
@@ -376,6 +407,35 @@ describe('AskUserQuestion dialog — an image in a note that is still being read
       await dialog.cleanup()
     }
   })
+})
+
+describe('AskUserQuestion dialog — the cursor when no image is found', () => {
+  const missing = join(dir, 'missing.png')
+  for (const [when, before, after, note] of [
+    ['its marker was deleted', [...'hello', KEY.ctrlV, KEY.backspace, ...'wor'], [...'ld'], 'hello world'],
+    ['it had moved before the marker', [...'ab', KEY.ctrlV, KEY.left, KEY.left, KEY.left], ['c'], 'acb'],
+    ['the note was closed and opened again', [paste(missing), KEY.enter, 'n'], ['!'], `${missing}!`],
+  ] as const) {
+    test(`stays in its place: ${when}`, async () => {
+      const read = Promise.withResolvers<null>()
+      const spies = [
+        spyOn(imagePaste, 'getImageFromClipboard').mockReturnValue(read.promise),
+        spyOn(imagePaste, 'tryReadImageFromPath').mockReturnValue(read.promise),
+      ]
+      const dialog = await mountAskDialog([question()])
+      try {
+        await dialog.press('n', ...before)
+        read.resolve(null)
+        await waitForCondition(() => !dialog.frame().includes('[Image'), { label: 'the marker gone' })
+        await dialog.press(...after, KEY.enter, KEY.enter)
+        const call = await waitForAllow(dialog)
+        expect(call.annotations).toEqual({ 'Which one?': { notes: `"Alpha": ${note}` } })
+      } finally {
+        for (const spy of spies) spy.mockRestore()
+        await dialog.cleanup()
+      }
+    })
+  }
 })
 
 describe('AskUserQuestion dialog — a dialog image never takes a number in use', () => {

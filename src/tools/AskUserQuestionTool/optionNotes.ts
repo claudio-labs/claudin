@@ -4,7 +4,7 @@ import type { Question } from 'src/tools/AskUserQuestionTool/AskUserQuestionTool
 export type OptionNotes = Record<string, string>
 
 const WHITESPACE_RUN_RE = /\s+/g
-const IMAGE_WITH_PATH_RE = /(\[Image #\d+): .*?\.\w+\]/g
+const IMAGE_WITH_PATH_RE = /(\[Image #\d+): .*?\.(?:png|jpe?g|gif|webp)\]/gi
 
 /** A note as it is shown and sent: one line, whitespace runs collapsed. */
 export function normalizeNote(note: string): string {

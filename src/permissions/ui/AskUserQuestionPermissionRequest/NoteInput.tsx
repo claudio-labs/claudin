@@ -1,5 +1,5 @@
 import { isAbsolute } from 'path';
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { getExternalEditor } from 'src/shared/editor.js';
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js';
 import { asImageFilePath, getImageFromClipboard, type ImageWithDimensions, tryReadImageFromPath } from 'src/terminal/image/imagePaste.js';
@@ -28,6 +28,12 @@ type Props = {
   onAttachImage: AttachNoteImage;
 };
 const WORD_BEFORE_RE = /\S$/;
+const SPACE_AFTER_RE = /\s$/;
+function sharedStart(a: string, b: string): number {
+  let length = 0;
+  while (length < a.length && a[length] === b[length]) length++;
+  return length;
+}
 function isDroppedImage(path: string): boolean {
   const file = asImageFilePath(path);
   return file !== null && isAbsolute(file);
@@ -47,27 +53,34 @@ export function NoteInput({
   onAttachImage
 }: Props): React.ReactNode {
   const [cursorOffset, setCursorOffset] = useState(value.length);
+  const written = useRef(value);
+  const write = (text: string) => {
+    written.current = text;
+    onChange(text);
+  };
+  // Text this input did not write is a marker gone back to what was typed. The
+  // cursor stays where it was, or after what took the place of the marker.
+  useLayoutEffect(() => {
+    const before = written.current;
+    if (value === before) return;
+    written.current = value;
+    const start = sharedStart(before, value);
+    setCursorOffset(offset => offset > start ? Math.max(start, offset + value.length - before.length) : offset);
+  }, [value]);
   // While a note is typed, Esc belongs to it: it would cancel the whole turn.
   useRegisterOverlay('option-note');
   const gap = WORD_BEFORE_RE.test(value.slice(0, cursorOffset)) ? ' ' : '';
-  const attach = (image: PastedImage, typed: string, gapBefore = gap): string => {
-    const pasted = onAttachImage(image, typed, gapBefore);
-    void image.then(found => {
-      // The cursor stays after what took the place of the marker.
-      if (!found) setCursorOffset(offset => Math.max(0, offset + typed.length - pasted.length));
-    });
-    return pasted;
-  };
 
   // A dropped file is typed by the terminal as its path.
   const swapDroppedImages = (input: string): string => {
     const paths = splitPastedPaths(input).map(path => path.trim()).filter(Boolean);
     if (!isDroppedPathList(paths) || !paths.some(isDroppedImage)) return input;
-    return paths.map((path, i) => isDroppedImage(path) ? attach(tryReadImageFromPath(path), path, i === 0 ? gap : '') : path).join(' ');
+    const swapped = paths.map((path, i) => isDroppedImage(path) ? onAttachImage(tryReadImageFromPath(path), path, i === 0 ? gap : '') : path);
+    return swapped.join(' ') + (SPACE_AFTER_RE.test(input) ? ' ' : '');
   };
   const pasteFromClipboard = () => {
-    const pasted = attach(getImageFromClipboard(), '');
-    onChange(value.slice(0, cursorOffset) + pasted + value.slice(cursorOffset));
+    const pasted = onAttachImage(getImageFromClipboard(), '', gap);
+    write(value.slice(0, cursorOffset) + pasted + value.slice(cursorOffset));
     setCursorOffset(cursorOffset + pasted.length);
   };
   useKeybinding('chat:imagePaste', pasteFromClipboard, {
@@ -82,11 +95,11 @@ export function NoteInput({
       content
     } = await editPromptInEditor(value);
     if (content === null || content === value) return;
-    onChange(content);
+    write(content);
     setCursorOffset(content.length);
   }, {
     context: 'Chat',
     isActive: getExternalEditor() !== undefined
   });
-  return <TextInput value={value} onChange={onChange} placeholder={placeholder} columns={columns} cursorOffset={cursorOffset} onChangeCursorOffset={setCursorOffset} inputFilter={swapDroppedImages} onSubmit={onClose} onExit={onClose} focus={true} showCursor={true} disableEscapeDoublePress={true} />;
+  return <TextInput value={value} onChange={write} placeholder={placeholder} columns={columns} cursorOffset={cursorOffset} onChangeCursorOffset={setCursorOffset} inputFilter={swapDroppedImages} onSubmit={onClose} onExit={onClose} focus={true} showCursor={true} disableEscapeDoublePress={true} />;
 }

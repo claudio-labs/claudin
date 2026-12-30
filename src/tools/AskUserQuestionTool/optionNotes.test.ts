@@ -49,7 +49,7 @@ describe('noteLines', () => {
   })
 
   test('leaves out the path of an image, which is for the model', () => {
-    expect(noteLines('"Live": like [Image #1: /tmp/a [1] (2).png], not [Image #2]')).toEqual([
+    expect(noteLines('"Live": like [Image #1: /tmp/a [v1.2] (3).PNG], not [Image #2]')).toEqual([
       '"Live": like [Image #1], not [Image #2]',
     ])
   })

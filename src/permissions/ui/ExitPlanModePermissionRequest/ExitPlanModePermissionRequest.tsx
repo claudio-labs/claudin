@@ -36,6 +36,7 @@ import { type OptionWithDescription, Select } from 'src/terminal/custom-select/i
 import { Markdown } from 'src/terminal/markdown/Markdown.js';
 import { PermissionDialog } from 'src/permissions/ui/PermissionDialog.js';
 import { convertImagesToBlocks, keepPastedImage } from 'src/permissions/ui/pastedImages.js';
+import { useDialogExit } from 'src/permissions/ui/useDialogExit.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
 import { PermissionRuleExplanation } from 'src/permissions/ui/PermissionRuleExplanation.js';
 
@@ -129,6 +130,7 @@ export function ExitPlanModePermissionRequest({
   const [planFeedback, setPlanFeedback] = useState('');
   const [pastedContents, setPastedContents] = useState<Record<number, PastedContent>>({});
   const [firstImageId] = useState(() => getNextImagePasteId(toolUseContext.messages));
+  const { leave } = useDialogExit();
   const showClearContext = useAppState((s: AppState) => s.settings.showClearContextOnPlanAccept) ?? false;
   const usage = toolUseConfirm.assistantMessage.message.usage;
   const {
@@ -388,10 +390,14 @@ export function ExitPlanModePermissionRequest({
         return;
       }
 
-      const imageBlocks = await convertImagesToBlocks(imageAttachments);
-      onDone();
-      onReject();
-      toolUseConfirm.onReject(trimmedFeedback || (hasImages ? '(See attached image)' : undefined), imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
+      await leave(async () => {
+        const imageBlocks = await convertImagesToBlocks(imageAttachments);
+        return () => {
+          onDone();
+          onReject();
+          toolUseConfirm.onReject(trimmedFeedback || (hasImages ? '(See attached image)' : undefined), imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined);
+        };
+      });
     }
   }
   const editor = getExternalEditor();

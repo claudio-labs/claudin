@@ -83,6 +83,21 @@ describe('plan review — an image pasted with the feedback', () => {
     }
   })
 
+  test('is sent once when Enter is pressed twice', async () => {
+    const { fake, dialog } = await mountPlanReview()
+    try {
+      await dialog.press(paste(blue))
+      await dialog.waitForText('[Image #1]')
+      // The arrow between them only makes the two a key each, in one read.
+      await dialog.press(`${KEY.enter}\x1B[D${KEY.enter}`)
+      expect(await waitForReject(fake, dialog)).toBe('(See attached image)')
+      expect(fake.rejected).toHaveLength(1)
+      expect(dialog.doneCount()).toBe(1)
+    } finally {
+      await dialog.cleanup()
+    }
+  })
+
   test('a resumed conversation counts too, though its files are not in the store', async () => {
     const { dialog } = await mountPlanReview([createUserMessage({ content: 'look at [Image #4]', imagePasteIds: [4] })])
     try {

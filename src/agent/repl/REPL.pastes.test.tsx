@@ -190,16 +190,61 @@ describe('<REPL> an image pasted in a question\'s note', () => {
       repl.write(drop('red.png'))
       await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
       await repl.pressUntil(KEY.enter, f => !f.includes('Note on'), 'the note saved')
-      for (const calls of [1, 2]) {
-        repl.write(KEY.enter)
-        await repl.waitUntil(() => convert.mock.calls.length === calls, 'the answer on its way')
-      }
+      // The arrows between them only make the two a key each, in one read.
+      repl.write(KEY.enter + KEY.down + KEY.up + KEY.enter)
+      await repl.waitUntil(() => convert.mock.calls.length === 2, 'both answers on their way')
       converted.open()
       await repl.waitFor(f => f.includes('Which two?'), 'the second question')
       await repl.pressUntil(KEY.enter, f => f.includes('got both'), 'the answer')
     } finally {
       convert.mockRestore()
     }
+  }, 30_000)
+})
+
+describe('<REPL> the question after one whose answer was slow', () => {
+  test('is not answered by the one given up with Esc', async () => {
+    clearStoredImagePaths()
+    await settleHighlighter()
+    const read = gate()
+    const clipboard = spyOn(imagePaste, 'getImageFromClipboard').mockImplementation(async () => {
+      await read.promise
+      return { base64: RED, mediaType: 'image/png' }
+    })
+    env.model.next(askingTurn({ answer: 'got the first' }))
+    env.model.next(askingTurn({ asks: [ask('Which two?')], answer: 'got the second' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    try {
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me')
+      await repl.waitFor(f => f.includes('Which one?'), 'the first question')
+      await repl.pressUntil('n', f => f.includes('Note on "Alpha"'), 'the note')
+      repl.write('\x16')
+      await repl.waitFor(f => f.includes('[Image #1]'), 'the image in the note')
+      await repl.pressUntil(KEY.enter, f => f.includes('Reading pasted images…'), 'the wait')
+      repl.write(KEY.escape)
+      await waitIdle(repl)
+      await submitPrompt(repl, 'ask me again')
+      await repl.waitFor(f => f.includes('Which two?'), 'the second question')
+      read.open()
+      await repl.pressUntil(KEY.enter, f => f.includes('got the second'), 'the answer')
+    } finally {
+      clipboard.mockRestore()
+    }
+  }, 30_000)
+
+  test('is asked too when both calls have the same id, as some providers number them', async () => {
+    await settleHighlighter()
+    const first = ask('Which one?')
+    env.model.next(askingTurn({ asks: [first, { ...ask('Which two?'), id: first.id }], answer: 'got both' }))
+
+    const repl = await mountLiveRepl({ initialTools: [AskUserQuestionTool] })
+    await waitIdle(repl)
+    await submitPrompt(repl, 'ask me')
+    await repl.waitFor(f => f.includes('Which one?'), 'the first question')
+    await repl.pressUntil(KEY.enter, f => f.includes('Which two?'), 'the second question')
+    await repl.pressUntil(KEY.enter, f => f.includes('got both'), 'the answer')
   }, 30_000)
 })
 
