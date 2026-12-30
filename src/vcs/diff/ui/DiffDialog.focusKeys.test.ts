@@ -1,6 +1,6 @@
-// The pane-focus hints in /diff. DiffDialog has no render harness (see
-// DiffDialog.revertWiring.test.ts), so the wiring is pinned on the source
-// text: every hint for a ctrl+arrow focus move names its key through
+// The pane-focus hints in /diff, pinned on the source text (as in
+// DiffDialog.revertWiring.test.ts), since a mounted dialog shows only the hints
+// that fit: every hint for a ctrl+arrow focus move names its key through
 // focusKeyHint, which says `ctrl+x <arrow>` on macOS, where ctrl+arrows never
 // reach the terminal. The chords themselves are in defaultBindings.test.ts.
 import { describe, expect, test } from 'bun:test'

@@ -143,6 +143,16 @@ describe('execFileNoThrowWithCwd running a process', () => {
     expect(result.error).toBe('maxBuffer exceeded')
   })
 
+  // A pipe hands over 64 KB at a time, wherever that falls in a character.
+  test('a character split between two chunks is still that character', async () => {
+    const text = `x${'é'.repeat(200_000)}`
+    const result = await exec.execFileNoThrowWithCwd(
+      ...script('const text = "x" + "é".repeat(200_000); process.stdout.write(text); process.stderr.write(text)'),
+    )
+    expect(result.stdout === text).toBe(true)
+    expect(result.stderr === text).toBe(true)
+  })
+
   test('resolves a spawn failure instead of throwing', async () => {
     const result = await exec.execFileNoThrowWithCwd(
       join(tmpdir(), 'claudin-no-such-binary', 'bin'),

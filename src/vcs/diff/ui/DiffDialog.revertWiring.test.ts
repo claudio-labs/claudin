@@ -1,9 +1,8 @@
 // The `x` hunk revert in /diff. The decision (planHunkRevert) and the git
 // work (revertHunk) are tested in src/vcs/diff/revertHunk.test.ts, the
-// row→hunk mapping in rowLines.test.ts. DiffDialog itself has no render
-// harness (it drives the workspace, log and stash hooks), so its wiring is
-// pinned on the source text, the way contextUsage.test.ts pins its
-// React-Compiler components.
+// row→hunk mapping in rowLines.test.ts. The wiring between them is pinned on
+// the source text, the way contextUsage.test.ts pins its React-Compiler
+// components; DiffDialog.test.tsx mounts the dialog over a repo.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -32,7 +31,7 @@ describe('DiffDialog hunk revert wiring', () => {
 
   test('a staged file is refused before the question', () => {
     expect(source).toMatch(
-      /if \(await hasStagedChanges\(root, selected\.file\.path\)\) \{\n\s+setRevertNotice\(`Not reverted: \$\{stagedRefusal\(selected\.file\.path\)\}`\)\n\s+return\n\s+\}\n\s+setRevertNotice\(null\)\n\s+setRevertPrompt\(/,
+      /const held = await indexBlocker\(root, selected\.file\.path\)\n[\s\S]{0,200}if \(held\) \{\n\s+setRevertNotice\(`Not reverted: \$\{held\}`\)\n\s+return\n\s+\}\n\s+setRevertNotice\(null\)\n\s+setRevertPrompt\(/,
     )
   })
 

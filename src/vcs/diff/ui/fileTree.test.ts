@@ -124,6 +124,20 @@ describe('buildTreeRows', () => {
     expect(r2).toMatchObject({ collapsed: false })
   })
 
+  it('a header counts its files, and says when git could not read them all', () => {
+    const rows = buildTreeRows(
+      [
+        group('/whole', ['a.ts']),
+        { ...group('/broken', []), unread: true },
+      ],
+      new Set(),
+    )
+    expect(rows.flatMap(r => (r.kind === 'group' ? [r.meta] : []))).toEqual([
+      '1 file changed',
+      '0 files changed, git could not read the rest',
+    ])
+  })
+
   it('draws an elbow on the last child and a straight bar on the rest', () => {
     const g = group('/r', [
       'src/alpha/beta/x.tsx',

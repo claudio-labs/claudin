@@ -36,4 +36,13 @@ local run says nothing about the branch until `main` is run beside it.
 - In `src/agent/repl`: "text already streamed is kept as an assistant message when Esc lands" and "[ dumps to
   scrollback and v renders the transcript…".
 
+**Red now and then when the machine is busy**, on `main` too (2026-12-30, #444). A whole-suite comparison pins one of
+these on the branch each time, so rerun the file alone, a few times on both sides, before looking for a cause:
+- `batchHooks.test.ts`, "PostToolUse runs once per file shown…": two hook processes append to one log at the same
+  moment, their lines mix and `JSON.parse` fails. Alone it passed 4 of 4 on both.
+- `loginCommand.e2e.test.ts`, "without a terminal it waits for the browser callback…": it has 6 s to start the bundle
+  and register. Alone it passed 5 of 5 on both.
+- `LocalShellTask.idleStall.test.ts`, "a backgrounded command busy on CPU with no output gets no notice": red in 4 of
+  6 runs, two on each side.
+
 The reverse, red only in CI, is [[full-suite-in-ci-portability]].

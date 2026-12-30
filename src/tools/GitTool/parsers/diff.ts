@@ -24,13 +24,13 @@
  *
  * `parseGitDiff` (src/vcs/git/gitDiff.ts) supplies the hunk structure. The
  * add/remove counts are counted here from the raw section instead of from its
- * hunks, because it caps at 400 lines per file — counts derived from capped
+ * hunks, because it caps the lines of a file — counts derived from capped
  * hunks would silently understate a large file, and a WRONG stat table is worse
  * than no summary at all.
  */
 import type { StructuredPatchHunk } from 'diff'
 
-import { parseGitDiff } from 'src/vcs/git/gitDiff.js'
+import { diffSectionPath, parseGitDiff } from 'src/vcs/git/gitDiff.js'
 
 /** Bodies at or above this many chars lose their hunks. */
 export const DIFF_PIVOT_CHARS = 6_000
@@ -58,7 +58,6 @@ export const DIFF_FILE_LINE_BUDGET = 60
 export type DiffReader = 'git-tool' | 'shell'
 
 const FILE_SPLIT_RE = /^diff --git /m
-const HEADER_PATH_RE = /^.\/(.+?) .\/(.+)$/
 /**
  * The Bash output filter strips `diff --git` header lines (13 of 95 recorded
  * diff bodies arrive that way), leaving the `--- a/x` / `+++ b/x` pair as the
@@ -103,9 +102,8 @@ export function isUnifiedDiff(text: string): boolean {
  */
 function summarizeSection(section: string): DiffFileSummary | null {
   const lines = section.split('\n')
-  const header = lines[0]?.match(HEADER_PATH_RE)
-  if (!header) return null
-  const path = header[2] ?? header[1] ?? ''
+  const path = diffSectionPath(section)
+  if (path === null) return null
 
   let added = 0
   let removed = 0
@@ -275,11 +273,16 @@ export function renderDiff(text: string, reader: DiffReader = 'git-tool'): strin
     return renderDiffStat(files, reason, reader)
   }
 
-  const hunksByPath = parseGitDiff(text)
+  // Without its `diff --git` lines a diff has no hunks here, and stays raw.
+  if (!text.includes('diff --git ')) return null
   const sections: string[] = []
   let anyElided = false
-  for (const file of files) {
-    const hunks = hunksByPath.get(file.path)
+  for (const section of text.split(FILE_SPLIT_RE)) {
+    const file = summarizeSection(section)
+    if (!file) continue
+    // Not looked up by path: `git show A B` has a section for each commit that
+    // touches a file.
+    const hunks = parseGitDiff(`diff --git ${section}`).get(file.path)
     if (!hunks || hunks.length === 0) {
       sections.push(`${file.path}  +${file.added}/-${file.removed}${tag(file)}`)
       continue
