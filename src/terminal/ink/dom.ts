@@ -36,6 +36,8 @@ export type DOMElement = {
 
   // Internal properties
   onComputeLayout?: () => void
+  // On the root: called after each layout, once the commit is over. See onLayoutFrom.
+  layoutListeners?: Set<() => void>
   onRender?: () => void
   onImmediateRender?: () => void
   // Used to skip empty renders during React 19's effect double-invoke in test mode
@@ -43,6 +45,10 @@ export type DOMElement = {
 
   // When true, this node needs re-rendering
   dirty: boolean
+  // Absolute-positioned descendants in paint order, filled in by the renderer
+  // when this node or an ancestor blits. markDirty drops it on every ancestor,
+  // so it never outlives a change to the subtree's structure or styles.
+  absoluteDescendants?: readonly DOMElement[]
   // Set by the reconciler's hideInstance/unhideInstance; survives style updates.
   isHidden?: boolean
   // Event handlers set by the reconciler for the capture/bubble dispatcher.
@@ -400,6 +406,7 @@ export const markDirty = (node?: DOMNode): void => {
   while (current) {
     if (current.nodeName !== '#text') {
       ;(current as DOMElement).dirty = true
+      ;(current as DOMElement).absoluteDescendants = undefined
       // Only mark yoga dirty on leaf nodes that have measure functions
       if (
         !markedYoga &&
@@ -423,6 +430,17 @@ export const scheduleRenderFrom = (node?: DOMNode): void => {
   let cur: DOMNode | undefined = node
   while (cur?.parentNode) cur = cur.parentNode
   if (cur && cur.nodeName !== '#text') (cur as DOMElement).onRender?.()
+}
+
+// Walk to root and call `listener` after each layout of its tree, until the
+// function returned is called. A layout can move an element that React did not
+// render, and nothing tells its component.
+export const onLayoutFrom = (node: DOMElement, listener: () => void): (() => void) => {
+  let root = node
+  while (root.parentNode) root = root.parentNode
+  const listeners = (root.layoutListeners ??= new Set())
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
 }
 
 export const setTextNodeValue = (node: TextNode, text: string): void => {

@@ -11,7 +11,7 @@ import { AgentProgressLine } from 'src/agent/ui/AgentProgressLine.js';
 import { FallbackToolUseErrorMessage } from 'src/agent/ui/FallbackToolUseErrorMessage.js';
 import { FallbackToolUseRejectedMessage } from 'src/agent/ui/FallbackToolUseRejectedMessage.js';
 import { Markdown } from 'src/terminal/markdown/Markdown.js';
-import { Message as MessageComponent } from 'src/agent/ui/Message.js';
+import { StaticMessage } from 'src/agent/ui/Message.js';
 import type { Props as MessageComponentProps } from 'src/agent/ui/Message.js';
 import { MessageResponse } from 'src/agent/ui/MessageResponse.js';
 import { ToolUseLoader } from 'src/agent/ui/ToolUseLoader.js';
@@ -240,7 +240,7 @@ function VerboseAgentTranscript(t0: VerboseAgentTranscriptProps) {
     const filteredMessages = progressMessages.filter(_temp4);
     let t3;
     if ($[8] !== agentLookups || $[9] !== inProgressToolUseIDs || $[10] !== tools || $[11] !== verbose) {
-      t3 = (progressMessage: ProgressMessage<AgentToolProgress>) => <MessageResponse key={progressMessage.uuid} height={1}><MessageComponent message={progressMessage.data.message as MessageComponentProps['message']} lookups={agentLookups} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} isTranscriptMode={false} isStatic={true} /></MessageResponse>;
+      t3 = (progressMessage: ProgressMessage<AgentToolProgress>) => <MessageResponse key={progressMessage.uuid} height={1}><StaticMessage message={progressMessage.data.message as MessageComponentProps['message']} lookups={agentLookups} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} isTranscriptMode={false} /></MessageResponse>;
       $[8] = agentLookups;
       $[9] = inProgressToolUseIDs;
       $[10] = tools;
@@ -439,7 +439,7 @@ export function renderToolResultMessage(data: Output, progressMessagesForMessage
           <AgentResponseDisplay content={content} theme={theme} />
         </MessageResponse>}
       <MessageResponse height={1}>
-        <MessageComponent message={finalAssistantMessage} lookups={EMPTY_LOOKUPS} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={new Set()} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} isTranscriptMode={false} isStatic={true} />
+        <StaticMessage message={finalAssistantMessage} lookups={EMPTY_LOOKUPS} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={new Set()} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} isTranscriptMode={false} />
       </MessageResponse>
       {!isTranscriptMode && <Text dimColor>
           {'  '}
@@ -609,7 +609,7 @@ export function renderToolUseProgressMessage(progressMessages: ProgressMessage<P
           // content (tool not found, renderToolUseMessage returns null)
           // doesn't leave a blank line. Tool call headers are single-line
           // anyway so truncation isn't needed.
-          return <MessageComponent key={processed.message.uuid} message={processed.message.data.message as MessageComponentProps['message']} lookups={subagentLookups} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={collapsedInProgressIDs} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} style="condensed" isTranscriptMode={false} isStatic={true} />;
+          return <StaticMessage key={processed.message.uuid} message={processed.message.data.message as MessageComponentProps['message']} lookups={subagentLookups} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={collapsedInProgressIDs} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} style="condensed" isTranscriptMode={false} />;
         })}
         </SubAgentProvider>
         {hiddenToolUseCount > 0 && <Text dimColor>

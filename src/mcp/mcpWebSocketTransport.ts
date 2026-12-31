@@ -93,9 +93,9 @@ export class WebSocketTransport implements Transport {
     this.onerror?.(toError(error))
   }
 
-  // Reached from the close event and from close(), and on Bun close() makes the
-  // socket emit 'close' synchronously; only the first call counts, or onclose
-  // fired twice and the reconnect logic behind it ran twice.
+  // Reached from the close event and from close(), in either order; only the
+  // first call counts, or onclose fired twice and the reconnect logic behind it
+  // ran twice.
   private handleCloseCleanup(): void {
     if (this.closed) return
     this.closed = true

@@ -1,5 +1,5 @@
 import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -28,6 +28,7 @@ import {
   resetSessionCacheStats,
 } from 'src/providers/cache/cacheStatsTracker.js'
 import { buildClipStub } from 'src/agent/compact/stableStubState.js'
+import * as slowOperations from 'src/platform/slowOperations.js'
 import type { AgentId } from 'src/shared/types/ids.js'
 
 // Minimal PendingChanges — everything false/empty except what a test flips.
@@ -292,6 +293,19 @@ describe('recordRenderedMessages', () => {
   beforeEach(() => {
     resetPromptCacheBreakDetection()
     resetSessionCacheStats()
+  })
+
+  // On every request, over the whole conversation: hashing the JSON as if it
+  // were data serialized it a second time.
+  test('serializes each message once', () => {
+    prime()
+    const stringify = spyOn(slowOperations, 'jsonStringify')
+    try {
+      recordRenderedMessages(SOURCE, undefined, [user('a'), assistant('b'), user('c')])
+      expect(stringify).toHaveBeenCalledTimes(3)
+    } finally {
+      stringify.mockRestore()
+    }
   })
 
   test('a pure append is not a mutation', () => {

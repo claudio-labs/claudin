@@ -1,5 +1,6 @@
 import type { RGBColor as RGBColorString } from 'src/terminal/ink/styles.js'
 import { truncateToWidthNoEllipsis } from 'src/shared/text/truncate.js'
+import { FRAME_INTERVAL_MS } from 'src/terminal/ink/constants.js'
 import type { Theme } from 'src/terminal/theme/theme.js'
 
 /**
@@ -41,6 +42,18 @@ export function fitSpinnerMessage(message: string, columns: number): string {
   const maxVerbWidth = Math.floor(columns * MAX_MESSAGE_WIDTH_RATIO) - TRAILING_DOTS.length
   const fitted = truncateToWidthNoEllipsis(verb, maxVerbWidth)
   return (fitted === verb ? verb : fitted.trimEnd()) + TRAILING_DOTS
+}
+
+/** Where the token counter stands after `elapsedMs`: one easing step per 16ms
+ *  that passed, so it climbs at the same speed whatever the spinner's cadence. */
+export function advanceCounter(shown: number, target: number, elapsedMs: number): number {
+  let next = shown
+  for (let steps = Math.round(elapsedMs / FRAME_INTERVAL_MS); steps > 0 && next < target; steps--) {
+    const gap = target - next
+    const increment = gap < 70 ? 3 : gap < 200 ? Math.max(8, Math.ceil(gap * 0.15)) : 50
+    next = Math.min(next + increment, target)
+  }
+  return next
 }
 
 // No frame of the orbit renders bold — the resolved brand C this used to mark

@@ -50,6 +50,7 @@ import { getLeaderToolUseConfirmQueue } from 'src/agent/coordinator/swarm/leader
 import * as mailboxBridge from 'src/platform/bridge/useMailboxBridge.js'
 import * as sandboxAdapter from 'src/platform/sandbox/sandbox-adapter.js'
 import * as billing from 'src/providers/usage/billing.js'
+import { isTurnActive } from 'src/platform/bootstrap/state.js'
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js'
 import * as sessionStorage from 'src/sessions/sessionStorage.js'
 import * as gracefulShutdown from 'src/shared/proc/gracefulShutdown.js'
@@ -780,5 +781,33 @@ describe('<REPL> ctrl+o transcript screen (inline)', () => {
       f => PROMPT_READY.test(f) && !f.includes('Showing detailed transcript'),
       'the prompt screen',
     )
+  }, TIMEOUT)
+
+  // The list it shows is the one of when it opened, without the answer that
+  // comes later: a call that ended must not read as one waiting to start.
+  test('a call that ends while it is open stays as it was', async () => {
+    const [id, end] = ['toolu_slow', gate()]
+    env.model.next(async function* (params) {
+      const { setInProgressToolUseIDs } = params.toolUseContext
+      setInProgressToolUseIDs(prev => new Set(prev).add(id))
+      yield createAssistantMessage({ content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'sleep 60' } }] as never })
+      await untilOpenOrAborted(end, params)
+      setInProgressToolUseIDs(prev => new Set([...prev].filter(other => other !== id)))
+      yield createUserMessage({ content: [{ type: 'tool_result', tool_use_id: id, content: 'woke up' }] })
+      yield createAssistantMessage({ content: 'slept well' })
+    })
+    const repl = await mountLiveRepl()
+    await idle(repl)
+    await submit(repl, 'sleep')
+    await repl.waitFor(f => f.includes('Running'), 'the call running')
+    const transcript = await repl.pressUntil(KEY.ctrlO, f => f.includes('Showing detailed transcript'), 'the transcript')
+    expect(transcript).toContain('Running…')
+
+    const written = repl.raw().length
+    end.open()
+    await repl.waitUntil(() => !isTurnActive(), 'the end of the turn')
+    await Bun.sleep(100)
+    expect(repl.raw().slice(written)).not.toContain('Waiting…')
+    await repl.pressUntil(KEY.ctrlO, f => f.includes('slept well'), 'the prompt screen')
   }, TIMEOUT)
 })

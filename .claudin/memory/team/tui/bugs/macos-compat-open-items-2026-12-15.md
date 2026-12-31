@@ -6,12 +6,12 @@ paths:
   - "src/terminal/keybindings/defaultBindings.ts"
   - "src/terminal/ink/terminal.ts"
   - "src/**/imagePaste.ts"
-  - ".github/workflows/release-binaries.yml"
+  - ".github/workflows/build-binaries.yml"
 ---
 
 **Symptom:** Branch `fix/macos-compat` (2026-12-15) fixed three things for macOS: the ctrl+arrow pane keys (they now have ctrl+x chords), the Option and newline hints, and the Node floor in the setup docs. The items below are still open. Items 1 to 4 were found by reading the code against macOS defaults, and none of them was checked on a Mac.
 1. `ctrl+e` opens /explorer (`defaultBindings.ts`, Chat), so the prompt has no end-of-line key on a Mac without an End key. Terminal.app keeps fn+→ for its own scrollback, and iTerm2's Natural Text Editing preset sends ctrl+e for ⌘→. This waits on the user's call.
-2. The release builds darwin-arm64 and darwin-x64 on macos-15 with no codesign or notarization step. darwin-x64 is cross-compiled and never run in CI (`release-binaries.yml`, `matrix.cross`). A tarball downloaded in a browser is likely blocked by Gatekeeper (inference). npm installs are not quarantined.
+2. The release builds darwin-arm64 and darwin-x64 on macos-15 with no codesign or notarization step. darwin-x64 is cross-compiled; since 2026-12-31 its smoke test runs under Rosetta (`build-binaries.yml`). A tarball downloaded in a browser is likely blocked by Gatekeeper (inference). npm installs are not quarantined.
 3. Extended key reporting is off unless `CLAUDIN_ENABLE_EXTENDED_KEYS=1` (`supportsExtendedKeys`). So every `ctrl+shift+…` and `cmd+…` binding is inert on Linux and macOS alike, including QUICK_SEARCH's global search and quick open (shipped, `build.ts`). Copy-on-select still copies.
 4. In fullscreen, PgUp/PgDn are fn+↑/↓ on a Mac laptop. Terminal.app keeps them for its own scrollback unless Shift is held. The wheel works.
 5. Pasting an image file copied in the Finder attaches its icon, not the image. Seen on a Mac on 2026-12-27: two screenshots arrived as the generic "PNG" document icon, and the image cache held the icon too. `imagePaste.ts` seems to take the picture on the clipboard, which for a copied file is its icon (inferred from the code). A screenshot copied as an image pastes fine.

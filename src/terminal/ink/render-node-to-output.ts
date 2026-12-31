@@ -1381,27 +1381,39 @@ function blitEscapingAbsoluteDescendants(
 ): void {
   const pr = px + pw
   const pb = py + ph
+  const absolutes = absoluteDescendantsOf(node)
+  for (const elem of absolutes) {
+    const cached = nodeCache.get(elem)
+    if (!cached) continue
+    absoluteRectsCur.push(cached)
+    const cx = Math.floor(cached.x)
+    const cy = Math.floor(cached.y)
+    const cw = Math.floor(cached.width)
+    const ch = Math.floor(cached.height)
+    // Only blit rects that extend outside the parent's layout bounds —
+    // cells within the parent rect are already covered by the parent blit.
+    if (cx < px || cy < py || cx + cw > pr || cy + ch > pb) {
+      output.blit(prevScreen, cx, cy, cw, ch)
+    }
+  }
+}
+
+const NO_DESCENDANTS: readonly DOMElement[] = []
+
+// Pre-order, so overlays re-blit in the order they painted. Each node keeps its
+// own list and markDirty drops it along the path to the root, so a frame only
+// re-reads the changed path — walking the subtree made it cost O(transcript).
+function absoluteDescendantsOf(node: DOMElement): readonly DOMElement[] {
+  if (node.absoluteDescendants) return node.absoluteDescendants
+  let out: DOMElement[] | undefined
   for (const child of node.childNodes) {
     if (child.nodeName === '#text') continue
     const elem = child as DOMElement
-    if (elem.style.position === 'absolute') {
-      const cached = nodeCache.get(elem)
-      if (cached) {
-        absoluteRectsCur.push(cached)
-        const cx = Math.floor(cached.x)
-        const cy = Math.floor(cached.y)
-        const cw = Math.floor(cached.width)
-        const ch = Math.floor(cached.height)
-        // Only blit rects that extend outside the parent's layout bounds —
-        // cells within the parent rect are already covered by the parent blit.
-        if (cx < px || cy < py || cx + cw > pr || cy + ch > pb) {
-          output.blit(prevScreen, cx, cy, cw, ch)
-        }
-      }
-    }
-    // Recurse — absolute descendants can be nested arbitrarily deep
-    blitEscapingAbsoluteDescendants(elem, output, prevScreen, px, py, pw, ph)
+    if (elem.style.position === 'absolute') (out ??= []).push(elem)
+    const nested = absoluteDescendantsOf(elem)
+    if (nested.length > 0) (out ??= []).push(...nested)
   }
+  return (node.absoluteDescendants = out ?? NO_DESCENDANTS)
 }
 
 // Render children of a scroll container with viewport culling.

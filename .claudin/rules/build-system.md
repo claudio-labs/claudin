@@ -1,6 +1,7 @@
 ---
 paths:
   - "scripts/build/build.ts"
+  - "scripts/build/build-platform.ts"
   - "scripts/build/no-telemetry-plugin.ts"
   - "scripts/build/feature-flags-source-guard.test.ts"
   - "src/agent/prompts/prompts.ts"
@@ -199,15 +200,13 @@ below corrects one of them, because the first measurement was taken wrong:
   before any of our JS runs, so `process.env.X = …` is inert — and so is the
   compiled binary's `.env` autoload (`autoloadDotenv` defaults to **true**,
   `bun-types/bun.d.ts:3036`), which lands too late for threads. Since the binary
-  has no launcher to export them, a **re-exec of self** is the only lever it has —
-  and that was measured and **rejected**. Bun exposes no `process.execve`
-  (verified `undefined` on 1.3.11), so the parent cannot replace its own image:
-  it stays resident blocked in `spawnSync` for the whole session. Measured
-  parent 65 MB **plus** child 70 MB against 70 MB un-re-exec'd, which more than
-  erases the ~50 MB the cap saves. `bin/claudin:212-218` documents the same
-  trade from the other side — on the Node path `execve` exists, so there the
-  re-exec is free and the launcher takes it. Do not re-propose the cap for the
-  binary until Bun ships `execve`.
+  has no launcher to export them, a **re-exec of self** is the only lever it has.
+  It was measured and **rejected** on Bun 1.3.11, which has no `process.execve`:
+  the parent stayed resident, blocked in `spawnSync` for the whole session, and its
+  65 MB more than erased the ~50 MB the cap saves. Bun 1.5.0 has `execve`, in the
+  compiled binary too, so a re-exec would now cost a second boot and no memory, the
+  trade `bin/claudin` already takes on Node. Nobody has measured the cap that way:
+  do it before proposing it.
 - **`globalThis.gc` does not exist under Bun** unless started with
   `bun --expose-gc`, which nothing does. Use `hintGc()` from
   `src/shared/proc/gc.ts`; it picks `Bun.gc(sync)` or the exposed global per
@@ -226,13 +225,24 @@ below corrects one of them, because the first measurement was taken wrong:
   workers with ~3 ms of spawn overhead and free structured-clone of 1 MB.
   This is the same VFS limitation as the static-`require` rule in
   [typescript-patterns.md](typescript-patterns.md).
+- **There is no `bun` command inside.** `compile.trim` leaves out the bundler, the
+  package manager and the test runner: 74 MB of 206. Calling what it left out throws
+  `ERR_FEATURE_REMOVED`, and no suite can see that, because they run on a whole bun.
+  Only `smoke:binary` runs the executable: put a Bun API that is new here on the way
+  of one of its lanes, or try it by hand in the binary.
 
-No such pool exists today, deliberately. The obvious candidate was `scanSymbols`,
+No worker pool exists today, deliberately. The obvious candidate was `scanSymbols`,
 and it does not clear the bar: `SYMBOLS_MAX_FILES = 50`
 (`src/tools/GrepTool/symbolsOutput.ts`) caps a symbols-mode Grep at 50 files and
 the scanner measures **20.1 MB/s (0.413 ms/file)** over `src/`, so the worst case
 is ~21 ms and a pool would save ~15 ms of it. Re-open the question if that cap
 moves, not before.
+
+`scripts/build/build-platform.ts <platform>` makes what a release ships for one
+platform (binary, ripgrep, sharp) and smoke-tests it. `build-binaries.yml` runs it for
+all seven, and only in a release: no PR builds the binaries, so run it by hand after a
+change to the build. A Mac can run it for both `darwin` platforms, the Intel one under
+Rosetta.
 
 ## Feature Flags
 
@@ -312,9 +322,9 @@ construct you render in a script or a test.
 ## Invariant tests (run when touching the build)
 
 ```bash
-bun test scripts/build/feature-flags-source-guard.test.ts    # feature() flag consistency
-bun test scripts/bench/tokens/measure-tool-schemas.test.ts   # tool schema size
-bun test src/__tests__/upstreamCodename.test.ts              # upstream codename stays gone
-bun test scripts/verify/pr-intent-scan.test.ts               # PR security scan
-bun run verify:privacy                                       # scan dist/ for phone-home
+bun run test scripts/build/feature-flags-source-guard.test.ts    # feature() flag consistency
+bun run test scripts/bench/tokens/measure-tool-schemas.test.ts   # tool schema size
+bun run test src/__tests__/upstreamCodename.test.ts              # upstream codename stays gone
+bun run test scripts/verify/pr-intent-scan.test.ts               # PR security scan
+bun run verify:privacy                                           # scan dist/ for phone-home
 ```

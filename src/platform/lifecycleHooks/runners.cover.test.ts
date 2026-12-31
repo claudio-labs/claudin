@@ -11,7 +11,7 @@
  * plugin-options memo and the secure-storage override; the async-hook
  * registry; and any notification an asyncRewake hook queued.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, spyOn } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -373,6 +373,14 @@ describe('asynchronous hooks', () => {
     expect(String((note as { value: unknown }).value)).toContain(
       'Stop hook blocking error from command "cover-hook": blocked-reason',
     )
+  })
+
+  test('a hook that ends without reading its input is no error', async () => {
+    const { signal } = new AbortController()
+    // Called right after the spawn: the hook is gone by the time its input is written.
+    spyOn(signal, 'addEventListener').mockImplementation(() => Bun.sleepSync(50))
+    expect((await run({ command: 'exit 0', async: true }, { signal })).backgrounded).toBe(true)
+    await Bun.sleep(10) // an EPIPE nobody hears would fail this test
   })
 
   test('asyncRewake: a successful exit queues nothing', async () => {

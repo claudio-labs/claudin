@@ -32,18 +32,21 @@ NPM_TOKEN.**
   things keep that narrow today: npm refuses to overwrite an existing version, and
   the Trusted Publisher entry names `release-binaries.yml`, so OIDC 404s for this
   workflow. **Do not add a TP entry for `publish-npm.yml` casually**, and prefer
-  deleting the workflow over "fixing" it.
+  deleting the workflow over "fixing" it. Since 2026-12-31 it runs `pr-checks.yml` on
+  the tag before it publishes.
 - **The privacy gate lives in `prepack`, not in a workflow step** (2026-08-06).
   `prepack` is `build:release && verify:privacy`, so the bundle scanned is the one
   packed. A `build:verified` step before publish would scan a DEV build — minified
   off, sourcemaps on, different chunk names — i.e. certify a bundle that never
   ships. Note `verify-no-phone-home.ts` walks all of `dist/` recursively, so split
   chunks are covered, but the native binaries are NOT (still the open TODO).
-- **Release validation gates the `version` job, not `publish`** — `version` commits
+- **Release validation gates the `version` job, not `publish`** (since 2026-12-31 it is
+  the PR's own `pr-checks.yml`, called as a job) — `version` commits
   a bump, pushes a tag and opens the GitHub release, so a suite that only ran at
   publish time would still leave a tag for a version that never shipped.
 - **OIDC wiring details** (verified against release-binaries.yml 2026-09-16): the
-  workflow needs `permissions: id-token: write`; the Trusted Publisher entry's
+  workflow needs `permissions: id-token: write`; the `publish` job stays in this file,
+  which is the one the Trusted Publisher names; the Trusted Publisher entry's
   **"environment" field must stay blank** (release-binaries.yml uses no GitHub
   Environment — setting one makes npm 404 the OIDC token) and its fields are
   case-sensitive; package.json's repository/homepage/bugs URLs must keep pointing
@@ -77,6 +80,9 @@ NPM_TOKEN.**
   (v1.1.47, 2026-10-23). Re-running with `bump: none` reuses that tag, and
   `build`/`publish` check out the TAG, not main — so a fix merged since is not
   in the rerun. Re-run with `bump: patch` instead.
+  No PR builds the binaries: the user decided it on 2026-12-31 (#448), after that PR
+  had run the seven legs. So a change to the build is tried by hand first
+  (`build-platform.ts`), and its first run on all seven is the release's.
   It happened twice more on 2026-11-10: v1.1.52 and v1.2.0 were tagged and got
   notes-only GitHub releases, and npm stayed at 1.1.51. Both darwin legs died
   in 0s because GitHub had retired the `macos-14` runner on 11-02 ("The

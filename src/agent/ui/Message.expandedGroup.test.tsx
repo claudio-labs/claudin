@@ -57,7 +57,6 @@ async function draw(messages: RenderableMessage[], from: MessageType[], verbose:
             shouldAnimate={false}
             shouldShowDot
             isTranscriptMode={false}
-            isStatic={false}
           />
         ))}
       </Box>

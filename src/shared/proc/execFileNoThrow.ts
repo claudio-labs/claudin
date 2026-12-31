@@ -283,6 +283,10 @@ export function execFileNoThrowWithCwd(
 
     child.once('spawn', () => {
       if (stdinMode === 'pipe' && child.stdin) {
+        // A child may end without reading its input, and its exit code says how it
+        // went. Bun raises the EPIPE of even a short input, and unheard it would be
+        // an uncaught exception.
+        child.stdin.on('error', () => {})
         if (finalInput !== undefined) {
           child.stdin.end(finalInput)
         } else {

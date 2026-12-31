@@ -30,7 +30,8 @@ fixing one means changing its test on purpose, in its own `fix(…)` commit.
     takes 100 ms; further past it, the test hangs.
   - **Fix.** The test file advances only as far as each assertion needs (`PAST_RECONNECT_MS`,
     `PAST_PING_MS`). Its `advance()` helper fails a test that goes past `FAKE_TIME_BUDGET_MS`
-    (60 s). Upgrading Bun is the root fix.
+    (60 s). Upgrading Bun is the root fix: on 1.5.0 a socket closes at once after 3 days of
+    fake time, and 1.3.11 hangs (checked 2026-12-31).
   - **Ruled out on the way:** CI's file order (replayed locally), the Bun version (1.3.11 in both
     places), the runner image, and parallel local load.
   - **Gotcha.** Bun's fake timers also move `Date`, `performance.now`, `process.hrtime` and

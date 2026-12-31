@@ -1,5 +1,5 @@
 import { c as _c } from "react-compiler-runtime";
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { useTerminalViewport } from 'src/terminal/ink/hooks/use-terminal-viewport.js';
 import { Box, type DOMElement, measureElement } from 'src/terminal/ink.js';
@@ -14,7 +14,7 @@ export function Ratchet(t0: Props) {
     lock: t1
   } = t0;
   const lock = t1 === undefined ? "always" : t1;
-  const [viewportRef, t2] = useTerminalViewport();
+  const [viewportRef, t2, , whenVisible] = useTerminalViewport();
   const {
     isVisible
   } = t2;
@@ -56,6 +56,10 @@ export function Ratchet(t0: Props) {
     t4 = $[3];
   }
   useLayoutEffect(t4);
+  // The blank lines that keep its height above the viewport go as soon as a layout
+  // brings it back: nothing else is sure to draw it again.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => isVisible ? undefined : whenVisible(redraw), [isVisible, whenVisible]);
   const t5 = engaged ? minHeight : undefined;
   let t6;
   if ($[4] !== children) {

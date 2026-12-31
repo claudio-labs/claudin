@@ -2,6 +2,8 @@
 
 What the rule keeps is the instruction; this is the evidence behind it, kept for the next person who doubts one. Section headings are the rule's own, so a pointer there finds its text here.
 
+**Until 2026-12-31 every file of a run shared one process**, and most of the incidents below are one file breaking another. The suite now runs with `--isolate`, which gives each file its own modules, globals, environment, cwd and timers. They still happen to whoever runs several files with a bare `bun test`.
+
 ## Mocking — Boundary Only
 ### Cross-file mock leaks (critical)
 
@@ -263,19 +265,20 @@ than chosen inverts the moment `y` goes negative.
 
 ### Parallel runs (`bun run test:parallel`)
 
-PR CI runs the suite through `scripts/verify/test-parallel.ts`: the tracked
-test files, dealt round robin into `bun test` workers. The release workflows
-keep the serial `bun test`. Three things a serial run never showed:
+CI runs the suite through `scripts/verify/test-parallel.ts`: the tracked test
+files, dealt round robin into `bun test --isolate` workers. Three things a
+serial run never showed:
 
 - **A worker's TMPDIR is `/tmp/claudin-test-wN-…`, a level deeper than
   `/tmp`.** A test that counts `..` up from `tmpdir()` breaks there, and on
   macOS (`/var/folders/…/T`) too. `pathValidation.test.ts` hard-coded four and
   resolved `/tmp/etc/passwd`; derive the count from the dir's depth. Each
   worker also has its own `CLAUDIN_CONFIG_DIR`.
-- **A failure seen in only one worker is usually an order-dependent leak**
-  that the file's new neighbours exposed, as in the sections below. `split()`
-  is deterministic, so the worker's slice reproduces it alone (`bun test`
-  with the slice's files and the same two env vars), and halving it bisects.
+- **A failure seen in only one worker is load, or something left on disk.**
+  Each file runs isolated since 2026-12-31, so its neighbours reach it no other
+  way. `split()` is deterministic: `bun run test` with the slice's files and the
+  same two env vars reproduces it, and halving it bisects. Before, it was usually
+  an order-dependent leak that new neighbours exposed, as in the sections below.
   That is how `rerootSession.test.ts` traced back to the error-paging suite
   leaving `getProjectDir` memoized under its temp config dir. When neither
   half reproduces it alone, drop one file at a time: the REPL fullscreen

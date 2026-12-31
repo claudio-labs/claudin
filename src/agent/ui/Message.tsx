@@ -49,7 +49,6 @@ export type Props = {
   style?: 'condensed';
   width?: number | string;
   isTranscriptMode: boolean;
-  isStatic: boolean;
   isActiveCollapsedGroup?: boolean;
   isUserContinuation?: boolean;
   /** ID of the last thinking block (uuid:index) to show, used for hiding past thinking in transcript mode */
@@ -57,7 +56,11 @@ export type Props = {
   /** UUID of the latest user bash output message (for auto-expanding) */
   latestBashOutputUUID?: string | null;
 };
-function MessageImpl(t0: Props) {
+/**
+ * A message as it is now. The transcript draws its rows with this one: their
+ * memo (MessageRow.tsx) knows what can still change a row.
+ */
+export function Message(t0: Props) {
   const $ = _c(94);
   const {
     message,
@@ -380,7 +383,7 @@ function ExpandedGroup({
         const id = getToolUseID(use);
         const result = id === null ? undefined : lookups.toolResultByToolUseID.get(id);
         const running = id !== null && inProgressToolUseIDs.has(id);
-        return [use, ...(result?.type === 'user' ? [result] : [])].map(m => <Message key={m.uuid} message={m} lookups={lookups} addMargin={true} tools={tools} commands={commands} verbose={true} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={getProgressMessagesFromLookup(m, lookups)} shouldAnimate={running} shouldShowDot={true} isTranscriptMode={false} isStatic={false} />);
+        return [use, ...(result?.type === 'user' ? [result] : [])].map(m => <Message key={m.uuid} message={m} lookups={lookups} addMargin={true} tools={tools} commands={commands} verbose={true} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={getProgressMessagesFromLookup(m, lookups)} shouldAnimate={running} shouldShowDot={true} isTranscriptMode={false} />);
       })}
       {group.hookInfos && group.hookInfos.length > 0 && <>
           <Text dimColor>
@@ -681,8 +684,7 @@ export function hasThinkingContent(m: {
   return m.message.content.some(b => b.type === 'thinking' || b.type === 'redacted_thinking');
 }
 
-/** Exported for testing */
-export function areMessagePropsEqual(prev: Props, next: Props): boolean {
+function areStaticPropsEqual(prev: Props, next: Props): boolean {
   if (prev.message.uuid !== next.message.uuid) return false;
   // Only re-render on lastThinkingBlockId change if this message actually
   // has thinking content — otherwise every message in scrollback re-renders
@@ -698,10 +700,12 @@ export function areMessagePropsEqual(prev: Props, next: Props): boolean {
   const nextIsLatest = next.latestBashOutputUUID === next.message.uuid;
   if (prevIsLatest !== nextIsLatest) return false;
   if (prev.isTranscriptMode !== next.isTranscriptMode) return false;
-  // containerWidth is an absolute number in the no-metadata path (wrapper
-  // Box is skipped). Static messages must re-render on terminal resize.
-  if (prev.containerWidth !== next.containerWidth) return false;
-  if (prev.isStatic && next.isStatic) return true;
-  return false;
+  return true;
 }
-export const Message = React.memo(MessageImpl, areMessagePropsEqual);
+
+/**
+ * A message that stays as it was first drawn, whatever its other props turn
+ * into. For what is not a row of the transcript: a sub-agent's progress, a
+ * queued prompt.
+ */
+export const StaticMessage = React.memo(Message, areStaticPropsEqual);

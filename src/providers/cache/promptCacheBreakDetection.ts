@@ -302,7 +302,10 @@ function describeBlockTypes(message: BetaMessageParam): string {
 }
 
 function computeHash(data: unknown): number {
-  const str = jsonStringify(data)
+  return hashText(jsonStringify(data))
+}
+
+function hashText(str: string): number {
   if (typeof Bun !== 'undefined') {
     const hash = Bun.hash(str)
     // Bun.hash can return bigint for large inputs; convert to number safely
@@ -640,7 +643,7 @@ export function recordRenderedMessages(
     const msgJson = renderedMessages.map(m =>
       jsonStringify(canonicalWireMessage(m)),
     )
-    const msgHashes = msgJson.map(computeHash)
+    const msgHashes = msgJson.map(hashText)
     // The same request rendered again (a withRetry attempt) is not a new
     // request: compared with itself it finds nothing, and recording that
     // would erase the mutation the first render found. Same rule as the lag

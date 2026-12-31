@@ -1,0 +1,66 @@
+name: Build Binaries
+
+# One binary per platform, compiled on a runner of that platform and
+# smoke-tested. release-binaries.yml calls this and publishes what it uploads.
+#
+# Only a release builds the binaries, never a PR. After a change to the build, try
+# it by hand: `bun run scripts/build/build-platform.ts <platform>`.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'The release tag to build.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  binary:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64, runner: ubuntu-24.04 }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+          - { platform: linux-x64-musl, runner: ubuntu-24.04, alpine: true }
+          - { platform: linux-arm64-musl, runner: ubuntu-24.04-arm, alpine: true }
+          # Cross-compiled on an arm64 mac, because the Intel runners are being
+          # retired, and smoke-tested there under Rosetta.
+          - { platform: darwin-x64, runner: macos-15 }
+          - { platform: darwin-arm64, runner: macos-15 }
+          - { platform: win32-x64, runner: windows-latest }
+          # win32-arm64 is NOT built: on windows-11-arm its binary hangs in
+          # smoke:binary without reaching the mock (run 39890672575). Windows on
+          # ARM installs fall back to the Node bundle (dist/cli.mjs).
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Set up Bun
+        if: ${{ !matrix.alpine }}
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Build and smoke-test
+        if: ${{ !matrix.alpine }}
+        run: bun run scripts/build/build-platform.ts ${{ matrix.platform }}
+      # The container is started by hand: GitHub runs its own actions inside an
+      # Alpine one on x64 only, and `container:` cannot read .bun-version.
+      - name: Build and smoke-test in Alpine
+        if: ${{ matrix.alpine }}
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w "oven/bun:$(cat .bun-version)-alpine" sh -c '
+            apk add --no-cache bash tar &&
+            bun run scripts/build/build-platform.ts ${{ matrix.platform }}'
+          sudo chown -R "$(id -u):$(id -g)" dist # the container writes as root
+      - name: Upload the payload
+        uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.platform }}
+          path: dist/bin/${{ matrix.platform }}/
+          retention-days: 3

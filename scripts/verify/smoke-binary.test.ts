@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { REPO_ROOT } from '../repoRoot'
 import { EventStreamCodec } from '@smithy/eventstream-codec'
 import { bedrockStream, converseStream, smokeBinary } from './smoke-binary'
@@ -10,9 +10,11 @@ const fakes = mkdtempSync(join(tmpdir(), 'smoke-binary-test-'))
 afterAll(() => rmSync(fakes, { recursive: true, force: true }))
 
 // A "binary" is a bun script behind a shebang, so it runs the way the copy does.
+// The shebang holds bun's path: the smoke drops from PATH every directory with
+// an `rg`, and Homebrew's has both.
 function fakeBinary(name: string, body: string): string {
   const path = join(fakes, name)
-  writeFileSync(path, `#!/usr/bin/env bun\n${body}\n`)
+  writeFileSync(path, `#!${process.execPath}\n${body}\n`)
   chmodSync(path, 0o755)
   return path
 }
@@ -28,6 +30,21 @@ if (!process.env.AWS_ACCESS_KEY_ID) process.exit(5)
 const res = await fetch(process.env.ANTHROPIC_BEDROCK_BASE_URL + '/model/m/invoke-with-response-stream', { method: 'POST' })
 const raw = Buffer.from(await res.arrayBuffer()).toString('latin1')
 for (const [, b64] of raw.matchAll(/"bytes":"([^"]+)"/g)) console.log(Buffer.from(b64, 'base64').toString())
+`
+
+// Answers the two calls the mock asks for with what the expressions give: the
+// image it sends back, from `onDisk`, and the result of the search, from `word`.
+const runToolsFromMock = (image: string, found: string): string => `
+const { readFileSync } = require('node:fs')
+const post = async messages => (await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', { method: 'POST', body: JSON.stringify({ tools: [{}], messages }) })).text()
+const asked = await post([{ role: 'user', content: 'hi' }])
+const [read, search] = [...asked.matchAll(/^data: (.*partial_json.*)$/gm)].map(m => JSON.parse(JSON.parse(m[1]).delta.partial_json))
+const onDisk = readFileSync(read.file_path).toString('base64')
+const word = readFileSync(search.path + '/notes.txt', 'utf8')
+console.log(await post([{ role: 'user', content: [
+  { type: 'tool_result', tool_use_id: 'read', content: [{ type: 'image', source: { data: ${image} } }] },
+  { type: 'tool_result', tool_use_id: 'search', content: ${found} },
+] }]))
 `
 
 describe.skipIf(process.platform === 'win32')('smokeBinary', () => {
@@ -93,6 +110,60 @@ console.log(Buffer.from(await res.arrayBuffer()).toString('latin1'))
       detail: 'answered (1 request(s) to the mock)',
     })
     expect((await smokeBinary(fakeBinary('converse-on-invoke', answerFromBedrockMock), 20_000, 'converse')).ok).toBe(false)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('smokeBinary, the vendored lane', () => {
+  const installed = join(fakes, 'installed')
+  const run = (name: string, image: string, found: string) => {
+    mkdirSync(join(installed, 'vendor'), { recursive: true })
+    return smokeBinary(fakeBinary(join('installed', name), runToolsFromMock(image, found)), 20_000, 'vendored')
+  }
+
+  test('passes a binary that scales the image down and finds the word', async () => {
+    expect(await run('works', `'smaller'`, `'notes.txt:1:' + word`)).toEqual({
+      ok: true,
+      detail: 'answered (2 request(s) to the mock)',
+    })
+  })
+
+  test('fails one whose sharp did not load: the image comes back as it is', async () => {
+    const result = await run('no-sharp', 'onDisk', 'word')
+    expect(result.ok).toBe(false)
+    expect(result.detail).toContain('sharp: the image came back as it is on disk')
+  })
+
+  test('fails one that sends no image back', async () => {
+    const result = await run('no-image', 'undefined', 'word')
+    expect(result.ok).toBe(false)
+    expect(result.detail).toContain('sharp: no image came back for the Read')
+  })
+
+  test('leaves no rg on PATH to answer for the vendored one', async () => {
+    const system = join(fakes, 'system')
+    mkdirSync(system)
+    writeFileSync(join(system, 'rg'), '#!/bin/sh\n')
+    chmodSync(join(system, 'rg'), 0o755)
+    const path = process.env.PATH
+    process.env.PATH = `${system}${delimiter}${path}`
+    try {
+      const looks = `if (Bun.which('rg')) process.exit(6)\n${answerFromMock}`
+      expect((await smokeBinary(fakeBinary('looks-for-rg', looks), 20_000)).detail).toBe('answered (1 request(s) to the mock)')
+    } finally {
+      process.env.PATH = path
+    }
+  })
+
+  test('fails one whose ripgrep did not run, and shows what the search said', async () => {
+    const result = await run('no-ripgrep', `'smaller'`, `'ENOEXEC: posix_spawn rg'`)
+    expect(result.ok).toBe(false)
+    expect(result.detail).toMatch(/ripgrep: the search did not find the word: .*ENOEXEC: posix_spawn rg/)
+  })
+
+  test('asks for the vendored tools when there are none beside the binary', async () => {
+    const result = await smokeBinary(fakeBinary('bare', answerFromMock), 20_000, 'vendored')
+    expect(result.ok).toBe(false)
+    expect(result.detail).toContain('run vendor:ripgrep and vendor:sharp first')
   })
 })
 

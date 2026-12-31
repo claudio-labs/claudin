@@ -7,11 +7,10 @@ import type { Tools } from 'src/tools/Tool.js';
 import type { BetaContentBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
 import type { NormalizedAssistantMessage, ProgressMessage, RenderableMessage } from 'src/shared/types/message.js';
 import { getDisplayMessageFromCollapsed, getToolUseIdsFromCollapsedGroup, hasAnyToolInProgress } from 'src/agent/tools/collapseReadSearch.js';
-import { hasUnfinishedCall, isMidTurnPrompt } from 'src/agent/tools/collapseReadSearch/messageGuards.js';
-import { type buildMessageLookups, EMPTY_STRING_SET, getProgressMessagesFromLookup, getSiblingToolUseIDsFromLookup, getToolUseID } from 'src/agent/messages/messages.js';
+import { hasUnfinishedCall, isMidTurnPrompt, toolUsesOf } from 'src/agent/tools/collapseReadSearch/messageGuards.js';
+import { type buildMessageLookups, getProgressMessagesFromLookup, getToolUseID, hasUnresolvedHooksFromLookup } from 'src/agent/messages/messages.js';
 import { hasThinkingContent, Message } from 'src/agent/ui/Message.js';
 import { MessageModel } from 'src/agent/ui/MessageModel.js';
-import { shouldRenderStatically } from 'src/agent/ui/Messages.js';
 import { MessageTimestamp } from 'src/agent/ui/MessageTimestamp.js';
 import { OffscreenFreeze } from 'src/terminal/render/OffscreenFreeze.js';
 export type Props = {
@@ -30,7 +29,6 @@ export type Props = {
   commands: Command[];
   verbose: boolean;
   inProgressToolUseIDs: Set<string>;
-  streamingToolUseIDs: Set<string>;
   screen: Screen;
   canAnimate: boolean;
   lastThinkingBlockId: string | null;
@@ -93,7 +91,6 @@ function MessageRowImpl(t0: Props) {
     commands,
     verbose,
     inProgressToolUseIDs,
-    streamingToolUseIDs,
     screen,
     canAnimate,
     lastThinkingBlockId,
@@ -107,7 +104,7 @@ function MessageRowImpl(t0: Props) {
   const isCollapsed = msg.type === "collapsed_read_search";
   let t1;
   if ($[0] !== hasContentAfter || $[1] !== lookups || $[2] !== isCollapsed || $[3] !== isLoading || $[4] !== msg) {
-    t1 = isCollapsed && (hasUnfinishedCall(msg, lookups.resolvedToolUseIDs) || isLoading && !hasContentAfter);
+    t1 = isActiveGroup(t0);
     $[0] = hasContentAfter;
     $[1] = lookups;
     $[2] = isCollapsed;
@@ -141,22 +138,6 @@ function MessageRowImpl(t0: Props) {
     t3 = $[14];
   }
   const progressMessagesForMessage = t3;
-  let t4;
-  if ($[15] !== inProgressToolUseIDs || $[16] !== isCollapsed || $[17] !== isGrouped || $[18] !== lookups || $[19] !== msg || $[20] !== screen || $[21] !== streamingToolUseIDs) {
-    const siblingToolUseIDs = isGrouped || isCollapsed ? EMPTY_STRING_SET : getSiblingToolUseIDsFromLookup(msg, lookups);
-    t4 = shouldRenderStatically(msg, streamingToolUseIDs, inProgressToolUseIDs, siblingToolUseIDs, screen, lookups);
-    $[15] = inProgressToolUseIDs;
-    $[16] = isCollapsed;
-    $[17] = isGrouped;
-    $[18] = lookups;
-    $[19] = msg;
-    $[20] = screen;
-    $[21] = streamingToolUseIDs;
-    $[22] = t4;
-  } else {
-    t4 = $[22];
-  }
-  const isStatic = t4;
   let shouldAnimate = false;
   if (canAnimate) {
     if (isGrouped) {
@@ -221,14 +202,13 @@ function MessageRowImpl(t0: Props) {
   const t6 = !hasMetadata;
   const t7 = hasMetadata ? undefined : columns;
   let t8;
-  // NOTE: $[47] stays allocated but unused — React Compiler output, so the slot
-  // numbering is load-bearing and must not shift.
-  if ($[37] !== commands || $[38] !== inProgressToolUseIDs || $[39] !== isActiveCollapsedGroup || $[40] !== isStatic || $[41] !== isTranscriptMode || $[42] !== isUserContinuation || $[43] !== lastThinkingBlockId || $[44] !== latestBashOutputUUID || $[45] !== lookups || $[46] !== msg || $[48] !== progressMessagesForMessage || $[49] !== shouldAnimate || $[50] !== t6 || $[51] !== t7 || $[52] !== tools || $[53] !== verbose) {
-    t8 = <Message message={msg} lookups={lookups} addMargin={t6} containerWidth={t7} tools={tools} commands={commands} verbose={verbose} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={progressMessagesForMessage} shouldAnimate={shouldAnimate} shouldShowDot={true} isTranscriptMode={isTranscriptMode} isStatic={isStatic} isActiveCollapsedGroup={isActiveCollapsedGroup} isUserContinuation={isUserContinuation} lastThinkingBlockId={lastThinkingBlockId} latestBashOutputUUID={latestBashOutputUUID} />;
+  // NOTE: $[15] to $[22], $[40] and $[47] stay allocated but unused — React
+  // Compiler output, so the slot numbering is load-bearing and must not shift.
+  if ($[37] !== commands || $[38] !== inProgressToolUseIDs || $[39] !== isActiveCollapsedGroup || $[41] !== isTranscriptMode || $[42] !== isUserContinuation || $[43] !== lastThinkingBlockId || $[44] !== latestBashOutputUUID || $[45] !== lookups || $[46] !== msg || $[48] !== progressMessagesForMessage || $[49] !== shouldAnimate || $[50] !== t6 || $[51] !== t7 || $[52] !== tools || $[53] !== verbose) {
+    t8 = <Message message={msg} lookups={lookups} addMargin={t6} containerWidth={t7} tools={tools} commands={commands} verbose={verbose} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={progressMessagesForMessage} shouldAnimate={shouldAnimate} shouldShowDot={true} isTranscriptMode={isTranscriptMode} isActiveCollapsedGroup={isActiveCollapsedGroup} isUserContinuation={isUserContinuation} lastThinkingBlockId={lastThinkingBlockId} latestBashOutputUUID={latestBashOutputUUID} />;
     $[37] = commands;
     $[38] = inProgressToolUseIDs;
     $[39] = isActiveCollapsedGroup;
-    $[40] = isStatic;
     $[41] = isTranscriptMode;
     $[42] = isUserContinuation;
     $[43] = lastThinkingBlockId;
@@ -279,76 +259,60 @@ function MessageRowImpl(t0: Props) {
   return t10;
 }
 
-/**
- * Checks if a message is "streaming" - i.e., its content may still be changing.
- * Exported for testing.
- */
 function _temp(c: BetaContentBlock) {
   return c.type === "text";
 }
-export function isMessageStreaming(msg: RenderableMessage, streamingToolUseIDs: Set<string>): boolean {
-  if (msg.type === 'grouped_tool_use') {
-    return msg.messages.some(m => {
-      const content = m.message.content[0];
-      return content?.type === 'tool_use' && streamingToolUseIDs.has(content.id);
-    });
-  }
-  if (msg.type === 'collapsed_read_search') {
-    const toolIds = getToolUseIdsFromCollapsedGroup(msg);
-    return toolIds.some(id => streamingToolUseIDs.has(id));
-  }
-  const toolUseID = getToolUseID(msg);
-  return !!toolUseID && streamingToolUseIDs.has(toolUseID);
+
+/** Whether two tool lists draw the same: what a row looks up in them is a name. */
+export function sameTools(a: Tools, b: Tools): boolean {
+  return a === b || a.length === b.length && a.every((tool, i) => tool.name === b[i]?.name);
+}
+
+/** Whether a group waits for a call to end, or for the next one: its "…" and ⎿ line are up. */
+function isActiveGroup({ message, lookups, isLoading, hasContentAfter }: Props): boolean {
+  return message.type === 'collapsed_read_search' && (hasUnfinishedCall(message, lookups.resolvedToolUseIDs) || isLoading && !hasContentAfter);
+}
+
+/** The calls a row stands for: its own, the one it answers, or those of its group. */
+function callIdsOf(message: Props['message']): string[] {
+  if (message.type === 'collapsed_read_search') return getToolUseIdsFromCollapsedGroup(message);
+  if (message.type === 'grouped_tool_use') return toolUsesOf(message).map(use => use.id);
+  const block = message.type === 'assistant' ? message.message.content[0] : undefined;
+  const id = block?.type === 'server_tool_use' ? block.id : getToolUseID(message);
+  return id ? [id] : [];
 }
 
 /**
- * Checks if all tools in a message are resolved.
- * Exported for testing.
+ * Whether nothing that can still arrive changes the row: its calls are
+ * answered, no hook runs after one, no agent one started is alive and, for a
+ * group, no call can join it.
  */
-export function allToolsResolved(msg: RenderableMessage, resolvedToolUseIDs: Set<string>): boolean {
-  if (msg.type === 'grouped_tool_use') {
-    return msg.messages.every(m => {
-      const content = m.message.content[0];
-      return content?.type === 'tool_use' && resolvedToolUseIDs.has(content.id);
-    });
-  }
-  if (msg.type === 'collapsed_read_search') {
-    const toolIds = getToolUseIdsFromCollapsedGroup(msg);
-    return toolIds.every(id => resolvedToolUseIDs.has(id));
-  }
-  if (msg.type === 'assistant') {
-    const block = msg.message.content[0];
-    if (block?.type === 'server_tool_use') {
-      return resolvedToolUseIDs.has(block.id);
-    }
-  }
-  const toolUseID = getToolUseID(msg);
-  return !toolUseID || resolvedToolUseIDs.has(toolUseID);
+function isSettled(props: Props): boolean {
+  const { message, lookups, inProgressToolUseIDs } = props;
+  return !isActiveGroup(props) && callIdsOf(message).every(id => lookups.resolvedToolUseIDs.has(id) && !inProgressToolUseIDs.has(id) && !hasUnresolvedHooksFromLookup(id, 'PostToolUse', lookups));
 }
 
 /**
- * Conservative memo comparator that only bails out when we're CERTAIN
- * the message won't change. Fails safe by re-rendering when uncertain.
- *
- * Exported for testing.
+ * Whether the row stays as it was drawn. What it draws from is compared here,
+ * or is what isSettled says cannot change it any more. A message arriving asks
+ * this of every row on screen.
  */
-export function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
-  // Different message reference = content may have changed, must re-render
+function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
   if (prev.message !== next.message) return false;
-
-  // Screen mode change = re-render
   if (prev.screen !== next.screen) return false;
 
   // Verbose toggle changes thinking block visibility
   if (prev.verbose !== next.verbose) return false;
 
-  // collapsed_read_search is never static in prompt mode (matches shouldRenderStatically)
-  if (prev.message.type === 'collapsed_read_search' && next.screen !== 'transcript') {
-    return false;
-  }
-
   // Width change affects Box layout
   if (prev.columns !== next.columns) return false;
+
+  // An image keeps its margin unless the row above is the user's too
+  if (prev.isUserContinuation !== next.isUserContinuation) return false;
+
+  // The calls of a tool that comes late (an MCP server still connecting after
+  // /resume) draw nothing until it does
+  if (!sameTools(prev.tools, next.tools) || prev.commands !== next.commands) return false;
 
   // latestBashOutputUUID affects rendering (full vs truncated output)
   const prevIsLatestBash = prev.latestBashOutputUUID === prev.message.uuid;
@@ -361,15 +325,6 @@ export function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
   if (prev.lastThinkingBlockId !== next.lastThinkingBlockId && hasThinkingContent(next.message)) {
     return false;
   }
-
-  // Check if this message is still "in flight"
-  const isStreaming = isMessageStreaming(prev.message, prev.streamingToolUseIDs);
-  const isResolved = allToolsResolved(prev.message, prev.lookups.resolvedToolUseIDs);
-
-  // Only bail out for truly static messages
-  if (isStreaming || !isResolved) return false;
-
-  // Static message - safe to skip re-render
-  return true;
+  return isSettled(prev) && isSettled(next);
 }
 export const MessageRow = React.memo(MessageRowImpl, areMessageRowPropsEqual);

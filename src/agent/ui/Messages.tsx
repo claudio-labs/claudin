@@ -4,7 +4,6 @@ import type { UUID } from 'crypto';
 import type { RefObject } from 'react';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { every } from 'src/shared/data/set.js';
 import type { Command } from 'src/commands/commands.js';
 import { BLACK_CIRCLE } from 'src/shared/constants/figures.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
@@ -28,14 +27,14 @@ import { getGlobalConfig } from 'src/platform/config/config.js';
 import { isEnvTruthy } from 'src/shared/envUtils.js';
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js';
 import { applyGrouping } from 'src/agent/tools/groupToolUses.js';
-import { buildMessageLookups, createAssistantMessage, deriveUUID, getLiveToolUseIDs, getToolUseID, getToolUseIDs, hasUnresolvedHooksFromLookup, isNotEmptyMessage, normalizeMessages, reorderMessagesInUI, type StreamingThinking, type StreamingToolUse, shouldShowUserMessage } from 'src/agent/messages/messages.js';
+import { buildMessageLookups, createAssistantMessage, deriveUUID, getLiveToolUseIDs, getToolUseID, getToolUseIDs, isNotEmptyMessage, normalizeMessages, normalizeMessagesForDisplay, reorderMessagesInUI, type StreamingThinking, type StreamingToolUse, shouldShowUserMessage } from 'src/agent/messages/messages.js';
 import { plural } from 'src/shared/text/stringUtils.js';
 import { renderableSearchText } from 'src/sessions/transcriptSearch.js';
 import { Divider } from 'src/terminal/design-system/Divider.js';
 import type { UnseenDivider } from 'src/terminal/FullscreenLayout.js';
 import { StreamingMarkdown } from 'src/terminal/markdown/Markdown.js';
 import { useStreamingTextValue } from 'src/agent/hooks/useStreamingTextStore.js';
-import { hasContentAfterIndex, MessageRow } from 'src/agent/ui/MessageRow.js';
+import { hasContentAfterIndex, MessageRow, sameTools } from 'src/agent/ui/MessageRow.js';
 import { InVirtualListContext, type MessageActionsNav, MessageActionsSelectedContext, type MessageActionsState } from 'src/agent/ui/messageActions.js';
 import { AssistantThinkingMessage } from 'src/agent/ui/messages/AssistantThinkingMessage.js';
 import { isNullRenderingAttachment } from 'src/agent/ui/messages/nullRenderingAttachments.js';
@@ -201,7 +200,7 @@ const MessagesImpl = ({
     columns
   } = useTerminalSize();
   const toggleShowAllShortcut = useShortcutDisplay('transcript:toggleShowAll', 'Transcript', 'Ctrl+E');
-  const normalizedMessages = useMemo(() => normalizeMessages(messages).filter(isNotEmptyMessage), [messages]);
+  const normalizedMessages = useMemo(() => normalizeMessagesForDisplay(messages).filter(isNotEmptyMessage), [messages]);
 
   // Check if streaming thinking should be visible (streaming or within 30s timeout)
   const isStreamingThinkingVisible = useMemo(() => {
@@ -376,8 +375,8 @@ const MessagesImpl = ({
   // Async-launched agents have a tool_result (so they look "resolved"), but the
   // underlying agent is still running in the background. Treat those tool_use
   // ids as in-progress while the agent task is alive. This keeps both
-  // shouldRenderStatically (no <Static> wrap) and MessageRow's shouldAnimate
-  // signal live, so the green dot keeps blinking until the agent completes.
+  // MessageRow's memo (isSettled) and its shouldAnimate signal live, so the
+  // green dot keeps blinking until the agent completes.
   // Once status flips to completed/failed/killed, the id drops out and the
   // dot is allowed to freeze. tasks is selected as a stable reference per
   // AppState's selector hygiene rules.
@@ -400,7 +399,7 @@ const MessagesImpl = ({
   // Narrow the hand-maintained in-progress set against transcript truth HERE,
   // at the one place the prop is produced, so every consumer downstream
   // (MessageRow's active/animate gates, CollapsedReadSearchContent's per-row
-  // dot, shouldRenderStatically) inherits the same reconciled answer. See
+  // dot, isSettled) inherits the same reconciled answer. See
   // getLiveToolUseIDs for why the async-agent union comes last.
   const resolvedToolUseIDs = lookups_0.resolvedToolUseIDs;
   const mergedInProgressToolUseIDs = useMemo(() => getLiveToolUseIDs(inProgressToolUseIDs, resolvedToolUseIDs, runningAsyncToolUseIDs), [inProgressToolUseIDs, resolvedToolUseIDs, runningAsyncToolUseIDs]);
@@ -489,7 +488,7 @@ const MessagesImpl = ({
     // instead of waiting for the block to finalize.
     const hasContentAfter = msg_8.type === 'collapsed_read_search' && (hasStreamingText || hasContentAfterIndex(renderableMessages, index, streamingToolUseIDs));
     const k_0 = messageKey(msg_8);
-    const row = <MessageRow key={k_0} message={msg_8} isUserContinuation={isUserContinuation} hasContentAfter={hasContentAfter} tools={tools} commands={commands} verbose={verbose || isItemExpanded(msg_8) || cursor?.expanded === true && index === selectedIdx} inProgressToolUseIDs={mergedInProgressToolUseIDs} streamingToolUseIDs={streamingToolUseIDs} screen={screen} canAnimate={canAnimate} lastThinkingBlockId={lastThinkingBlockId} latestBashOutputUUID={latestBashOutputUUID} columns={columns} isLoading={isLoading} lookups={lookups_0} />;
+    const row = <MessageRow key={k_0} message={msg_8} isUserContinuation={isUserContinuation} hasContentAfter={hasContentAfter} tools={tools} commands={commands} verbose={verbose || isItemExpanded(msg_8) || cursor?.expanded === true && index === selectedIdx} inProgressToolUseIDs={mergedInProgressToolUseIDs} screen={screen} canAnimate={canAnimate} lastThinkingBlockId={lastThinkingBlockId} latestBashOutputUUID={latestBashOutputUUID} columns={columns} isLoading={isLoading} lookups={lookups_0} />;
 
     // Per-row Provider — only 2 rows re-render on selection change.
     // Wrapped BEFORE divider branch so both return paths get it.
@@ -642,9 +641,7 @@ export const Messages = React.memo(MessagesImpl, (prev, next) => {
         }
       }
       if (key === 'tools') {
-        const p = prev.tools;
-        const n = next.tools;
-        if (p.length === n.length && p.every((tool, i) => tool.name === n[i]?.name)) {
+        if (sameTools(prev.tools, next.tools)) {
           continue;
         }
       }
@@ -655,61 +652,3 @@ export const Messages = React.memo(MessagesImpl, (prev, next) => {
   }
   return true;
 });
-export function shouldRenderStatically(message: RenderableMessage, streamingToolUseIDs: Set<string>, inProgressToolUseIDs: Set<string>, siblingToolUseIDs: ReadonlySet<string>, screen: Screen, lookups: ReturnType<typeof buildMessageLookups>): boolean {
-  if (screen === 'transcript') {
-    return true;
-  }
-  switch (message.type) {
-    case 'attachment':
-    case 'user':
-    case 'assistant':
-      {
-        if (message.type === 'assistant') {
-          const block = message.message.content[0];
-          if (block?.type === 'server_tool_use') {
-            return lookups.resolvedToolUseIDs.has(block.id);
-          }
-        }
-        const toolUseID = getToolUseID(message);
-        if (!toolUseID) {
-          return true;
-        }
-        if (streamingToolUseIDs.has(toolUseID)) {
-          return false;
-        }
-        if (inProgressToolUseIDs.has(toolUseID)) {
-          return false;
-        }
-
-        // Check if there are any unresolved PostToolUse hooks for this tool use
-        // If so, keep the message transient so the HookProgressMessage can update
-        if (hasUnresolvedHooksFromLookup(toolUseID, 'PostToolUse', lookups)) {
-          return false;
-        }
-        return every(siblingToolUseIDs, lookups.resolvedToolUseIDs);
-      }
-    case 'system':
-      {
-        // api errors always render dynamically, since we hide
-        // them as soon as we see another non-error message.
-        return message.subtype !== 'api_error';
-      }
-    case 'grouped_tool_use':
-      {
-        const allResolved = message.messages.every(msg => {
-          const content = msg.message.content[0];
-          return content?.type === 'tool_use' && lookups.resolvedToolUseIDs.has(content.id);
-        });
-        return allResolved;
-      }
-    case 'collapsed_read_search':
-      {
-        // In prompt mode, never mark as static to prevent flicker between API turns
-        // (In transcript mode, we already returned true at the top of this function)
-        return false;
-      }
-  }
-  // RenderableMessage carries types this switch does not enumerate; they were
-  // already falling out as `undefined`, i.e. "render dynamically".
-  return false;
-}

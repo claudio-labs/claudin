@@ -8,7 +8,6 @@ import {
   createAssistantMessage,
   createUserMessage,
   getLiveToolUseIDs,
-  getSiblingToolUseIDsFromLookup,
   getToolResultIDs,
   getToolUseIDs,
   hasUnresolvedHooksFromLookup,
@@ -40,8 +39,6 @@ function buildFixture() {
       toolUseBlock('toolu_2') as any,
     ],
   })
-  // Force a stable message.id so siblings collapse correctly.
-  assistant.message.id = 'msg_pair'
 
   const result1 = createUserMessage({ content: [toolResultBlock('toolu_1', 'ok1')] })
   const result2 = createUserMessage({
@@ -53,15 +50,10 @@ function buildFixture() {
 }
 
 describe('buildMessageLookups', () => {
-  test('builds sibling map, tool_result map, errored set', () => {
+  test('builds tool_result map, errored set', () => {
     const { messages } = buildFixture()
     const normalized = normalizeMessages(messages)
     const lookups = buildMessageLookups(normalized, messages)
-
-    // Siblings: each toolu_* references the same Set of {toolu_1, toolu_2}.
-    const siblings1 = lookups.siblingToolUseIDs.get('toolu_1')
-    expect(siblings1).toBeDefined()
-    expect([...siblings1!].sort()).toEqual(['toolu_1', 'toolu_2'])
 
     // Tool results indexed.
     expect(lookups.toolResultByToolUseID.has('toolu_1')).toBe(true)
@@ -78,32 +70,6 @@ describe('buildMessageLookups', () => {
 
     // Counts.
     expect(lookups.normalizedMessageCount).toBe(normalized.length)
-  })
-})
-
-describe('getSiblingToolUseIDsFromLookup', () => {
-  test('returns siblings for a tool_use normalized message', () => {
-    const { messages } = buildFixture()
-    const normalized = normalizeMessages(messages)
-    const lookups = buildMessageLookups(normalized, messages)
-
-    const toolUseMsg = normalized.find(
-      m =>
-        m.type === 'assistant' &&
-        Array.isArray(m.message.content) &&
-        (m.message.content[0] as any)?.type === 'tool_use' &&
-        (m.message.content[0] as any)?.id === 'toolu_1',
-    )!
-    const siblings = getSiblingToolUseIDsFromLookup(toolUseMsg, lookups)
-    expect([...siblings].sort()).toEqual(['toolu_1', 'toolu_2'])
-  })
-
-  test('returns empty set for non tool_use message', () => {
-    const { messages } = buildFixture()
-    const normalized = normalizeMessages(messages)
-    const lookups = buildMessageLookups(normalized, messages)
-    const userMsg = normalized.find(m => m.type === 'user' && !Array.isArray((m as any).message.content[0]?.tool_use_id))!
-    expect(getSiblingToolUseIDsFromLookup(userMsg, lookups).size).toBe(0)
   })
 })
 

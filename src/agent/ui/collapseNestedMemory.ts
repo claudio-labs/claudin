@@ -12,6 +12,7 @@ import {
   TEAM_CATEGORIES,
   teamCategoryForPath,
 } from 'src/memory/memdir/memoryTypes.js'
+import { memoizeByItems } from 'src/shared/data/memoize.js'
 import { plural } from 'src/shared/text/stringUtils.js'
 
 type NestedMemoryBatch = Extract<Attachment, { type: 'nested_memory_batch' }>
@@ -101,6 +102,9 @@ export function nestedMemoryBatchLabel(
     .join(', ')
 }
 
+// The same attachments give the same object, so a row's memo can tell.
+const batchOf = memoizeByItems<RenderableMessage, RenderableMessage>()
+
 /**
  * Collapses consecutive `nested_memory` attachments into a single
  * `nested_memory_batch` attachment, so loading five rule files renders one
@@ -121,23 +125,22 @@ export function collapseNestedMemory(
       continue
     }
 
-    const files: NestedMemoryFile[] = []
-    while (i < messages.length) {
-      const file = nestedMemoryFile(messages[i]!)
-      if (!file) break
-      files.push(file)
-      i++
+    const run: RenderableMessage[] = []
+    while (i < messages.length && isNestedMemoryAttachment(messages[i]!)) {
+      run.push(messages[i++]!)
     }
 
-    if (files.length === 1) {
+    if (run.length === 1) {
       result.push(msg)
     } else {
-      result.push({
-        type: 'attachment',
-        uuid: msg.uuid,
-        timestamp: msg.timestamp,
-        attachment: { type: 'nested_memory_batch', files },
-      })
+      result.push(
+        batchOf(run, () => ({
+          type: 'attachment',
+          uuid: msg.uuid,
+          timestamp: msg.timestamp,
+          attachment: { type: 'nested_memory_batch', files: run.flatMap(m => nestedMemoryFile(m) ?? []) },
+        })),
+      )
     }
   }
 

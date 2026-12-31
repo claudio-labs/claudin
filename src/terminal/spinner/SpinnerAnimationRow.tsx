@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useMemo, useRef } from 'react';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
 import { Box, Text, useAnimationFrame } from 'src/terminal/ink.js';
+import { AMBIENT_ANIMATION_MS } from 'src/terminal/ink/constants.js';
 import type { InProcessTeammateTaskState } from 'src/agent/tasks/InProcessTeammateTask/types.js';
 import { formatDuration, formatNumber } from 'src/shared/text/format.js';
 import { toInkColor } from 'src/terminal/render/ink.js';
@@ -13,7 +14,7 @@ import FullWidthRow from 'src/terminal/design-system/FullWidthRow.js';
 import { GlimmerMessage } from 'src/terminal/spinner/GlimmerMessage.js';
 import type { SpinnerMode } from 'src/terminal/spinner/types.js';
 import { useStalledAnimation } from 'src/terminal/spinner/useStalledAnimation.js';
-import { fitSpinnerMessage } from 'src/terminal/spinner/utils.js';
+import { advanceCounter, fitSpinnerMessage } from 'src/terminal/spinner/utils.js';
 const SEP_WIDTH = stringWidth(' · ');
 // Claudin: upstream waits 30s before surfacing the timer + token count, so on
 // short responses the spinner never shows them. Drop to ~3s — still skips the
@@ -82,11 +83,8 @@ export function SpinnerAnimationRow({
   foregroundedTeammate,
   leaderIsIdle = false
 }: SpinnerAnimationRowProps): React.ReactNode {
-  // 0 = every clock tick. The clock itself is the rate limiter (its interval is
-  // resolved once at boot by utils/renderCadence.ts), so this is identical in
-  // inline and fullscreen — deliberately no per-mode branch. Asking for the
-  // tick interval instead of 0 would drop every other tick to timer jitter.
-  const frameMs = reducedMotion ? null : 0;
+  // Inline and fullscreen share this cadence — deliberately no per-mode branch.
+  const frameMs = reducedMotion ? null : AMBIENT_ANIMATION_MS;
   const [viewportRef, time] = useAnimationFrame(frameMs);
 
   // === Elapsed time (wall-clock, derived from refs each frame) ===
@@ -124,24 +122,11 @@ export function SpinnerAnimationRow({
   const cyclePosition = Math.floor(time / glimmerSpeed);
   const glimmerIndex = reducedMotion ? -100 : isStalled ? -100 : mode === 'requesting' ? cyclePosition % cycleLength - 10 : glimmerMessageWidth + 10 - cyclePosition % cycleLength;
 
-  // === Token counter animation (smooth increment, driven by 50ms clock) ===
+  // === Token counter animation (smooth increment, driven by the clock) ===
   const tokenCounterRef = useRef(currentResponseLength);
-  if (reducedMotion) {
-    tokenCounterRef.current = currentResponseLength;
-  } else {
-    const gap = currentResponseLength - tokenCounterRef.current;
-    if (gap > 0) {
-      let increment;
-      if (gap < 70) {
-        increment = 3;
-      } else if (gap < 200) {
-        increment = Math.max(8, Math.ceil(gap * 0.15));
-      } else {
-        increment = 50;
-      }
-      tokenCounterRef.current = Math.min(tokenCounterRef.current + increment, currentResponseLength);
-    }
-  }
+  const counterTimeRef = useRef(time);
+  tokenCounterRef.current = reducedMotion ? currentResponseLength : advanceCounter(tokenCounterRef.current, currentResponseLength, time - counterTimeRef.current);
+  counterTimeRef.current = time;
   const displayedResponseLength = tokenCounterRef.current;
   const leaderTokens = Math.round(displayedResponseLength / 4);
   const effectiveElapsedMs = hasRunningTeammates ? Math.max(elapsedTimeMs, now - turnStartRef.current) : elapsedTimeMs;

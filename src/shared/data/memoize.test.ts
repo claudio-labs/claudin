@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test'
 import {
+  memoizeByItems,
   memoizeWithLRU,
   memoizeWithLRUExceptFailures,
   memoizeWithTTLAsync,
@@ -177,5 +178,33 @@ describe('memoizeWithLRUExceptFailures', () => {
     expect(memoized.cache.has('key')).toBe(true)
     expect(await memoized()).toBe('fresh')
     expect(calls).toBe(2)
+  })
+})
+
+describe('memoizeByItems', () => {
+  const [a, b, c] = [{}, {}, {}]
+
+  test('hands back the same object for the same items, in a new list too', () => {
+    const memo = memoizeByItems<object, object>()
+    const first = memo([a, b], () => ({}))
+
+    expect(memo([a, b], () => ({}))).toBe(first)
+  })
+
+  test('makes it again when an item joins, leaves, is replaced or moves', () => {
+    for (const items of [[a, b, c], [a], [a, c], [b, a]]) {
+      const memo = memoizeByItems<object, object>()
+      const first = memo([a, b], () => ({}))
+
+      expect(memo(items, () => ({}))).not.toBe(first)
+    }
+  })
+
+  test('keeps one result per first item', () => {
+    const memo = memoizeByItems<object, object>()
+    const [fromA, fromB] = [memo([a, c], () => ({})), memo([b, c], () => ({}))]
+
+    expect(memo([a, c], () => ({}))).toBe(fromA)
+    expect(memo([b, c], () => ({}))).toBe(fromB)
   })
 })

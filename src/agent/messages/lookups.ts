@@ -16,7 +16,6 @@ import {
   type HookAttachment,
   type HookPermissionDecisionAttachment,
 } from 'src/agent/attachments/attachments.js'
-import { EMPTY_STRING_SET } from 'src/agent/messages/constants.js'
 import { isHookAttachmentMessage } from 'src/agent/messages/normalize.js'
 import { getToolUseID } from 'src/agent/messages/toolUseID.js'
 
@@ -44,7 +43,6 @@ export function getToolResultIDs(normalizedMessages: NormalizedMessage[]): {
 }
 
 export type MessageLookups = {
-  siblingToolUseIDs: Map<string, Set<string>>
   progressMessagesByToolUseID: Map<string, ProgressMessage[]>
   inProgressHookCounts: Map<string, Map<HookEvent, number>>
   resolvedHookCounts: Map<string, Map<HookEvent, number>>
@@ -66,39 +64,23 @@ export type MessageLookups = {
  * Build pre-computed lookups for efficient O(1) access to message relationships.
  * Call once per render, then use the lookups for all messages.
  *
- * This avoids O(n²) behavior from calling getProgressMessagesForMessage,
- * getSiblingToolUseIDs, and hasUnresolvedHooks for each message.
+ * This avoids O(n²) behavior from calling getProgressMessagesForMessage and
+ * hasUnresolvedHooks for each message.
  */
 export function buildMessageLookups(
   normalizedMessages: NormalizedMessage[],
   messages: Message[],
 ): MessageLookups {
-  // First pass: group assistant messages by ID and collect all tool use IDs per message
-  const toolUseIDsByMessageID = new Map<string, Set<string>>()
-  const toolUseIDToMessageID = new Map<string, string>()
+  // First pass: the tool uses of the assistant messages
   const toolUseByToolUseID = new Map<string, ToolUseBlockParam>()
   for (const msg of messages) {
     if (msg.type === 'assistant') {
-      const id = msg.message.id
-      let toolUseIDs = toolUseIDsByMessageID.get(id)
-      if (!toolUseIDs) {
-        toolUseIDs = new Set()
-        toolUseIDsByMessageID.set(id, toolUseIDs)
-      }
       for (const content of msg.message.content) {
         if (content.type === 'tool_use') {
-          toolUseIDs.add(content.id)
-          toolUseIDToMessageID.set(content.id, id)
           toolUseByToolUseID.set(content.id, content)
         }
       }
     }
-  }
-
-  // Build sibling lookup - each tool use ID maps to all sibling tool use IDs
-  const siblingToolUseIDs = new Map<string, Set<string>>()
-  for (const [toolUseID, messageID] of toolUseIDToMessageID) {
-    siblingToolUseIDs.set(toolUseID, toolUseIDsByMessageID.get(messageID)!)
   }
 
   // Single pass over normalizedMessages to build progress, hook, and tool result lookups
@@ -241,7 +223,6 @@ export function buildMessageLookups(
   }
 
   return {
-    siblingToolUseIDs,
     progressMessagesByToolUseID,
     inProgressHookCounts,
     resolvedHookCounts,
@@ -256,7 +237,6 @@ export function buildMessageLookups(
 
 /** Empty lookups for static rendering contexts that don't need real lookups. */
 export const EMPTY_LOOKUPS: MessageLookups = {
-  siblingToolUseIDs: new Map(),
   progressMessagesByToolUseID: new Map(),
   inProgressHookCounts: new Map(),
   resolvedHookCounts: new Map(),
@@ -356,20 +336,6 @@ export function buildSubagentLookups(
     },
     inProgressToolUseIDs,
   }
-}
-
-/**
- * Get sibling tool use IDs using pre-computed lookup. O(1).
- */
-export function getSiblingToolUseIDsFromLookup(
-  message: NormalizedMessage,
-  lookups: MessageLookups,
-): ReadonlySet<string> {
-  const toolUseID = getToolUseID(message)
-  if (!toolUseID) {
-    return EMPTY_STRING_SET
-  }
-  return lookups.siblingToolUseIDs.get(toolUseID) ?? EMPTY_STRING_SET
 }
 
 /**

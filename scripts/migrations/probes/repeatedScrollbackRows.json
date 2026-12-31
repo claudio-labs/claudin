@@ -28,18 +28,18 @@
     },
     {
       "name": "a row that never went out counts",
-      "find": "if (rows.from <= at && at <= rows.to) {",
-      "replace": "if (at <= rows.to) {"
+      "find": "if (at < rows.from || at > rows.to) return",
+      "replace": "if (at > rows.to) return"
     },
     {
       "name": "a row on screen that changed still counts",
-      "find": "while (to < end && same(to)) to++",
-      "replace": "while (to < end) to++"
+      "find": "const to = firstDifferentRow(prev.screen, next.screen, Math.max(0, at), end)",
+      "replace": "const to = end"
     },
     {
       "name": "a row above the screen that changed still counts",
-      "find": "while (from > first && same(from - 1)) from--",
-      "replace": "while (from > first) from--"
+      "find": "const from = rowAfterLastDifferent(prev.screen, next.screen, Math.max(0, first), Math.max(0, at))",
+      "replace": "const from = Math.max(0, first)"
     },
     {
       "name": "a row that moved up is taken for one that looks the same",

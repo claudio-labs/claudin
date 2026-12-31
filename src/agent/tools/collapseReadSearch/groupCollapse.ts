@@ -8,6 +8,7 @@ import type {
 } from 'src/shared/types/message.js'
 import { MEMORY_SCOPES } from 'src/memory/memdir/memoryScopes.js'
 import { getGlobalConfig } from 'src/platform/config/config.js'
+import { memoizeByItems } from 'src/shared/data/memoize.js'
 import { collapsedTools } from 'src/agent/tools/collapseTools.js'
 import {
   createEmptyGroup,
@@ -20,6 +21,7 @@ import {
   isCollapsibleToolResult,
   isPreToolHookSummary,
   shouldSkipMessage,
+  type ToolOutcome,
 } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
 
 /**
@@ -38,9 +40,20 @@ function latestLine(calls: FoldedCall[]): { hint?: string; isWrite: boolean } {
   return { isWrite }
 }
 
+// A group whose messages are the ones it had is the same object, so its row can
+// tell that nothing changed, and its calls are not counted again.
+const groupOf = memoizeByItems<object, CollapsedReadSearchGroup>()
+
+/** The finished group: what its calls and their results add up to. */
 function createCollapsedGroup(
   group: GroupAccumulator,
+  outcomes: ReadonlyMap<string, ToolOutcome>,
 ): CollapsedReadSearchGroup {
+  for (const { lane, call } of group.calls.values()) {
+    lane.add(group, call)
+    const outcome = outcomes.get(call.id)
+    if (outcome) lane.result?.(group, call, outcome)
+  }
   const firstMsg = group.messages[0]!
   const line = latestLine([...group.calls.values()])
   // When file-path-based reads exist, use unique file count (Set.size) only.
@@ -94,10 +107,15 @@ function createCollapsedGroup(
   if (group.branches.length > 0) result.branches = group.branches
   if (group.prs.length > 0) result.prs = group.prs
   if (group.waits.size > 0) result.waits = [...group.waits.values()]
-  if (group.hookCount > 0) {
-    result.hookTotalMs = group.hookTotalMs
-    result.hookCount = group.hookCount
-    result.hookInfos = group.hookInfos
+  const hookCount = group.hookSummaries.reduce((sum, s) => sum + s.hookCount, 0)
+  if (hookCount > 0) {
+    result.hookTotalMs = group.hookSummaries.reduce(
+      (total, { totalDurationMs, hookInfos }) =>
+        total + (totalDurationMs ?? hookInfos.reduce((sum, h) => sum + (h.durationMs ?? 0), 0)),
+      0,
+    )
+    result.hookCount = hookCount
+    result.hookInfos = group.hookSummaries.flatMap(s => s.hookInfos)
   }
   if (group.writeFiles.size > 0) {
     result.writeFileStats = [...group.writeFiles].map(([path, stat]) => ({
@@ -148,7 +166,10 @@ export function collapseReadSearchGroups(
     if (currentGroup.messages.length === 0) {
       return
     }
-    result.push(createCollapsedGroup(currentGroup))
+    const group = currentGroup
+    result.push(
+      groupOf([...group.messages, ...group.hookSummaries], () => createCollapsedGroup(group, outcomes)),
+    )
     for (const deferred of deferredSkippable) {
       result.push(deferred)
     }
@@ -165,12 +186,7 @@ export function collapseReadSearchGroups(
         passSilent(msg)
         continue
       }
-      for (const call of calls) {
-        currentGroup.calls.set(call.id, { lane, call })
-        lane.add(currentGroup, call)
-        const outcome = outcomes.get(call.id)
-        if (outcome) lane.result?.(currentGroup, call, outcome)
-      }
+      for (const call of calls) currentGroup.calls.set(call.id, { lane, call })
       currentGroup.messages.push(msg as CollapsibleMessage)
     } else if (silentCalls.size > 0 && isCollapsibleToolResult(msg, silentCalls)) {
       passSilent(msg)
@@ -178,11 +194,7 @@ export function collapseReadSearchGroups(
       currentGroup.messages.push(msg)
     } else if (currentGroup.messages.length > 0 && isPreToolHookSummary(msg)) {
       // Absorb PreToolUse hook summaries into the group instead of deferring
-      currentGroup.hookCount += msg.hookCount
-      currentGroup.hookTotalMs +=
-        msg.totalDurationMs ??
-        msg.hookInfos.reduce((sum, h) => sum + (h.durationMs ?? 0), 0)
-      currentGroup.hookInfos.push(...msg.hookInfos)
+      currentGroup.hookSummaries.push(msg)
     } else if (shouldSkipMessage(msg)) {
       // Don't flush the group for skippable messages (thinking, attachments, system)
       // If a group is in progress, defer these messages to output after the collapsed group

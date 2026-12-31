@@ -1,0 +1,260 @@
+{
+  "test": [
+    "src/native-ts/yoga-layout/index.round.test.ts",
+    "src/terminal/ink/render-node-to-output.overlay.test.tsx",
+    "src/terminal/ink/screen.test.ts",
+    "src/terminal/ink/hooks/use-animation-frame.test.tsx",
+    "src/terminal/render/OffscreenFreeze.test.tsx",
+    "src/terminal/spinner/utils.test.ts",
+    "src/terminal/spinner/useStalledAnimation.test.tsx",
+    "src/agent/hooks/useStreamingTextStore.test.ts",
+    "src/shared/data/memoize.test.ts",
+    "src/agent/messages/normalize.test.ts",
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/agent/ui/mergedRows.test.ts",
+    "src/agent/ui/Messages.redraw.test.tsx",
+    "src/agent/repl/REPL.session.cover.test.tsx",
+    "src/providers/cache/promptCacheBreakDetection.test.ts"
+  ],
+  "source": "src/native-ts/yoga-layout/index.ts",
+  "probes": [
+    {
+      "name": "a node laid out this pass is rounded below",
+      "find": "  node._roundGen = _generation\n  const mainAxis = style.flexDirection",
+      "replace": "  const mainAxis = style.flexDirection"
+    },
+    {
+      "name": "children lifted through display:contents are rounded",
+      "find": "      c._roundGen = _generation\n",
+      "replace": ""
+    },
+    {
+      "name": "a change drops the list of overlays on the way to the root",
+      "source": "src/terminal/ink/dom.ts",
+      "find": "      ;(current as DOMElement).absoluteDescendants = undefined\n",
+      "replace": ""
+    },
+    {
+      "name": "an overlay inside a child is found",
+      "source": "src/terminal/ink/render-node-to-output.ts",
+      "find": "    if (nested.length > 0) (out ??= []).push(...nested)\n",
+      "replace": ""
+    },
+    {
+      "name": "the row inside a block that differs is found, not the block",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "    while (same(prev, next, y, y, 1)) y++\n",
+      "replace": ""
+    },
+    {
+      "name": "the scan from below finds the row, not the block",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "    while (sameRows(prev, next, y - 1)) y--\n",
+      "replace": ""
+    },
+    {
+      "name": "the scan from below keeps to its range",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "Math.max(y - COMPARE_BLOCK_ROWS, from)",
+      "replace": "Math.max(y - COMPARE_BLOCK_ROWS, 0)"
+    },
+    {
+      "name": "the scan from above keeps to its range",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "Math.min(COMPARE_BLOCK_ROWS, to - y)",
+      "replace": "COMPARE_BLOCK_ROWS"
+    },
+    {
+      "name": "a soft-wrap mark makes a row differ",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "sameBytes(prev.softWrap, next.softWrap, prevY, nextY, count, 4)",
+      "replace": "true"
+    },
+    {
+      "name": "a no-select mark makes a row differ",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "sameBytes(prev.noSelect, next.noSelect, prevY, nextY, count, prev.width)",
+      "replace": "true"
+    },
+    {
+      "name": "screens of two widths have no row alike",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "    prev.width === next.width &&\n    sameCells",
+      "replace": "    sameCells"
+    },
+    {
+      "name": "the rows only one screen has are visited",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "let y = Math.max(startY, sharedEndY); y < endY; y++",
+      "replace": "let y = endY; y < endY; y++"
+    },
+    {
+      "name": "two animations of one interval draw in one frame",
+      "source": "src/terminal/ink/hooks/use-animation-frame.ts",
+      "find": "    const step = (): number => Math.floor(clock.now() / Math.max(1, intervalMs!))\n",
+      "replace": "    const mounted = clock.now()\n    const step = (): number => Math.floor((clock.now() - mounted) / Math.max(1, intervalMs!))\n"
+    },
+    {
+      "name": "the counter steps by the time that passed, not by the frame",
+      "source": "src/terminal/spinner/utils.ts",
+      "find": "let steps = Math.round(elapsedMs / FRAME_INTERVAL_MS)",
+      "replace": "let steps = 1"
+    },
+    {
+      "name": "the counter stops at the target",
+      "source": "src/terminal/spinner/utils.ts",
+      "find": "next = Math.min(next + increment, target)",
+      "replace": "next = next + increment"
+    },
+    {
+      "name": "the fade keeps the rest of its interval",
+      "source": "src/terminal/spinner/useStalledAnimation.ts",
+      "find": "lastSmoothTime.current += steps * 50",
+      "replace": "lastSmoothTime.current = time"
+    },
+    {
+      "name": "streamed text leaves every other frame free",
+      "source": "src/agent/hooks/useStreamingTextStore.ts",
+      "find": "FRAME_INTERVAL_MS * 2",
+      "replace": "FRAME_INTERVAL_MS"
+    },
+    {
+      "name": "a message that arrives draws one row",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "  return isSettled(prev) && isSettled(next);",
+      "replace": "  return false;"
+    },
+    {
+      "name": "a call with no answer is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "lookups.resolvedToolUseIDs.has(id) && !inProgress",
+      "replace": "!inProgress"
+    },
+    {
+      "name": "an agent that goes on is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": " && !inProgressToolUseIDs.has(id)",
+      "replace": ""
+    },
+    {
+      "name": "a call a hook runs for is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": " && !hasUnresolvedHooksFromLookup(id, 'PostToolUse', lookups)",
+      "replace": ""
+    },
+    {
+      "name": "what a row missed above the viewport is drawn when it is back",
+      "source": "src/terminal/render/OffscreenFreeze.tsx",
+      "find": "isHeld ? whenVisible(redraw) : undefined",
+      "replace": "undefined"
+    },
+    {
+      "name": "a later layout brings a row back too",
+      "source": "src/terminal/ink/hooks/use-terminal-viewport.ts",
+      "find": "return elementRef.current ? onLayoutFrom(elementRef.current, check) : undefined",
+      "replace": "return undefined"
+    },
+    {
+      "name": "a row that left the screen is frozen, however long ago it was drawn",
+      "source": "src/terminal/ink/hooks/use-terminal-viewport.ts",
+      "find": "{ isVisible: isVisibleNow() }",
+      "replace": "{ isVisible: useRef(isVisibleNow()).current }"
+    },
+    {
+      "name": "the blank lines that kept a height go when the row is back",
+      "source": "src/terminal/design-system/Ratchet.tsx",
+      "find": "isVisible ? undefined : whenVisible(redraw)",
+      "replace": "undefined"
+    },
+    {
+      "name": "an open group is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "return !isActiveGroup(props) && callIdsOf",
+      "replace": "return callIdsOf"
+    },
+    {
+      "name": "ctrl+o keeps a call as it was drawn",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "frozen ? frozen.inProgressToolUseIDs : viewInProgressToolUseIDs",
+      "replace": "viewInProgressToolUseIDs"
+    },
+    {
+      "name": "a tool that comes late draws its rows",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "!sameTools(prev.tools, next.tools) || ",
+      "replace": ""
+    },
+    {
+      "name": "a command that comes late draws its rows",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": " || prev.commands !== next.commands",
+      "replace": ""
+    },
+    {
+      "name": "a row follows the one above it",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "  if (prev.isUserContinuation !== next.isUserContinuation) return false;\n",
+      "replace": ""
+    },
+    {
+      "name": "the same messages give the same row",
+      "source": "src/shared/data/memoize.ts",
+      "find": "      return last.result\n",
+      "replace": "      return make()\n"
+    },
+    {
+      "name": "other messages give another row",
+      "source": "src/shared/data/memoize.ts",
+      "find": "last.items.every((item, i) => item === items[i])",
+      "replace": "true"
+    },
+    {
+      "name": "a hook summary changes its group",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "[...group.messages, ...group.hookSummaries]",
+      "replace": "group.messages"
+    },
+    {
+      "name": "a result changes its parallel calls",
+      "source": "src/agent/tools/groupToolUses.ts",
+      "find": "groupOf([...group, ...results], ",
+      "replace": "groupOf(group, "
+    },
+    {
+      "name": "a message keeps its parts",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "      DISPLAY_PARTS.set(message, kept)\n",
+      "replace": ""
+    },
+    {
+      "name": "the parts follow what stands before the message",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "if (kept?.isNewChain !== isNewChain) {",
+      "replace": "if (!kept) {"
+    },
+    {
+      "name": "a tool is asked once what a call does",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  if (found) FOUND_LANES.set(input, { ...found, name, tools })\n",
+      "replace": ""
+    },
+    {
+      "name": "new tools are asked again",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "kept?.name === name && kept.tools === tools",
+      "replace": "kept?.name === name"
+    },
+    {
+      "name": "a call without a lane is looked at again",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  const kept = FOUND_LANES.get(input)\n  if (kept?.name === name && kept.tools === tools) return kept\n  const found = findLane(name, input, tools)\n  if (found) FOUND_LANES",
+      "replace": "  const kept = FOUND_LANES.get(input)\n  if (kept?.name === name && kept.tools === tools) return kept.lane ? kept : null\n  const found = findLane(name, input, tools)\n  FOUND_LANES"
+    },
+    {
+      "name": "a message is serialized once for the cache check",
+      "source": "src/providers/cache/promptCacheBreakDetection.ts",
+      "find": "msgJson.map(hashText)",
+      "replace": "msgJson.map(computeHash)"
+    }
+  ]
+}

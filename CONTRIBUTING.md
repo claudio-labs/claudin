@@ -105,7 +105,7 @@ bun run smoke
 Focused tests:
 
 ```bash
-bun test ./path/to/test-file.test.ts
+bun run test ./path/to/test-file.test.ts
 ```
 
 When working on provider/runtime setup, run `/provider doctor` from inside Claudin to probe the active profile (reachability, auth, and model availability).

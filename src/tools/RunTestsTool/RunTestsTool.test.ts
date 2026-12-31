@@ -164,6 +164,20 @@ describe('detectTestRunner — other language environments', () => {
       )
     })
 
+    test('and keeps the options the script gives the runner', () => {
+      const withScript = (test: string) => ({ 'bun.lock': '', 'package.json': pkgJson({ scripts: { test } }) })
+      expectDetected(withScript('bun test --isolate'), 'bun', 'bun test --isolate')
+      expectDetected(withScript('bun test --timeout 30000 --preload ./setup.ts'), 'bun', 'bun test --timeout 30000 --preload ./setup.ts')
+    })
+
+    test('and nothing else of the script', () => {
+      // A path would run beside the one asked for, and the others would take the reporter.
+      const scripts = ['bun test src', 'bun test --isolate src', 'bun test --coverage && bun run report', 'bun test --coverage|cat', 'bun test --isolate # all', 'bun test --env-file .env.test']
+      for (const test of scripts) {
+        expectDetected({ 'bun.lock': '', 'package.json': pkgJson({ scripts: { test } }) }, 'bun', 'bun test')
+      }
+    })
+
     test('the other package managers still run their script', () => {
       // `npm|pnpm|yarn test` DO run the script — only bun collides.
       expectDetected(

@@ -81,6 +81,20 @@ function detectPackageManager(cwd: string): 'bun' | 'pnpm' | 'yarn' | 'npm' {
   return 'npm'
 }
 
+/** What a shell reads as more than a word: a chain, a comment, quotes. */
+const SHELL_SYNTAX_RE = /[&|;<>()$`#'"\\\n]/
+
+/**
+ * `bun test` with the options its script gives it: a suite that needs --isolate
+ * or --preload fails without them. Any other bare word may be a path, which would
+ * run beside the one asked for, so a script that has one is left out whole.
+ */
+function bunTestCommand(script: string): string {
+  const [bun, test, ...rest] = script.trim().split(/\s+/)
+  const onlyOptions = rest.every((word, i) => word.startsWith('-') || ['--preload', '--timeout'].includes(rest[i - 1]!))
+  return bun === 'bun' && test === 'test' && onlyOptions && !SHELL_SYNTAX_RE.test(script) ? script : 'bun test'
+}
+
 function detectNode(cwd: string): DetectedRunner | null {
   const pkg = readJsonSafe(path.join(cwd, 'package.json'))
   if (!pkg) return null
@@ -107,7 +121,8 @@ function detectNode(cwd: string): DetectedRunner | null {
     // no test files or — worse — picks up `*.test.ts` and runs them under the
     // wrong runner, reporting failures that belong to nobody. When the script
     // IS Bun's runner, keep the direct form so a reporter can still be injected.
-    const command = pm === 'bun' && fw !== 'bun' ? 'bun run test' : `${pm} test`
+    const bunCommand = fw === 'bun' ? bunTestCommand(scripts.test) : 'bun run test'
+    const command = pm === 'bun' ? bunCommand : `${pm} test`
     return { framework: fw, command }
   }
   return null

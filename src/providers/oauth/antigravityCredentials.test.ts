@@ -398,7 +398,7 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
     process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET = 'test-secret'
     try {
       useStore({ accessToken: 'a', refreshToken: 'r', expiresAt: 0 })
-      await expect(refreshAntigravityAccessTokenIfNeeded({ force: true })).rejects.toThrow('cannot be parsed as a URL')
+      await expect(refreshAntigravityAccessTokenIfNeeded({ force: true })).rejects.toThrow(/cannot be parsed as a URL|Invalid URL/)
       expect(stored()?.lastRefreshFailureAt).toBeNumber()
 
       // Without the OAuth client the default refresh fails before any request.

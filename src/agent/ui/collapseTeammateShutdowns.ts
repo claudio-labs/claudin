@@ -1,3 +1,4 @@
+import { memoizeByItems } from 'src/shared/data/memoize.js'
 import type { AttachmentMessage, RenderableMessage } from 'src/shared/types/message.js'
 
 function isTeammateShutdownAttachment(
@@ -10,6 +11,9 @@ function isTeammateShutdownAttachment(
     msg.attachment.status === 'completed'
   )
 }
+
+// The same attachments give the same object, so a row's memo can tell.
+const batchOf = memoizeByItems<RenderableMessage, RenderableMessage>()
 
 /**
  * Collapses consecutive in-process teammate shutdown task_status attachments
@@ -24,26 +28,27 @@ export function collapseTeammateShutdowns(
   while (i < messages.length) {
     const msg = messages[i]!
     if (isTeammateShutdownAttachment(msg)) {
-      let count = 0
+      const run: RenderableMessage[] = []
       while (
         i < messages.length &&
         isTeammateShutdownAttachment(messages[i]!)
       ) {
-        count++
-        i++
+        run.push(messages[i++]!)
       }
-      if (count === 1) {
+      if (run.length === 1) {
         result.push(msg)
       } else {
-        result.push({
-          type: 'attachment',
-          uuid: msg.uuid,
-          timestamp: msg.timestamp,
-          attachment: {
-            type: 'teammate_shutdown_batch',
-            count,
-          },
-        })
+        result.push(
+          batchOf(run, () => ({
+            type: 'attachment',
+            uuid: msg.uuid,
+            timestamp: msg.timestamp,
+            attachment: {
+              type: 'teammate_shutdown_batch',
+              count: run.length,
+            },
+          })),
+        )
       }
     } else {
       result.push(msg)

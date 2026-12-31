@@ -10,7 +10,7 @@ import type { QueuedCommand } from 'src/shared/types/textInputTypes.js';
 import { isQueuedCommandEditable, isQueuedCommandVisible } from 'src/agent/messageQueueManager.js';
 import { createUserMessage, EMPTY_LOOKUPS, normalizeMessages } from 'src/agent/messages/messages.js';
 import { jsonParse } from 'src/platform/slowOperations.js';
-import { Message } from 'src/agent/ui/Message.js';
+import { StaticMessage } from 'src/agent/ui/Message.js';
 const EMPTY_SET = new Set<string>();
 
 /**
@@ -73,7 +73,7 @@ function PromptInputQueuedCommandsImpl(): React.ReactNode {
   const viewingAgent = useAppState((s: AppState) => !!s.viewingAgentTaskId);
 
   // createUserMessage mints a fresh UUID per call; without memoization, streaming
-  // re-renders defeat Message's areMessagePropsEqual (compares uuid) → flicker.
+  // re-renders defeat StaticMessage, which compares the uuid → flicker.
   const queuedPromptCount = useMemo(
     () =>
       queuedCommands.filter(
@@ -113,7 +113,7 @@ function PromptInputQueuedCommandsImpl(): React.ReactNode {
           </Text>
         </Box>}
       {messages.map((message, i) => <QueuedMessageProvider key={i} isFirst={i === 0} useBriefLayout={false}>
-          <Message message={message} lookups={EMPTY_LOOKUPS} addMargin={false} tools={[]} commands={[]} verbose={false} inProgressToolUseIDs={EMPTY_SET} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} isTranscriptMode={false} isStatic={true} />
+          <StaticMessage message={message} lookups={EMPTY_LOOKUPS} addMargin={false} tools={[]} commands={[]} verbose={false} inProgressToolUseIDs={EMPTY_SET} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} isTranscriptMode={false} />
         </QueuedMessageProvider>)}
     </Box>;
 }

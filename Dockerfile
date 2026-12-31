@@ -1,13 +1,16 @@
 # ---- build stage ----
 FROM node:22-slim AS build
 
-# Install Bun
-RUN npm install -g bun@1.3.11
-
 WORKDIR /app
 
-# Copy dependency manifests first for better layer caching
+# Install Bun, in the version the repository pins
+COPY .bun-version ./
+RUN npm install -g "bun@$(cat .bun-version)"
+
+# Copy dependency manifests first for better layer caching. The postinstall
+# script goes with them: every install runs it.
 COPY package.json bun.lock ./
+COPY scripts/postinstall-warmup.mjs scripts/
 
 # Install all dependencies (including devDependencies for build)
 RUN bun install --frozen-lockfile
@@ -18,8 +21,8 @@ COPY scripts/ scripts/
 COPY bin/ bin/
 COPY tsconfig.json ./
 
-# Build the CLI bundle
-RUN bun run build
+# Build the CLI bundle, as npm gets it: minified and with no sourcemaps
+RUN bun run build:release
 
 # Prune devDependencies
 RUN rm -rf node_modules && bun install --frozen-lockfile --production
@@ -30,7 +33,7 @@ FROM node:22-slim
 WORKDIR /app
 
 # Copy only what's needed to run
-COPY --from=build /app/dist/cli.mjs dist/cli.mjs
+COPY --from=build /app/dist/ dist/
 COPY --from=build /app/bin/ bin/
 COPY --from=build /app/node_modules/ node_modules/
 COPY --from=build /app/package.json package.json

@@ -134,6 +134,13 @@ describe('execFileNoThrowWithCwd running a process', () => {
     expect(result.stdout).toBe('ABC')
   })
 
+  test('a child that ends without reading its input is judged by its exit code', async () => {
+    const running = exec.execFileNoThrowWithCwd('sh', ['-c', 'echo done'], { input: 'unread' })
+    Bun.sleepSync(50) // it is gone by the time the input is written
+    expect(await running).toEqual({ stdout: 'done\n', stderr: '', code: 0 })
+    await Bun.sleep(10) // an EPIPE nobody hears would fail this test
+  })
+
   test('stops at maxBuffer and keeps what it read', async () => {
     const result = await exec.execFileNoThrowWithCwd(
       ...script('process.stdout.write("x".repeat(5000))'),

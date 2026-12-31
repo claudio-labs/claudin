@@ -22,6 +22,7 @@ import {
   mergeUserMessagesAndToolResults,
   normalizeMessages,
   normalizeMessagesForAPI,
+  normalizeMessagesForDisplay,
   stripAdvisorBlocks,
   stripSignatureBlocks,
 } from 'src/agent/messages/messages.js'
@@ -95,6 +96,45 @@ describe('normalizeMessages', () => {
 })
 
 // ---------- mergeUserMessagesAndToolResults ----------
+
+describe('normalizeMessagesForDisplay', () => {
+  const split = () => assistantBlocks([{ type: 'text', text: 'both' }, toolUseBlock('t2', 'Bash')])
+  const conversation = () => [
+    userText('go'),
+    assistantBlocks([toolUseBlock('t1', 'Bash', { command: 'ls' })]),
+    createUserMessage({ content: [toolResultBlock('t1', 'a.ts')] }),
+    split(),
+    createUserMessage({ content: [toolResultBlock('t2', 'ok')] }),
+    assistantText('done'),
+  ]
+
+  test('gives what normalizeMessages gives, the first time and the next', () => {
+    const messages = conversation()
+    const expected = normalizeMessages(messages)
+
+    expect(normalizeMessagesForDisplay(messages)).toEqual(expected)
+    expect(normalizeMessagesForDisplay(messages)).toEqual(expected)
+  })
+
+  test('gives the same objects for the messages it had when another arrives', () => {
+    const messages = conversation()
+    const before = normalizeMessagesForDisplay(messages)
+    const after = normalizeMessagesForDisplay([...messages, userText('next')])
+
+    expect(after).toHaveLength(before.length + 1)
+    expect(before.filter((part, i) => part !== after[i])).toEqual([])
+  })
+
+  // After a message of several blocks every id is derived, so the parts of a
+  // message depend on what stands before it: a rewind can take that away.
+  test('follows a message whose ids change with the ones before it', () => {
+    const [several, late] = [split(), assistantText('late')]
+
+    for (const messages of [[late], [several, late], [late]]) {
+      expect(normalizeMessagesForDisplay(messages)).toEqual(normalizeMessages(messages))
+    }
+  })
+})
 
 describe('mergeUserMessagesAndToolResults', () => {
   test('merges adjacent user content blocks, hoisting tool_results first', () => {

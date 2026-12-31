@@ -111,7 +111,7 @@ async function runSuite(limitMs?: number): Promise<{ pass: number; fail: number;
   }
   const suites = Array.isArray(spec.test) ? spec.test : [spec.test]
   const startedAt = Date.now()
-  const proc = Bun.spawn(['bun', 'test', ...suites], {
+  const proc = Bun.spawn(['bun', 'test', '--isolate', ...suites], {
     stdout: 'pipe',
     stderr: 'pipe',
   })

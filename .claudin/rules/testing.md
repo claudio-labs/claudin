@@ -8,8 +8,8 @@ paths:
 Testing rules for Claudin's Bun-based test suite.
 
 ```bash
-bun test                                   # full suite (608 files, ~9000 tests)
-bun test src/path/to/file.test.ts          # single file
+bun run test                               # full suite, every file isolated
+bun run test src/path/to/file.test.ts      # one file or more
 bun run test:parallel                      # full suite in parallel workers (what PR CI runs)
 bun run test:coverage                      # lcov + heatmap at coverage/index.html
 bun run test:provider                      # focused: providers/ + agent/context
@@ -118,25 +118,27 @@ target that does not resolve — a fixture string included (a tool that rewrites
 has to be tested on one). Build the call from a constant: `MOCK_MODULE` in
 `src/tools/RefactorTool/__testutils__/fixtures.ts`.
 
-### Cross-file mock leaks (critical)
+### What a file leaves to the next: nothing, as long as it is isolated
 
-`mock.restore()` resets `mock()`/`spyOn` spies but does NOT revert `mock.module()`.
-Worse, Bun pre-applies every `mock.module()` specifier override for the WHOLE
-`bun test` run — a mock in file B's `beforeEach` is active while file A runs, even
-when A executes first, regardless of `--max-concurrency=1`.
+`bun run test` is `bun test --isolate`, and so are `test:parallel`, `test:coverage`,
+`test:provider` and break-probe. Each file gets modules, globals, environment, cwd
+and timers of its own, so what one mocks, memoizes or sets is gone in the next
+(probed on Bun 1.5.0, 2026-12-31). Files still share the process and the disk: an
+exit, a child left running, what a `test:parallel` worker wrote in its config dir.
 
-- **Don't** write a test asserting on the REAL exports of a module any sibling file
-  `mock.module`s (`src/platform/config/config.js` is the known case — mocked by
-  `startupUpdateCheck.test.ts`). Extract the logic under test into a module nobody
-  mocks (e.g. `privacyLevel.ts`) and test that.
-- **Canonical teardown when you must mock a module:** snapshot the reals BEFORE
+- **Run more than one file with `bun run test <files>`, not with a bare `bun test`.**
+  Bare, they share it all again, and about 130 tests of the full suite fail on what
+  an earlier file left. `bunfig.toml` has no switch for it.
+- `mock.restore()` resets `mock()`/`spyOn` spies but does NOT revert `mock.module()`:
+  within a file, every later test still gets the mock.
+- **Canonical teardown when tests of one file need the module mocked and real:** snapshot the reals BEFORE
   mocking as a plain-object copy — `const real = { ...(await import('./x.js')) }`,
   never the live `import * as` namespace (it re-applies the stub) — then in
   `afterAll`/`afterEach` re-mock every module you mocked, both the relative form the
   file uses AND the `src/...` alias. Mocking a dep of a singleton (bootstrap/state)
   re-evaluates it → duplicate instances, so restore fully.
 
-> Moved to `docs/tech/testing/reference.md` — "Cross-file mock leaks (critical)": the history and the incidents behind this section.
+> `docs/tech/testing/reference.md` — "Cross-file mock leaks (critical)" has the incidents from when files shared a process.
 
 - **Do not observe behaviour through an event.** Analytics is gone from this
   fork, and the flake it used to cause is the reason to keep the lesson: a
@@ -164,7 +166,7 @@ when A executes first, regardless of `--max-concurrency=1`.
 A timer a test arms under a stub fires after the real global is back:
 `useReplExit`'s 10 s failsafe called `process.kill(process.pid, 'SIGKILL')`
 ten seconds into whatever file bun had reached, and the run died with exit 137
-and no output.
+and no output. Isolation drops a file's timers when it ends; until then they fire.
 
 - **How to apply:** when a test drives production code that arms timers, record
   them and clear them at teardown *before* restoring the global they would call
@@ -270,6 +272,9 @@ deletes a suite along with the code it covered. Re-record deliberately with
 
 ### Process-global state a test file must put back
 
+Isolation puts it back between files. This is for the tests of one file, and for
+what is on disk.
+
 - **The config dir is `CLAUDIN_CONFIG_DIR`.** `CLAUDE_CONFIG_DIR` is not read,
   so a suite that sets it isolates nothing; `envNaming.test.ts` fails on the
   stray name. Two MCP suites shipped it that way (2026-11-28). And
@@ -293,7 +298,7 @@ active provider, effort — must pin it in `beforeAll` and restore in `afterAll`
 the way `cacheProfile.test.ts` does. And when a suite is green in CI but red on
 one machine, suspect the machine's config before the code.
 
-The user settings file is **written**, not only read, and the whole run shares it: a test that
+The user settings file is **written**, not only read, and a `test:parallel` worker shares it: a test that
 reaches `updateSettingsForSource('userSettings', …)` for real changes what every later file
 reads. Until 2026-12-23 it was the developer's own `~/.claudin/settings.json`, because the
 preload set no config dir. Code that saves user settings takes the store as a
@@ -309,7 +314,7 @@ instead, which merges above every file and touches none.
 
 - [ ] `bun run build` passes
 - [ ] `bun run smoke` passes (version + help)
-- [ ] Focused tests pass (`bun test <file>`)
+- [ ] Focused tests pass (`bun run test <files>`)
 - [ ] `bun run test:floor` holds (16/16 invariant suites, ratio within 0.5pp)
 - [ ] `bun run deadcode:ci` is clean (no declared dependency left unimported)
 - [ ] `bun run deadcode:exports` reports no NEW unused exports

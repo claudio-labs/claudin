@@ -12,11 +12,14 @@ import {
   CellWidth,
   cellAt,
   diffEach,
+  firstDifferentRow,
   type Hyperlink,
   isEmptyCellAt,
   isRowEmptyFrom,
+  rowAfterLastDifferent,
   type Screen,
   type StylePool,
+  sameRows,
   shiftRows,
   visibleCellAtIndex,
 } from 'src/terminal/ink/screen.js'
@@ -631,51 +634,13 @@ function rewriteMainScreenFrame(
 const MAX_MAIN_SCREEN_REWRITE_ROWS = 6
 
 function findMainScreenRewriteStart(prev: Screen, next: Screen): number | null {
-  const commonHeight = Math.min(prev.height, next.height)
-  let firstChangedY = commonHeight
-
-  for (let y = 0; y < commonHeight; y += 1) {
-    if (!rowsEqual(prev, next, y)) {
-      firstChangedY = y
-      break
-    }
-  }
-
+  const firstChangedY = firstDifferentRow(prev, next, 0, Math.min(prev.height, next.height))
   const rewriteRows = Math.max(prev.height, next.height) - firstChangedY
   if (rewriteRows <= 0) {
     return null
   }
 
   return rewriteRows <= MAX_MAIN_SCREEN_REWRITE_ROWS ? firstChangedY : null
-}
-
-/** Whether row `prevY` of prev is the same as row `nextY` of next. */
-function rowsEqual(prev: Screen, next: Screen, prevY: number, nextY = prevY): boolean {
-  const { width } = prev
-  if (width !== next.width) {
-    return false
-  }
-
-  if (prev.softWrap[prevY] !== next.softWrap[nextY]) {
-    return false
-  }
-
-  const prevStart = prevY * width
-  const nextStart = nextY * width
-  // The two Int32 words of a cell, not cells64: reading a BigInt allocates, and
-  // on a transcript of 2,000 rows that took 12 ms of every frame on Ghostty.
-  for (let i = 0; i < width * 2; i += 1) {
-    if (prev.cells[prevStart * 2 + i] !== next.cells[nextStart * 2 + i]) {
-      return false
-    }
-  }
-  for (let i = 0; i < width; i += 1) {
-    if (prev.noSelect[prevStart + i] !== next.noSelect[nextStart + i]) {
-      return false
-    }
-  }
-
-  return true
 }
 
 function transitionHyperlink(
@@ -803,16 +768,13 @@ function topRow({ screen, viewport }: Frame): number {
  * not reach it.
  */
 function unchangedAround(prev: Frame, next: Frame, at: number, rows: RowRange): RowRange {
-  const same = (y: number) => y < 0 || rowsEqual(prev.screen, next.screen, y)
-  let from = at
-  let to = at
-  if (rows.from <= at && at <= rows.to) {
-    const first = Math.max(rows.from, at - MAX_REMEMBERED_ROWS)
-    const end = Math.min(rows.to, next.screen.height)
-    while (from > first && same(from - 1)) from--
-    while (to < end && same(to)) to++
-  }
-  return { from, to }
+  if (at < rows.from || at > rows.to) return { from: at, to: at }
+  const first = Math.max(rows.from, at - MAX_REMEMBERED_ROWS)
+  const end = Math.min(rows.to, prev.screen.height, next.screen.height)
+  // Rows below 0 are the blank ones over a frame that fits: always alike.
+  const from = rowAfterLastDifferent(prev.screen, next.screen, Math.max(0, first), Math.max(0, at))
+  const to = firstDifferentRow(prev.screen, next.screen, Math.max(0, at), end)
+  return { from: from > 0 ? Math.min(from, at) : first, to: Math.max(to, at) }
 }
 
 /**
@@ -824,10 +786,10 @@ function unchangedAround(prev: Frame, next: Frame, at: number, rows: RowRange): 
 function shrankBelow(prev: Screen, next: Screen, top: number): boolean {
   const gone = prev.height - next.height
   for (let y = Math.max(0, top); y < next.height; y++) {
-    if (!rowsEqual(prev, next, y)) {
+    if (!sameRows(prev, next, y)) {
       return false
     }
-    if (!rowsEqual(prev, next, y + gone, y)) {
+    if (!sameRows(prev, next, y + gone, y)) {
       return true
     }
   }

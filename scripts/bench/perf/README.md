@@ -33,6 +33,10 @@ INPUT LATENCY       (per keystroke, even at 10 KB buffer)        <0.5 ms
 MEMORY SCAN         (200 files)                                   <3 ms
 TRANSCRIPT RENDER   (1000 messages, un-cached path)              ~150 ms
   • bounded — only paid on /resume + cache eviction
+
+LONG CONVERSATION   (a message arrives, after 300 tools)         ~1.3 ms
+  • a frame where only the spinner moves: ~0.4 ms at any length
+  • before, 7.6 ms and 1.2 ms, and a message cost more as it grew
 ```
 
 Run `bun run profile` for the unified summary.
@@ -46,6 +50,7 @@ Run `bun run profile` for the unified summary.
 | `cold-start-bench.ts`   | Wall time for the bundled CLI to launch + handle `--version` / `--help` and exit | `bun run profile:cold-start` |
 | `memory-bench.ts`       | `scanMemoryFiles` cost across N=10/50/100/200 synthetic memory files   | `bun run profile:memory`     |
 | `transcript-bench.ts`   | Un-cached `applyMarkdown` across long transcripts (50–1000 messages)   | `bun run profile:transcript` |
+| `transcript-frame-bench.tsx` | From a change to the frame it draws, in a long conversation: a message that arrives, a tick of the spinner (50–1000 tools) | `bun run profile:frame` |
 | `turn-cpu-bench.ts`     | Main-thread CPU split across a steady-state turn — real `ripGrep`, `buildSymbolsOutput`/`scanSymbols`, `maybeCompactToolResult` and `applyMarkdown`. Deliberately runs WITHOUT `--expose-gc` (the shipped binary has none), and does **not** cover model stream parse — see the file header | `bun run profile:turn` |
 | `long-session-bench.ts` | Cap invariant + heap delta for module-level caches under N-cycle load (ROADMAP 5.3) | `bun run profile:long-session` |
 | `cache-ab-bench.ts`     | Prompt-cache read/write ratio across a synthetic tool-loop session, claudin vs. claude-code | `bun scripts/bench/ab/cache-ab-bench.ts` |
@@ -305,6 +310,25 @@ on cold paint. Bounded and one-time. **Not a bottleneck**, but a useful
 canary if someone changes `applyMarkdown` and accidentally regresses
 per-message cost.
 
+## Transcript frame bench
+
+Mounts `<Messages>` as the inline REPL does, with N tool calls behind it, and times
+each change up to the frame it draws. The other benches call the functions; this one
+goes through React, the layout and the screen diff.
+
+Medians of 3 runs (Apple M5, 130×45, 2026-12-31). "Before" is `46ef7e2b`:
+
+```
+                     a message arrives       the spinner ticks
+tools                 50    300   1000        50   300   1000
+before, Bun 1.3.11   2.9    7.6   18.5 ms    0.8   1.2   0.8 ms
+after,  Bun 1.3.11   1.4    2.1    3.6 ms    0.5   0.4   0.4 ms
+after,  Bun 1.5.0    1.2    1.3    2.4 ms    0.3   0.4   0.3 ms
+```
+
+A tick has to cost the same at every size. When it grows with the conversation,
+something walks all of it again: `.claudin/rules/ink-tui.md` §17 lists what prevents that.
+
 ## Long-session bench
 
 Drives the five module-level caches that grow per-turn / per-tool-call /
@@ -364,9 +388,8 @@ sweep is documented in `~/.claudin/plans/immutable-jingling-hare.md`.
 
 ## Caveats
 
-- **React/Ink reconciliation** is not measured here. Worth a separate harness
-  if someone wants to verify there's no re-render storm, but unlikely to
-  dwarf the numbers above.
+- **React/Ink reconciliation** is measured by `transcript-frame-bench.tsx` alone, and
+  it can dwarf the rest: a message used to cost 18 ms after 1,000 tools.
 - **Terminal redraw cost** of writing N more KB of ANSI codes to the screen
   (status-quo emits ~19 KB extra ANSI vs defer-fence per ts50 run). On a
   slow terminal this could add user-visible cost; not measured here.

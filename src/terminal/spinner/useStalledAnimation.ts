@@ -59,7 +59,8 @@ export function useStalledAnimation(
         current += diff * 0.1
       }
       stalledIntensityRef.current = current
-      lastSmoothTime.current = time
+      // Keep the rest of the interval: a tick every 48ms would lose half of it.
+      lastSmoothTime.current += steps * 50
     }
   } else {
     stalledIntensityRef.current = intensity

@@ -40,7 +40,6 @@ async function render(model: string): Promise<string> {
         shouldAnimate={false}
         shouldShowDot={true}
         isTranscriptMode={false}
-        isStatic={true}
       />
     </AppStateProvider>,
   )

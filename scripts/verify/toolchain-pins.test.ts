@@ -4,12 +4,10 @@ import { join } from 'node:path'
 import { REPO_ROOT } from '../repoRoot'
 
 /**
- * `.node-version` and `.bun-version` are the toolchain pins. Six setup-bun
- * steps read `.bun-version` through `bun-version-file`, so they cannot drift —
- * but three things still can, and each one fails quietly:
+ * `.node-version` and `.bun-version` are the toolchain pins. Every job reads the
+ * second one, but these can still drift, and each one fails quietly:
  *
- *   - the two `oven/bun:<v>-alpine` image tags, which a workflow cannot read
- *     from a file (`container:` resolves before checkout);
+ *   - a Bun version written in a workflow, in the Dockerfile or in `@types/bun`;
  *   - `.node-version` against the `engines.node` floor it is meant to mirror;
  *   - the pin files themselves, if someone writes a range like `1.3.x`, which
  *     is a valid setup-bun *input* but pins nothing.
@@ -39,20 +37,34 @@ describe('toolchain pins', () => {
     expect(pkg.engines?.node).toBe(`>=${nodeVersion}`)
   })
 
-  test('every oven/bun image tag matches .bun-version', () => {
-    const tags = workflows.flatMap(({ name, body }) =>
-      [...body.matchAll(/oven\/bun:(\d+\.\d+\.\d+)-/g)].map(m => `${name}: ${m[1]}`),
-    )
-    // Not a smoke test of the regex: these two tags are the reason this file
-    // exists, so assert they were found at all.
-    expect(tags.length).toBeGreaterThan(0)
-    expect(tags.filter(t => !t.endsWith(`: ${bunVersion}`))).toEqual([])
+  test('@types/bun is the version of the runtime', () => {
+    // Types ahead of it let in an API the binary does not have, and only a run
+    // of that line would tell. Dependabot leaves this one alone.
+    const pkg = JSON.parse(read('package.json')) as { devDependencies: Record<string, string> }
+    expect(pkg.devDependencies['@types/bun']).toBe(bunVersion)
   })
 
-  test('no workflow pins Bun inline instead of reading the file', () => {
+  test('the Docker image reads .bun-version', () => {
+    const dockerfile = read('Dockerfile')
+    expect(dockerfile).toContain('"bun@$(cat .bun-version)"')
+    expect(dockerfile).not.toMatch(/\bbun@\d/)
+  })
+
+  test('every command that runs the suite isolates its files', () => {
+    // A bare `bun test` lets a file break the ones after it, on nothing the
+    // change did.
+    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    const commands = [...Object.entries(scripts), ...workflows.map(w => [w.name, w.body] as const)]
+    const bare = commands.filter(([, text]) => /\bbun test\b(?! --isolate)/.test(text.replace(/^\s*#.*$/gm, '')))
+    expect(bare.map(([name]) => name)).toEqual([])
+  })
+
+  test('no workflow names a Bun version instead of reading the file', () => {
     const inline = workflows.flatMap(({ name, body }) =>
-      [...body.matchAll(/^\s*bun-version:\s*(\S+)/gm)].map(m => `${name}: ${m[1]}`),
+      [...body.matchAll(/^\s*bun-version:\s*\S+|oven\/bun:\d\S*|\bbun@\d\S*/gm)].map(m => `${name}: ${m[0].trim()}`),
     )
     expect(inline).toEqual([])
+    // The musl builds run in a container a step starts, which can read it.
+    expect(workflows.find(w => w.name === 'build-binaries.yml')?.body).toContain('oven/bun:$(cat .bun-version)-alpine')
   })
 })

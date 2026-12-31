@@ -6,7 +6,7 @@ import { FallbackToolUseRejectedMessage } from 'src/agent/ui/FallbackToolUseReje
 import type { z } from 'zod/v4';
 import type { Command } from 'src/commands/commands.js';
 import { Byline } from 'src/terminal/design-system/Byline.js';
-import { Message as MessageComponent } from 'src/agent/ui/Message.js';
+import { StaticMessage } from 'src/agent/ui/Message.js';
 import { MessageResponse } from 'src/agent/ui/MessageResponse.js';
 import { Box, Text } from 'src/terminal/ink.js';
 import type { Tools } from 'src/tools/Tool.js';
@@ -92,7 +92,7 @@ export function renderToolUseProgressMessage(progressMessages: ProgressMessage<P
       <Box flexDirection="column">
         <SubAgentProvider>
           {displayedMessages.map(progressMessage => <Box key={progressMessage.uuid} height={1} overflow="hidden">
-              <MessageComponent message={progressMessage.data.message} lookups={EMPTY_LOOKUPS} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} style="condensed" isTranscriptMode={false} isStatic={true} />
+              <StaticMessage message={progressMessage.data.message} lookups={EMPTY_LOOKUPS} addMargin={false} tools={tools} commands={[]} verbose={verbose} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} style="condensed" isTranscriptMode={false} />
             </Box>)}
         </SubAgentProvider>
         {hiddenCount > 0 && <Text dimColor>

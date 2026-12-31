@@ -1,4 +1,5 @@
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/messages/messages.mjs'
+import { memoizeByItems } from 'src/shared/data/memoize.js'
 import type { Tools } from 'src/tools/Tool.js'
 import type {
   GroupedToolUseMessage,
@@ -14,6 +15,9 @@ export type MessageWithoutProgress = Exclude<NormalizedMessage, ProgressMessage>
 export type GroupingResult = {
   messages: RenderableMessage[]
 }
+
+// The same calls and results give the same object, so a row's memo can tell.
+const groupOf = memoizeByItems<NormalizedMessage, GroupedToolUseMessage>()
 
 // Cache the set of tool names that support grouped rendering, keyed by the
 // tools array reference. The tools array is stable across renders (only
@@ -137,17 +141,18 @@ export function applyGrouping(
             }
           }
 
-          const groupedMessage: GroupedToolUseMessage = {
-            type: 'grouped_tool_use',
-            toolName: info.toolName,
-            messages: group,
-            results,
-            displayMessage: firstMsg,
-            uuid: `grouped-${firstMsg.uuid}`,
-            timestamp: firstMsg.timestamp,
-            messageId: info.messageId,
-          }
-          result.push(groupedMessage)
+          result.push(
+            groupOf([...group, ...results], () => ({
+              type: 'grouped_tool_use',
+              toolName: info.toolName,
+              messages: group,
+              results,
+              displayMessage: firstMsg,
+              uuid: `grouped-${firstMsg.uuid}`,
+              timestamp: firstMsg.timestamp,
+              messageId: info.messageId,
+            })),
+          )
         }
         continue
       }

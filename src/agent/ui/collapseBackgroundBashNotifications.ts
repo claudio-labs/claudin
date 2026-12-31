@@ -8,6 +8,7 @@ import type {
   NormalizedUserMessage,
   RenderableMessage,
 } from 'src/shared/types/message.js'
+import { memoizeByItems } from 'src/shared/data/memoize.js'
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js'
 import { extractTag } from 'src/agent/messages/messages.js'
 
@@ -30,6 +31,9 @@ function isCompletedBackgroundBash(
   )
 }
 
+// The same notifications give the same object, so a row's memo can tell.
+const noticeOf = memoizeByItems<RenderableMessage, RenderableMessage>()
+
 /**
  * Collapses consecutive completed-background-bash task-notifications into a
  * single synthetic "N background commands completed" notification. Failed/killed
@@ -51,28 +55,27 @@ export function collapseBackgroundBashNotifications(
   while (i < messages.length) {
     const msg = messages[i]!
     if (isCompletedBackgroundBash(msg)) {
-      let count = 0
+      const run: RenderableMessage[] = []
       while (i < messages.length && isCompletedBackgroundBash(messages[i]!)) {
-        count++
-        i++
+        run.push(messages[i++]!)
       }
-      if (count === 1) {
+      if (run.length === 1) {
         result.push(msg)
       } else {
         // Synthesize a task-notification that UserAgentNotificationMessage
         // already knows how to render — no new renderer needed.
-        result.push({
+        result.push(noticeOf(run, () => ({
           ...msg,
           message: {
             role: 'user',
             content: [
               {
                 type: 'text',
-                text: `<${TASK_NOTIFICATION_TAG}><${STATUS_TAG}>completed</${STATUS_TAG}><${SUMMARY_TAG}>${count} background commands completed</${SUMMARY_TAG}></${TASK_NOTIFICATION_TAG}>`,
+                text: `<${TASK_NOTIFICATION_TAG}><${STATUS_TAG}>completed</${STATUS_TAG}><${SUMMARY_TAG}>${run.length} background commands completed</${SUMMARY_TAG}></${TASK_NOTIFICATION_TAG}>`,
               },
             ],
           },
-        })
+        })))
       }
     } else {
       result.push(msg)

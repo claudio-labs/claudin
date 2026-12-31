@@ -94,15 +94,14 @@ export function normalizeMessages(
 export function normalizeMessages(
   messages: (AssistantMessage | UserMessage)[],
 ): (NormalizedAssistantMessage | NormalizedUserMessage)[]
-export function normalizeMessages(messages: Message[]): NormalizedMessage[]
-export function normalizeMessages(messages: Message[]): NormalizedMessage[] {
+export function normalizeMessages(messages: Message[], isNewChain?: boolean): NormalizedMessage[]
+export function normalizeMessages(messages: Message[], isNewChain = false): NormalizedMessage[] {
   // isNewChain tracks whether we need to generate new UUIDs for messages when normalizing.
   // When a message has multiple content blocks, we split it into multiple messages,
   // each with a single content block. When this happens, we need to generate new UUIDs
   // for all subsequent messages to maintain proper ordering and prevent duplicate UUIDs.
   // This flag is set to true once we encounter a message with multiple content blocks,
   // and remains true for all subsequent messages in the normalization process.
-  let isNewChain = false
   return messages.flatMap(message => {
     switch (message.type) {
       case 'assistant': {
@@ -176,6 +175,29 @@ export function normalizeMessages(messages: Message[]): NormalizedMessage[] {
         })
       }
     }
+  })
+}
+
+const DISPLAY_PARTS = new WeakMap<Message, { isNewChain: boolean; parts: NormalizedMessage[] }>()
+
+/**
+ * normalizeMessages for the transcript, which goes through all of it each time a
+ * message arrives: a message keeps its parts while it lives, so a row already
+ * on screen gets the same object again and its memo can tell.
+ *
+ * For drawing only. The stream writes a message's usage and stop reason into it
+ * after it arrived (streamUsage.ts), and the parts kept here do not have them.
+ */
+export function normalizeMessagesForDisplay(messages: Message[]): NormalizedMessage[] {
+  let isNewChain = false
+  return messages.flatMap(message => {
+    let kept = DISPLAY_PARTS.get(message)
+    if (kept?.isNewChain !== isNewChain) {
+      kept = { isNewChain, parts: normalizeMessages([message], isNewChain) }
+      DISPLAY_PARTS.set(message, kept)
+    }
+    isNewChain ||= kept.parts.length > 1
+    return kept.parts
   })
 }
 

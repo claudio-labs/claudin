@@ -946,6 +946,9 @@ export function REPL({
     conversationKey: string;
     messagesLength: number;
     streamingToolUsesLength: number;
+    // With its answer left out of the list, a call that ends while the
+    // transcript is open would read as one that waits to start.
+    inProgressToolUseIDs: Set<string>;
   } | null>(null);
   // Initialize input with any early input that was captured before REPL was ready.
   // Using lazy initialization ensures cursor offset is set correctly in PromptInput.
@@ -2065,9 +2068,10 @@ export function REPL({
     setFrozenTranscriptState({
       conversationKey,
       messagesLength: conversationLength,
-      streamingToolUsesLength: streamingToolUses.length
+      streamingToolUsesLength: streamingToolUses.length,
+      inProgressToolUseIDs: viewInProgressToolUseIDs
     });
-  }, [conversationKey, conversationLength, streamingToolUses.length]);
+  }, [conversationKey, conversationLength, streamingToolUses.length, viewInProgressToolUseIDs]);
 
   // Callback to clear frozen state when exiting transcript mode
   const handleExitTranscript = useCallback(() => {
@@ -2179,7 +2183,7 @@ export function REPL({
       transcriptMessages={transcriptMessages}
       tools={tools as unknown as unknown[]}
       renderCommands={renderCommands}
-      inProgressToolUseIDs={viewInProgressToolUseIDs}
+      inProgressToolUseIDs={frozen ? frozen.inProgressToolUseIDs : viewInProgressToolUseIDs}
       conversationId={conversationId}
       screen={screen}
       agentDefinitions={agentDefinitions}
