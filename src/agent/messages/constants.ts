@@ -43,14 +43,3 @@ export const SYNTHETIC_MESSAGES = new Set([
   REJECT_MESSAGE,
   NO_RESPONSE_REQUESTED,
 ])
-
-/**
- * Shared empty ReadonlySet<string> sentinel.
- *
- * Object.freeze prevents accidental mutation through the ReadonlySet API
- * (TypeScript's compile-time read-only doesn't survive at runtime).
- * All consumers are read-only (iteration / .has / .size).
- */
-export const EMPTY_STRING_SET: ReadonlySet<string> = Object.freeze(
-  new Set<string>(),
-)

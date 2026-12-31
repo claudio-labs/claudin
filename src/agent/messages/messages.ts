@@ -26,7 +26,6 @@ export {
   SYNTHETIC_TOOL_RESULT_PLACEHOLDER,
   SYNTHETIC_MODEL,
   SYNTHETIC_MESSAGES,
-  EMPTY_STRING_SET,
 } from 'src/agent/messages/constants.js'
 
 export {
@@ -57,6 +56,7 @@ export {
 
 export {
   normalizeMessages,
+  normalizeMessagesForDisplay,
   reorderMessagesInUI,
   stripToolReferenceBlocksFromUserMessage,
   stripCallerFieldFromAssistantMessage,
@@ -105,7 +105,6 @@ export {
   buildMessageLookups,
   EMPTY_LOOKUPS,
   buildSubagentLookups,
-  getSiblingToolUseIDsFromLookup,
   getProgressMessagesFromLookup,
   hasUnresolvedHooksFromLookup,
   getLiveToolUseIDs,

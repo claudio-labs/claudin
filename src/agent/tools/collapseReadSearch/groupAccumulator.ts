@@ -6,7 +6,7 @@ import type {
 } from 'src/tools/shared/gitOperationTracking.js'
 import type {
   CollapsibleMessage,
-  StopHookInfo,
+  SystemStopHookSummaryMessage,
   WaitStat,
   WriteKind,
 } from 'src/shared/types/message.js'
@@ -49,10 +49,8 @@ export type GroupAccumulator = {
   gitOpBashCount: number
   // Waits, by tool_use id: what each waited for, and how long once it ended
   waits: Map<string, WaitStat>
-  // PreToolUse hook timing absorbed from hook summary messages
-  hookTotalMs: number
-  hookCount: number
-  hookInfos: StopHookInfo[]
+  /** The PreToolUse hook summaries it absorbed. */
+  hookSummaries: SystemStopHookSummaryMessage[]
 }
 
 export function createEmptyGroup(): GroupAccumulator {
@@ -74,8 +72,6 @@ export function createEmptyGroup(): GroupAccumulator {
     prs: [],
     gitOpBashCount: 0,
     waits: new Map(),
-    hookTotalMs: 0,
-    hookCount: 0,
-    hookInfos: [],
+    hookSummaries: [],
   }
 }

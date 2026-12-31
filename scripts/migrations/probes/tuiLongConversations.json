@@ -5,7 +5,14 @@
     "src/terminal/ink/screen.test.ts",
     "src/terminal/spinner/utils.test.ts",
     "src/terminal/spinner/useStalledAnimation.test.tsx",
-    "src/agent/hooks/useStreamingTextStore.test.ts"
+    "src/agent/hooks/useStreamingTextStore.test.ts",
+    "src/shared/data/memoize.test.ts",
+    "src/agent/messages/normalize.test.ts",
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/agent/ui/mergedRows.test.ts",
+    "src/agent/ui/Messages.redraw.test.tsx",
+    "src/agent/repl/REPL.session.cover.test.tsx",
+    "src/providers/cache/promptCacheBreakDetection.test.ts"
   ],
   "source": "src/native-ts/yoga-layout/index.ts",
   "probes": [
@@ -102,6 +109,120 @@
       "source": "src/agent/hooks/useStreamingTextStore.ts",
       "find": "FRAME_INTERVAL_MS * 2",
       "replace": "FRAME_INTERVAL_MS"
+    },
+    {
+      "name": "a message that arrives draws one row",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "  return isSettled(prev) && isSettled(next);",
+      "replace": "  return false;"
+    },
+    {
+      "name": "a call with no answer is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "lookups.resolvedToolUseIDs.has(id) && !inProgress",
+      "replace": "!inProgress"
+    },
+    {
+      "name": "an agent that goes on is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": " && !inProgressToolUseIDs.has(id)",
+      "replace": ""
+    },
+    {
+      "name": "a call a hook runs for is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": " && !hasUnresolvedHooksFromLookup(id, 'PostToolUse', lookups)",
+      "replace": ""
+    },
+    {
+      "name": "an open group is drawn again",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "return !isActiveGroup(props) && callIdsOf",
+      "replace": "return callIdsOf"
+    },
+    {
+      "name": "ctrl+o keeps a call as it was drawn",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "frozen ? frozen.inProgressToolUseIDs : viewInProgressToolUseIDs",
+      "replace": "viewInProgressToolUseIDs"
+    },
+    {
+      "name": "a tool that comes late draws its rows",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "!sameTools(prev.tools, next.tools) || ",
+      "replace": ""
+    },
+    {
+      "name": "a command that comes late draws its rows",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": " || prev.commands !== next.commands",
+      "replace": ""
+    },
+    {
+      "name": "a row follows the one above it",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "  if (prev.isUserContinuation !== next.isUserContinuation) return false;\n",
+      "replace": ""
+    },
+    {
+      "name": "the same messages give the same row",
+      "source": "src/shared/data/memoize.ts",
+      "find": "      return last.result\n",
+      "replace": "      return make()\n"
+    },
+    {
+      "name": "other messages give another row",
+      "source": "src/shared/data/memoize.ts",
+      "find": "last.items.every((item, i) => item === items[i])",
+      "replace": "true"
+    },
+    {
+      "name": "a hook summary changes its group",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "[...group.messages, ...group.hookSummaries]",
+      "replace": "group.messages"
+    },
+    {
+      "name": "a result changes its parallel calls",
+      "source": "src/agent/tools/groupToolUses.ts",
+      "find": "groupOf([...group, ...results], ",
+      "replace": "groupOf(group, "
+    },
+    {
+      "name": "a message keeps its parts",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "      DISPLAY_PARTS.set(message, kept)\n",
+      "replace": ""
+    },
+    {
+      "name": "the parts follow what stands before the message",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "if (kept?.isNewChain !== isNewChain) {",
+      "replace": "if (!kept) {"
+    },
+    {
+      "name": "a tool is asked once what a call does",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  if (found) FOUND_LANES.set(input, { ...found, name, tools })\n",
+      "replace": ""
+    },
+    {
+      "name": "new tools are asked again",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "kept?.name === name && kept.tools === tools",
+      "replace": "kept?.name === name"
+    },
+    {
+      "name": "a call without a lane is looked at again",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  const kept = FOUND_LANES.get(input)\n  if (kept?.name === name && kept.tools === tools) return kept\n  const found = findLane(name, input, tools)\n  if (found) FOUND_LANES",
+      "replace": "  const kept = FOUND_LANES.get(input)\n  if (kept?.name === name && kept.tools === tools) return kept.lane ? kept : null\n  const found = findLane(name, input, tools)\n  FOUND_LANES"
+    },
+    {
+      "name": "a message is serialized once for the cache check",
+      "source": "src/providers/cache/promptCacheBreakDetection.ts",
+      "find": "msgJson.map(hashText)",
+      "replace": "msgJson.map(computeHash)"
     }
   ]
 }

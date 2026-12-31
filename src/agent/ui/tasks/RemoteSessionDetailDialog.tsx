@@ -24,7 +24,7 @@ import { Select } from 'src/terminal/custom-select/select.js';
 import { Byline } from 'src/terminal/design-system/Byline.js';
 import { Dialog } from 'src/terminal/design-system/Dialog.js';
 import { KeyboardShortcutHint } from 'src/terminal/design-system/KeyboardShortcutHint.js';
-import { Message } from 'src/agent/ui/Message.js';
+import { StaticMessage } from 'src/agent/ui/Message.js';
 import { formatReviewStageCounts, RemoteSessionProgress } from 'src/agent/ui/tasks/RemoteSessionProgress.js';
 type Props = {
   session: DeepImmutable<RemoteAgentTaskState>;
@@ -512,7 +512,7 @@ export function RemoteSessionDetailDialog({
               <Text bold>Recent messages</Text>:
             </Text>
             <Box flexDirection="column" height={10} overflowY="hidden">
-              {lastMessages.map((msg, i) => <Message key={i} message={msg} lookups={EMPTY_LOOKUPS} addMargin={i > 0} tools={toolUseContext.options.tools} commands={toolUseContext.options.commands} verbose={toolUseContext.options.verbose} inProgressToolUseIDs={new Set()} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} style="condensed" isTranscriptMode={false} isStatic={true} />)}
+              {lastMessages.map((msg, i) => <StaticMessage key={i} message={msg} lookups={EMPTY_LOOKUPS} addMargin={i > 0} tools={toolUseContext.options.tools} commands={toolUseContext.options.commands} verbose={toolUseContext.options.verbose} inProgressToolUseIDs={new Set()} progressMessagesForMessage={[]} shouldAnimate={false} shouldShowDot={false} style="condensed" isTranscriptMode={false} />)}
             </Box>
             <Box marginTop={1}>
               <Text dimColor italic>

@@ -210,3 +210,25 @@ export function memoizeWithLRUExceptFailures<
   )
   return memoized
 }
+
+/**
+ * A memo for what is made out of a list of objects: for the same items, each
+ * compared by identity, it hands back what it made for them last time. Only the
+ * last result is kept, and it goes when the first item does. The list must not
+ * be empty, nor change once handed over.
+ */
+export function memoizeByItems<Item extends object, Result>(): (
+  items: readonly Item[],
+  make: () => Result,
+) => Result {
+  const made = new WeakMap<Item, { items: readonly Item[]; result: Result }>()
+  return (items, make) => {
+    const last = made.get(items[0]!)
+    if (last?.items.length === items.length && last.items.every((item, i) => item === items[i])) {
+      return last.result
+    }
+    const result = make()
+    made.set(items[0]!, { items, result })
+    return result
+  }
+}

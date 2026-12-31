@@ -317,8 +317,22 @@ const READ_LANE: CollapseLane = {
 
 type FoundLane = Pick<LaneCall, 'tool'> & { lane: CollapseLane }
 
+// Each draw asks for the lane of every call in the transcript, and Bash parses
+// the command to answer. Keyed on the input object like WRITTEN_PATHS, and for
+// its reason a call without a lane is not kept: it may still be streaming in.
+const FOUND_LANES = new WeakMap<object, FoundLane & { name: string; tools: Tools }>()
+
 /** The lane of a call, or null for a kind that never folds. Whether the user lets it fold is for collapsibleCalls. */
 export function laneFor(name: string, input: unknown, tools: Tools): FoundLane | null {
+  if (typeof input !== 'object' || input === null) return findLane(name, input, tools)
+  const kept = FOUND_LANES.get(input)
+  if (kept?.name === name && kept.tools === tools) return kept
+  const found = findLane(name, input, tools)
+  if (found) FOUND_LANES.set(input, { ...found, name, tools })
+  return found
+}
+
+function findLane(name: string, input: unknown, tools: Tools): FoundLane | null {
   // Before the write lanes, so a memory write keeps saying "Wrote 1 private memory".
   if (memoryWritePaths(input) !== null) return { lane: MEMORY_WRITE_LANE }
   if (SILENT_TOOLS.has(name)) return { lane: SILENT_LANE }

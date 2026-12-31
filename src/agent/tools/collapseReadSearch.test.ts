@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -1613,5 +1613,46 @@ describe('getSearchReadSummaryText — memory', () => {
   test('no memoryOps, no memory parts', () => {
     expect(getSearchReadSummaryText(0, 2, false, 0, undefined)).toBe('Read 2 files')
     expect(getSearchReadSummaryText(0, 2, false, 0, {})).toBe('Read 2 files')
+  })
+})
+
+// The transcript folds all its calls again each time a message arrives.
+describe('folding the same transcript again', () => {
+  test('a group that grew message by message is like one folded at once', () => {
+    const messages = [
+      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
+      toolResult('r1', {}),
+      toolUse('e1', FILE_EDIT_TOOL_NAME, { file_path: '/repo/a.ts' }),
+      toolResult('e1', { filePath: '/repo/a.ts', structuredPatch: [hunk(3, 1)] }),
+      toolUse('e2', FILE_EDIT_TOOL_NAME, { file_path: '/repo/b.ts' }),
+      toolResult('e2', { filePath: '/repo/b.ts', structuredPatch: [hunk(2, 2)] }),
+      assistantText('done'),
+    ]
+    for (let n = 1; n <= messages.length; n++) {
+      // A copy holds objects never seen before, so nothing is kept for them.
+      expect(collapse(messages.slice(0, n))).toEqual(collapse(structuredClone(messages.slice(0, n))))
+    }
+  })
+
+  test('asks a tool once what a call does, and again when the tools change', () => {
+    const isSearchOrReadCommand = mock(() => ({ isSearch: false, isRead: true }))
+    const calls = [toolUse('a', 'Read', { file_path: '/repo/a.ts' }), toolUse('b', 'Read', { file_path: '/repo/b.ts' })]
+    const session = [{ name: 'Read', isSearchOrReadCommand }] as unknown as Tools
+
+    collapseReadSearchGroups(calls, session)
+    collapseReadSearchGroups([...calls, assistantText('done')], session)
+    expect(isSearchOrReadCommand).toHaveBeenCalledTimes(2)
+
+    collapseReadSearchGroups(calls, [...session])
+    expect(isSearchOrReadCommand).toHaveBeenCalledTimes(4)
+  })
+
+  test('looks again at a call that had no lane: its input was still streaming in', () => {
+    const input: { file_path?: string } = {}
+    const edit = toolUse('e', FILE_EDIT_TOOL_NAME, input)
+    expect(collapse([edit])).toEqual([edit])
+
+    input.file_path = '/repo/a.ts'
+    expect(onlyGroup([edit]).writeFileStats?.map(s => s.path)).toEqual(['/repo/a.ts'])
   })
 })

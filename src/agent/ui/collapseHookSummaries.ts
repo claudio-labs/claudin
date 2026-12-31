@@ -1,3 +1,4 @@
+import { memoizeByItems } from 'src/shared/data/memoize.js'
 import type {
   RenderableMessage,
   SystemStopHookSummaryMessage,
@@ -12,6 +13,9 @@ function isLabeledHookSummary(
     msg.hookLabel !== undefined
   )
 }
+
+// The same summaries give the same object, so a row's memo can tell.
+const summaryOf = memoizeByItems<SystemStopHookSummaryMessage, SystemStopHookSummaryMessage>()
 
 /**
  * Collapses consecutive hook summary messages with the same hookLabel
@@ -38,16 +42,18 @@ export function collapseHookSummaries(
       if (group.length === 1) {
         result.push(msg)
       } else {
-        result.push({
-          ...msg,
-          hookCount: group.reduce((sum, m) => sum + m.hookCount, 0),
-          hookInfos: group.flatMap(m => m.hookInfos),
-          hookErrors: group.flatMap(m => m.hookErrors),
-          preventedContinuation: group.some(m => m.preventedContinuation),
-          hasOutput: group.some(m => m.hasOutput),
-          // Parallel tool calls' hooks overlap; max is closest to wall-clock.
-          totalDurationMs: Math.max(...group.map(m => m.totalDurationMs ?? 0)),
-        })
+        result.push(
+          summaryOf(group, () => ({
+            ...msg,
+            hookCount: group.reduce((sum, m) => sum + m.hookCount, 0),
+            hookInfos: group.flatMap(m => m.hookInfos),
+            hookErrors: group.flatMap(m => m.hookErrors),
+            preventedContinuation: group.some(m => m.preventedContinuation),
+            hasOutput: group.some(m => m.hasOutput),
+            // Parallel tool calls' hooks overlap; max is closest to wall-clock.
+            totalDurationMs: Math.max(...group.map(m => m.totalDurationMs ?? 0)),
+          })),
+        )
       }
     } else {
       result.push(msg)

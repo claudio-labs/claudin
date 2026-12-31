@@ -338,7 +338,7 @@
     {
       "name": "a call with no result keeps the group open",
       "source": "src/agent/ui/MessageRow.tsx",
-      "find": "hasUnfinishedCall(msg, lookups.resolvedToolUseIDs) || ",
+      "find": "hasUnfinishedCall(message, lookups.resolvedToolUseIDs) || ",
       "replace": ""
     },
     {
