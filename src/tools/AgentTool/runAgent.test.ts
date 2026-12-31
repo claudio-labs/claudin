@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 
 // AgentTool first: agentToolUtils <-> AgentTool form an init cycle (see
 // agentToolUtils.test.ts).
@@ -38,6 +39,7 @@ import * as mcpClient from 'src/mcp/client.js'
 import * as mcpConfig from 'src/mcp/config.js'
 import * as hooks from 'src/platform/lifecycleHooks/hooks.js'
 import { getAgentTranscriptPath, readAgentMetadata } from 'src/sessions/sessionStorage.js'
+import { setProjectRoot } from 'src/platform/bootstrap/state.js'
 import { isLoggableMessage } from 'src/sessions/pure/logging.js'
 import { createAgentId } from 'src/shared/data/uuid.js'
 import { AbortError } from 'src/shared/errors.js'
@@ -48,7 +50,7 @@ import type { Command } from 'src/shared/types/command.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
 import type { Tools } from 'src/tools/Tool.js'
 
-useRunAgentHarness()
+const harness = useRunAgentHarness()
 
 const spies: Array<{ mockRestore: () => void }> = []
 function track<T extends { mockRestore: () => void }>(spy: T): T {
@@ -710,6 +712,22 @@ describe("the child's AppState", () => {
     const run = await driveAgent({ script: JUST_TEXT, tools: [plainProbe()], agentDefinition: agent({ effort: 'low' }) })
     expect(run.cacheSafe!.appState.effortValue).toBe('low')
   })
+
+  // The session in a worktree, and the agent in another beside it: every Read
+  // the agent made in its own directory was denied, or asked about.
+  test('an isolated agent may work in its worktree when the session directory does not hold it', async () => {
+    const parent = makeParentContext([plainProbe()] as Tools)
+    const isolatedIn = async (worktreePath: string) =>
+      (await driveAgent({ parent, script: JUST_TEXT, tools: [plainProbe()], params: { isAsync: false, worktreePath } })).cacheSafe!.appState
+
+    const beside = join(dirname(harness.projectDir()), 'agent-a1234567')
+    const { additionalWorkingDirectories } = (await isolatedIn(beside)).toolPermissionContext
+    expect([...additionalWorkingDirectories]).toEqual([[beside, { path: beside, source: 'session' }]])
+    expect(parent.store.get().toolPermissionContext.additionalWorkingDirectories.size).toBe(0)
+
+    // Under the session's directory it may already.
+    expect(await isolatedIn(join(harness.projectDir(), '.claudin', 'worktrees', 'agent-a1234567'))).toBe(parent.store.get())
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -939,6 +957,13 @@ describe('skill preloads', () => {
     expect(text).toContain('HELPER BODY')
     expect(calls).toEqual([['', parent]])
     expect(wireOf(run)).toContain('HELPER BODY')
+  })
+
+  test('it is looked up in the directory the session works in, not where it started', async () => {
+    const lookup = track(spyOn(commands, 'getSkillToolCommands').mockResolvedValue([promptSkill('helper', 'HELPER BODY')]))
+    setProjectRoot(dirname(harness.projectDir()))
+    await driveAgent({ script: JUST_TEXT, tools: [plainProbe()], agentDefinition: agent({ skills: ['helper'] }) })
+    expect(lookup).toHaveBeenCalledWith(harness.projectDir())
   })
 
   test("a bare name resolves through the agent's plugin prefix", async () => {

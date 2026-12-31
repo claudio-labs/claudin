@@ -13,6 +13,7 @@ import {
 } from 'src/agent/prompts/prompts.js'
 import type { QuerySource } from 'src/agent/prompts/querySource.js'
 import { getSystemContext, getUserContext } from 'src/agent/context.js'
+import { pathInAllowedWorkingPath } from 'src/permissions/filePermissions.js'
 import type { CanUseToolFn } from 'src/permissions/useCanUseTool.js'
 import { query } from 'src/agent/query.js'
 import { cleanupAgentTracking } from 'src/providers/cache/promptCacheBreakDetection.js'
@@ -570,6 +571,23 @@ export async function* runAgent({
           // Use the provided allowedTools as session-level permissions
           session: [...allowedTools],
         },
+      }
+    }
+
+    // An isolated agent's worktree is under the main checkout, which the
+    // session's directory may not hold: the session is in a worktree itself,
+    // or started in a subdirectory. Without this the agent's Reads there are
+    // asked about or denied, and bring no rules or memories.
+    if (
+      worktreePath !== undefined &&
+      !pathInAllowedWorkingPath(worktreePath, toolPermissionContext)
+    ) {
+      toolPermissionContext = {
+        ...toolPermissionContext,
+        additionalWorkingDirectories: new Map([
+          ...toolPermissionContext.additionalWorkingDirectories,
+          [worktreePath, { path: worktreePath, source: 'session' }],
+        ]),
       }
     }
 

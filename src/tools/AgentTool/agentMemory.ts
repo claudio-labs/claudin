@@ -6,6 +6,7 @@ import {
 } from 'src/memory/memdir/memdir.js'
 import { getMemoryBaseDir } from 'src/memory/memdir/paths.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
+import { inMainCheckout } from 'src/vcs/git/checkouts.js'
 import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 import { sanitizePath } from 'src/shared/fs/path.js'
 
@@ -22,9 +23,19 @@ function sanitizeAgentTypeForPath(agentType: string): string {
 }
 
 /**
+ * The project's agent memory, `dir` being `agent-memory` or
+ * `agent-memory-local`. The main checkout's from any worktree, like the
+ * session's own memory: an isolated agent's worktree is deleted when it ends,
+ * and the memory it had saved there with it.
+ */
+function getProjectAgentMemoryRoot(dir: string): string {
+  return join(inMainCheckout(getCwd()), '.claudin', dir)
+}
+
+/**
  * Returns the local agent memory directory, which is project-specific and not checked into VCS.
  * When CLAUDE_CODE_REMOTE_MEMORY_DIR is set, persists to the mount with project namespacing.
- * Otherwise, uses <cwd>/.claudin/agent-memory-local/<agentType>/.
+ * Otherwise, uses <project>/.claudin/agent-memory-local/<agentType>/.
  */
 function getLocalAgentMemoryDir(dirName: string): string {
   if (process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR) {
@@ -40,13 +51,13 @@ function getLocalAgentMemoryDir(dirName: string): string {
       ) + sep
     )
   }
-  return join(getCwd(), '.claudin', 'agent-memory-local', dirName) + sep
+  return join(getProjectAgentMemoryRoot('agent-memory-local'), dirName) + sep
 }
 
 /**
  * Returns the agent memory directory for a given agent type and scope.
  * - 'user' scope: <memoryBase>/agent-memory/<agentType>/
- * - 'project' scope: <cwd>/.claudin/agent-memory/<agentType>/
+ * - 'project' scope: <project>/.claudin/agent-memory/<agentType>/
  * - 'local' scope: see getLocalAgentMemoryDir()
  */
 export function getAgentMemoryDir(
@@ -56,7 +67,7 @@ export function getAgentMemoryDir(
   const dirName = sanitizeAgentTypeForPath(agentType)
   switch (scope) {
     case 'project':
-      return join(getCwd(), '.claudin', 'agent-memory', dirName) + sep
+      return join(getProjectAgentMemoryRoot('agent-memory'), dirName) + sep
     case 'local':
       return getLocalAgentMemoryDir(dirName)
     case 'user':
@@ -75,14 +86,14 @@ export function isAgentMemoryPath(absolutePath: string): boolean {
     return true
   }
 
-  // Project scope: always cwd-based (not redirected)
+  // Project scope: always in the project (not redirected)
   if (
-    normalizedPath.startsWith(join(getCwd(), '.claudin', 'agent-memory') + sep)
+    normalizedPath.startsWith(getProjectAgentMemoryRoot('agent-memory') + sep)
   ) {
     return true
   }
 
-  // Local scope: persisted to mount when CLAUDE_CODE_REMOTE_MEMORY_DIR is set, otherwise cwd-based
+  // Local scope: persisted to mount when CLAUDE_CODE_REMOTE_MEMORY_DIR is set, otherwise in the project
   if (process.env.CLAUDE_CODE_REMOTE_MEMORY_DIR) {
     if (
       normalizedPath.includes(sep + 'agent-memory-local' + sep) &&
@@ -94,7 +105,7 @@ export function isAgentMemoryPath(absolutePath: string): boolean {
     }
   } else if (
     normalizedPath.startsWith(
-      join(getCwd(), '.claudin', 'agent-memory-local') + sep,
+      getProjectAgentMemoryRoot('agent-memory-local') + sep,
     )
   ) {
     return true
