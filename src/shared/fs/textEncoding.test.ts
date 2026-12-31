@@ -4,6 +4,7 @@ import {
   assertKnownEncoding,
   createTextDecoder,
   decodeBuffer,
+  encodeText,
   encodingOverride,
   isUtf8Label,
   UnknownEncodingError,
@@ -108,5 +109,55 @@ describe('unknown labels', () => {
     const dec = createTextDecoder('utf-16le')
     expect(dec.decode(Buffer.from('one', 'utf16le'))).toBe('one')
     expect(dec.decode(Buffer.from('two', 'utf16le'))).toBe('two')
+  })
+})
+
+describe('encodeText', () => {
+  const MULTIBYTE = ['big5', 'euc-jp', 'euc-kr', 'gb18030', 'gbk', 'shift_jis']
+  const SINGLE_BYTE = [
+    'ibm866', 'iso-8859-2', 'iso-8859-5', 'iso-8859-7', 'iso-8859-15', 'koi8-r', 'koi8-u', 'macintosh',
+    'windows-874', 'windows-1250', 'windows-1251', 'windows-1252', 'windows-1253', 'windows-1254',
+    'windows-1255', 'windows-1256', 'windows-1257', 'windows-1258', 'x-mac-cyrillic',
+  ]
+  /** U+FFFD is no reading, and the user-defined characters of Shift_JIS were never written. */
+  const NOT_READ_RE = /[\uFFFD\p{Co}]/u
+
+  /** All `label` reads from one byte, from two, and in EUC-JP from the three of JIS X 0212. */
+  function everythingRead(label: string): string[] {
+    const decoder = createTextDecoder(label, { ignoreBOM: true })
+    const texts = new Set<string>()
+    const read = (...bytes: number[]): void => {
+      const text = decoder.decode(Uint8Array.from(bytes))
+      if (!NOT_READ_RE.test(text)) texts.add(text)
+    }
+    for (let a = 0; a < 0x100; a++) {
+      read(a)
+      for (let b = 0x30; b < 0x100 && a >= 0x80 && MULTIBYTE.includes(label); b++) {
+        read(a, b)
+        if (label === 'euc-jp') read(0x8f, a, b)
+      }
+    }
+    return [...texts]
+  }
+
+  // An edit is refused when one character of the file cannot be written back.
+  // iconv-lite 1.0 stopped writing 9,600 that 0.7 wrote, and nothing went red.
+  test.each([...MULTIBYTE, ...SINGLE_BYTE])('writes back everything %s reads', label => {
+    const text = everythingRead(label).join('')
+    expect(text.length).toBeGreaterThan(200)
+    expect(createTextDecoder(label, { ignoreBOM: true }).decode(encodeText(text, label))).toBe(text)
+  })
+
+  test.each([
+    // 深水埗, 啲 and Ê̄ are in the Hong Kong rows, 嘅 has a code there and another one.
+    ['big5', '深水埗 啲 Ê̄Ê 嘅!', 'b260a4f496f5209df8208862886620fb4821'],
+    // 鷗 is JIS X 0212; № is in it too, and in the row every program writes.
+    ['euc-jp', '森鷗外 №1', 'bfb98fecbfb3b020ade231'],
+  ])('writes %s as other programs do: %s', (label, text, hex) => {
+    expect(encodeText(text, label).toString('hex')).toBe(hex)
+  })
+
+  test('names the character an encoding does not have', () => {
+    expect(() => encodeText('埗 é 한', 'big5')).toThrow(/한/)
   })
 })
