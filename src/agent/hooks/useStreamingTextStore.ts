@@ -13,8 +13,8 @@ import { FRAME_INTERVAL_MS } from 'src/terminal/ink/constants.js'
  *  - the value is updated synchronously per delta (cheap string concat, and
  *    consumers like the Esc-interrupt partial-text capture read the freshest
  *    value with no frame lag),
- *  - subscriber notification for text appends is coalesced to the shared
- *    FRAME_INTERVAL_MS (matching Ink's paint throttle, leading + trailing),
+ *  - subscriber notification for text appends is coalesced to
+ *    TEXT_NOTIFY_INTERVAL_MS (leading + trailing),
  *  - presence transitions (null ↔ non-null) always notify synchronously, so
  *    the streaming row mounts immediately and — critically — the clear on
  *    final-message arrival lands in the same task as the subsequent
@@ -33,6 +33,10 @@ import { FRAME_INTERVAL_MS } from 'src/terminal/ink/constants.js'
  *    subscribes to the value; REPL subscribes to presence only, so per-delta
  *    reconciliation shrinks from the whole REPL tree to one small row.
  */
+
+// Two frames of a 60fps terminal: ~30 text updates/s. Each update re-lexes the
+// growing block and lays the row out again, and nobody reads text at 60Hz.
+const TEXT_NOTIFY_INTERVAL_MS = FRAME_INTERVAL_MS * 2
 
 type Listener = () => void
 
@@ -57,12 +61,12 @@ function scheduleNotify(): void {
     return
   }
   const elapsed = Date.now() - lastNotifyAt
-  if (elapsed >= FRAME_INTERVAL_MS) {
+  if (elapsed >= TEXT_NOTIFY_INTERVAL_MS) {
     // Leading edge: a fresh delta after an idle gap shows immediately.
     notifyNow()
     return
   }
-  notifyTimer = setTimeout(notifyNow, FRAME_INTERVAL_MS - elapsed)
+  notifyTimer = setTimeout(notifyNow, TEXT_NOTIFY_INTERVAL_MS - elapsed)
 }
 
 export const streamingTextStore = {

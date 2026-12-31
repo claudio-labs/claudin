@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, type DOMElement, Text, useAnimationFrame, useTerminalFocus, useTheme } from 'src/terminal/ink.js';
+import { AMBIENT_ANIMATION_MS } from 'src/terminal/ink/constants.js';
 import type { Color } from 'src/terminal/ink/styles.js';
 import { interpolateColor, parseRGB, toRGBColor } from 'src/terminal/spinner/utils.js';
 import { type AppState, useAppStateMaybeOutsideOfProvider } from 'src/terminal/state/AppState.js';
@@ -54,8 +55,8 @@ function useToolIconColor(status: ToolIconStatus): [ref: (element: DOMElement | 
   const reducedMotion = useAppStateMaybeOutsideOfProvider(selectReducedMotion) ?? false;
   const focused = useTerminalFocus();
   const fading = status === 'running' && focused && !reducedMotion;
-  // 0 = every clock tick, like the spinner; null unsubscribes once it stops.
-  const [ref, time] = useAnimationFrame(fading ? 0 : null);
+  // Same cadence as the spinner; null unsubscribes once it stops.
+  const [ref, time] = useAnimationFrame(fading ? AMBIENT_ANIMATION_MS : null);
   const [themeName] = useTheme();
   if (status === 'error') return [ref, 'error', false];
   if (status === 'pending') return [ref, undefined, true];

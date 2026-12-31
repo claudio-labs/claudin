@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { streamingTextStore } from 'src/agent/hooks/useStreamingTextStore.js'
 import { FRAME_INTERVAL_MS } from 'src/terminal/ink/constants.js'
 
-// Real-timer waits: the store schedules with setTimeout(FRAME_INTERVAL_MS).
+// Real-timer waits, longer than the store's interval between two updates.
 const FLUSH_WAIT_MS = FRAME_INTERVAL_MS * 3
 
 describe('streamingTextStore', () => {
@@ -59,6 +59,19 @@ describe('streamingTextStore', () => {
     await Bun.sleep(FLUSH_WAIT_MS)
     expect(notifications).toBe(2)
     expect(streamingTextStore.getSnapshot()).toBe('abc')
+  })
+
+  test('text waits two frames between updates, so a key press gets a free one', () => {
+    const timer = spyOn(globalThis, 'setTimeout')
+    try {
+      streamingTextStore.update(() => 'a')
+      streamingTextStore.update(t => `${t}b`)
+      expect(timer).toHaveBeenCalledTimes(1)
+      expect(timer.mock.calls[0]![1]).toBeGreaterThan(FRAME_INTERVAL_MS)
+    } finally {
+      timer.mockRestore()
+      streamingTextStore.resetForTesting()
+    }
   })
 
   test('clear notifies synchronously and drops the pending notify', async () => {
