@@ -25,24 +25,32 @@
  * the environment through the SDK's default chain, its other dependency.
  * A third lane runs a non-Claude Bedrock model, which goes through Converse
  * on the SDK's own client instead (src/providers/shims/bedrockConverse/).
+ *
+ * The last lane has the model read an image too large to send and search for a
+ * word, with no `rg` on PATH. ripgrep and sharp ship in vendor/ beside the
+ * binary, and nothing else runs the copies a user gets: a sharp that does not
+ * load leaves only a line in the log.
  */
 
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, delimiter, dirname, join, resolve } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { EventStreamCodec } from '@smithy/eventstream-codec'
 
 const DEFAULT_TIMEOUT_MS = 90_000
 /** The session running this leaks its own; they would pick the provider. */
 const HOST_ENV_RE = /^(?:CLAUDECODE$|CLAUDE_CODE_|_?CLAUDIN_|ANTHROPIC_|GIT_|AWS_)/
 
-export type SmokeLane = 'anthropic' | 'bedrock' | 'converse'
-export const SMOKE_LANES: readonly SmokeLane[] = ['anthropic', 'bedrock', 'converse']
+export type SmokeLane = 'anthropic' | 'bedrock' | 'converse' | 'vendored'
+export const SMOKE_LANES: readonly SmokeLane[] = ['anthropic', 'bedrock', 'converse', 'vendored']
 
 const BEDROCK_MODEL = 'us.anthropic.claude-sonnet-4-5-20250929-v1:0'
 const CONVERSE_MODEL = 'us.amazon.nova-micro-v1:0'
 
-function messagesEvents(text: string): Array<Record<string, unknown>> {
+type ToolUse = { id: string; name: string; input: Record<string, unknown> }
+
+function messagesEvents(text: string, toolUses: ToolUse[] = []): Array<Record<string, unknown>> {
   return [
     {
       type: 'message_start',
@@ -59,13 +67,26 @@ function messagesEvents(text: string): Array<Record<string, unknown>> {
     { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
     { type: 'content_block_stop', index: 0 },
-    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
+    ...toolUses.flatMap(({ input, ...use }, i) => [
+      { type: 'content_block_start', index: i + 1, content_block: { type: 'tool_use', ...use, input: {} } },
+      {
+        type: 'content_block_delta',
+        index: i + 1,
+        delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) },
+      },
+      { type: 'content_block_stop', index: i + 1 },
+    ]),
+    {
+      type: 'message_delta',
+      delta: { stop_reason: toolUses.length > 0 ? 'tool_use' : 'end_turn' },
+      usage: { output_tokens: 1 },
+    },
     { type: 'message_stop' },
   ]
 }
 
-function messagesStream(text: string): string {
-  return messagesEvents(text)
+function messagesStream(text: string, toolUses?: ToolUse[]): string {
+  return messagesEvents(text, toolUses)
     .map(e => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`)
     .join('')
 }
@@ -114,6 +135,43 @@ export function converseStream(text: string): Uint8Array {
   ])
 }
 
+/** A blank PNG, past the 2000 px a side the API takes: sharp has to scale it down. */
+function largePng(): Buffer {
+  const [width, height] = [2400, 2400]
+  const chunk = (type: string, data: Uint8Array): Buffer => {
+    const out = Buffer.alloc(data.length + 12)
+    out.writeUInt32BE(data.length, 0)
+    out.write(type, 4, 'latin1')
+    out.set(data, 8)
+    out.writeUInt32BE(Bun.hash.crc32(out.subarray(4, data.length + 8)), data.length + 8)
+    return out
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 0], 8) // 8 bits of gray
+  return Buffer.concat([
+    Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height))),
+    chunk('IEND', new Uint8Array()),
+  ])
+}
+
+type Block = { type?: string; tool_use_id?: string; content?: string | Block[]; source?: { data?: string } }
+
+/** What the vendored tools got wrong, from what the binary sent back for each call. Null when nothing. */
+function vendoredFault(blocks: Block[], image: string, word: string): string | null {
+  const answered = (id: string): string =>
+    JSON.stringify(blocks.find(b => b.tool_use_id === id)?.content ?? 'no answer').slice(0, 300)
+  const inside = (list: Block[]): Block[] => list.flatMap(b => [b, ...(Array.isArray(b.content) ? inside(b.content) : [])])
+  const sent = inside(blocks).find(b => b.type === 'image')?.source?.data
+  if (sent === undefined) return `sharp: no image came back for the Read: ${answered('read')}`
+  if (sent === image) return 'sharp: the image came back as it is on disk'
+  if (!answered('search').includes(word)) return `ripgrep: the search did not find the word: ${answered('search')}`
+  return null
+}
+
 // A crash dumps the minified source line it died on, which can be megabytes.
 function tail(output: string): string {
   return output
@@ -130,11 +188,20 @@ export async function smokeBinary(
   lane: SmokeLane = 'anthropic',
 ): Promise<{ ok: boolean; detail: string }> {
   const answer = `smoke-${crypto.randomUUID()}`
+  const vendor = join(dirname(resolve(binary)), 'vendor')
+  if (lane === 'vendored' && !existsSync(vendor)) {
+    return { ok: false, detail: `no ${vendor}: run vendor:ripgrep and vendor:sharp first` }
+  }
+  const image = largePng()
+  const word = `word-${crypto.randomUUID()}`
   let requests = 0
+  const onBedrock = lane === 'bedrock' || lane === 'converse'
+  const dir = mkdtempSync(join(tmpdir(), 'claudin-smoke-binary-'))
+  const cwd = join(dir, 'cwd')
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch(req) {
+    async fetch(req) {
       const path = new URL(req.url).pathname
       if (req.method !== 'POST') return Response.json({}, { status: 404 })
       if (lane === 'anthropic' && path.endsWith('/v1/messages')) {
@@ -142,6 +209,22 @@ export async function smokeBinary(
         return new Response(messagesStream(answer), {
           headers: { 'content-type': 'text/event-stream' },
         })
+      }
+      if (lane === 'vendored' && path.endsWith('/v1/messages')) {
+        requests++
+        const body = (await req.json()) as { tools?: unknown[]; messages: Array<{ content: string | Block[] }> }
+        const blocks = body.messages.flatMap(m => (Array.isArray(m.content) ? m.content : []))
+        const calls: ToolUse[] = [
+          { id: 'read', name: 'Read', input: { file_path: join(cwd, 'large.png') } },
+          { id: 'search', name: 'Grep', input: { pattern: 'word-', path: cwd, output_mode: 'content' } },
+        ]
+        // A side query (the session title) comes with no tools.
+        const stream = !body.tools?.length
+          ? messagesStream('ok')
+          : blocks.some(b => b.type === 'tool_result')
+            ? messagesStream(vendoredFault(blocks, image.toString('base64'), word) ?? answer)
+            : messagesStream('looking', calls)
+        return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
       }
       if (lane === 'bedrock' && path.endsWith('/invoke-with-response-stream')) {
         requests++
@@ -156,7 +239,7 @@ export async function smokeBinary(
         })
       }
       // A side query (the session title) asks for one whole message.
-      if (lane !== 'anthropic' && path.endsWith('/invoke')) {
+      if (onBedrock && path.endsWith('/invoke')) {
         return Response.json({
           id: 'msg_smoke_side',
           type: 'message',
@@ -170,19 +253,22 @@ export async function smokeBinary(
       return Response.json({}, { status: 404 })
     },
   })
-  const dir = mkdtempSync(join(tmpdir(), 'claudin-smoke-binary-'))
   try {
     const copy = join(dir, basename(binary))
     copyFileSync(resolve(binary), copy)
     if (process.platform !== 'win32') chmodSync(copy, 0o755)
-    const cwd = join(dir, 'cwd')
     const configDir = join(dir, 'config')
     mkdirSync(cwd)
     mkdirSync(configDir)
+    if (lane === 'vendored') {
+      cpSync(vendor, join(dir, 'vendor'), { recursive: true })
+      writeFileSync(join(cwd, 'large.png'), image)
+      writeFileSync(join(cwd, 'notes.txt'), `${word}\n`)
+    }
     const baseUrl = `http://127.0.0.1:${server.port}`
     const model = lane === 'bedrock' ? BEDROCK_MODEL : lane === 'converse' ? CONVERSE_MODEL : 'claude-smoke'
     const profile =
-      lane !== 'anthropic'
+      onBedrock
         ? { id: 'smoke-binary', name: 'smoke-binary mock', provider: 'bedrock', baseUrl, model }
         : {
             id: 'smoke-binary',
@@ -203,7 +289,10 @@ export async function smokeBinary(
 
     const env: Record<string, string> = {}
     for (const [k, v] of Object.entries(process.env)) {
-      if (v !== undefined && !HOST_ENV_RE.test(k)) env[k] = v
+      if (v === undefined || HOST_ENV_RE.test(k)) continue
+      // An `rg` of the system would answer for the vendored one.
+      const hasRipgrep = (path: string) => ['rg', 'rg.exe'].some(name => existsSync(join(path, name)))
+      env[k] = k.toUpperCase() === 'PATH' ? v.split(delimiter).filter(path => !hasRipgrep(path)).join(delimiter) : v
     }
     const noProxy = [process.env.NO_PROXY ?? process.env.no_proxy, '127.0.0.1', 'localhost']
       .filter(Boolean)
@@ -217,10 +306,10 @@ export async function smokeBinary(
         '--model',
         model,
         '--tools',
-        '',
+        lane === 'vendored' ? 'Read,Grep' : '',
         '--strict-mcp-config',
         '--max-turns',
-        '1',
+        lane === 'vendored' ? '2' : '1',
         '--no-session-persistence',
       ],
       {
@@ -228,7 +317,7 @@ export async function smokeBinary(
         env: {
           ...env,
           CLAUDIN_CONFIG_DIR: configDir,
-          ...(lane !== 'anthropic'
+          ...(onBedrock
             ? {
                 ANTHROPIC_BEDROCK_BASE_URL: baseUrl,
                 AWS_REGION: 'us-east-1',
