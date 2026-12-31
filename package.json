@@ -120,7 +120,7 @@
     "get-east-asian-width": "^1.6.0",
     "google-auth-library": "^11.0.0",
     "https-proxy-agent": "9.1.0",
-    "iconv-lite": "^0.7.2",
+    "iconv-lite": "^1.0.0",
     "ignore": "7.0.18",
     "indent-string": "6.0.0",
     "jsonc-parser": "3.3.1",
