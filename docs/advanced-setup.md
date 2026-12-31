@@ -192,7 +192,7 @@ bun run typecheck
 bun run verify:privacy
 
 # unit suite
-bun test
+bun run test
 
 # focused provider tests
 bun run test:provider

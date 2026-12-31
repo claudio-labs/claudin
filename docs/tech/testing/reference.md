@@ -274,10 +274,11 @@ serial run never showed:
   macOS (`/var/folders/…/T`) too. `pathValidation.test.ts` hard-coded four and
   resolved `/tmp/etc/passwd`; derive the count from the dir's depth. Each
   worker also has its own `CLAUDIN_CONFIG_DIR`.
-- **A failure seen in only one worker is usually an order-dependent leak**
-  that the file's new neighbours exposed, as in the sections below. `split()`
-  is deterministic, so the worker's slice reproduces it alone (`bun test`
-  with the slice's files and the same two env vars), and halving it bisects.
+- **A failure seen in only one worker is load, or something left on disk.**
+  Each file runs isolated since 2026-12-31, so its neighbours reach it no other
+  way. `split()` is deterministic: `bun run test` with the slice's files and the
+  same two env vars reproduces it, and halving it bisects. Before, it was usually
+  an order-dependent leak that new neighbours exposed, as in the sections below.
   That is how `rerootSession.test.ts` traced back to the error-paging suite
   leaving `getProjectDir` memoized under its temp config dir. When neither
   half reproduces it alone, drop one file at a time: the REPL fullscreen

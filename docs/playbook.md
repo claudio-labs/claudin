@@ -61,7 +61,7 @@ For project-wide validation:
 ```bash
 bun run smoke
 bun run typecheck
-bun test
+bun run test
 ```
 
 ## 5. Provider Modes
@@ -199,7 +199,7 @@ When something breaks, in order:
 claudin            # launch
 bun run smoke         # build + version check
 bun run typecheck     # tsc --noEmit
-bun test              # full unit suite
+bun run test          # full unit suite
 bun run test:provider # provider integration tests
 ```
 
