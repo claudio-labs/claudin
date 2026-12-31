@@ -1064,9 +1064,9 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
 
   const filter = (body: string): string =>
     applyBashFilterToStdout(body, false, planBashFilter(COMMAND, { allowRewrite: false }));
-  /** `count` log lines, adjacent ones differing by a word, with the given ones replaced. */
+  /** `count` log lines, adjacent ones differing by a word, with the given ones replaced. Wide, so no test here is spared for its size. */
   const log = (count: number, at: Record<number, string> = {}): string =>
-    `${Array.from({ length: count }, (_, i) => at[i] ?? `step ${WORDS[i % WORDS.length]} ${"·".repeat(20)} ${i}`).join("\n")}\n`;
+    `${Array.from({ length: count }, (_, i) => at[i] ?? `step ${WORDS[i % WORDS.length]} ${"·".repeat(150)} ${i}`).join("\n")}\n`;
 
   beforeEach(() => {
     savedFlag = process.env[FLAG];

@@ -158,7 +158,7 @@ describe("grouping and the cut", () => {
   const run = (stdout: string, command = "grep -rn match src | sort"): string =>
     stripOutputMarkers(applyBashFilterToStdout(stdout, false, planBashFilter(command, { allowRewrite: false })));
   /** Six files, 50 matches each: the cut takes the middle four whole and part of the other two. */
-  const MATCHES = Array.from({ length: 300 }, (_, i) => `src/tools/file${Math.floor(i / 50)}.ts:${i + 1}:match ${i}`);
+  const MATCHES = Array.from({ length: 300 }, (_, i) => `src/tools/file${Math.floor(i / 50)}.ts:${i + 1}:match ${i} ${"·".repeat(40)}`);
 
   const shownOf = (out: string): string[] => ungroup(out).filter((line) => !line.includes("lines omitted…"));
 
@@ -178,7 +178,7 @@ describe("grouping and the cut", () => {
 
   // Cut before it was grouped, a long search lost the names of the files in its middle.
   test("a cut names every file it takes lines from, once", () => {
-    const files = Array.from({ length: 60 }, (_, i) => `src/tools/dir${i}/file.ts`);
+    const files = Array.from({ length: 60 }, (_, i) => `src/tools/${"nested/".repeat(5)}dir${i}/file.ts`);
     const lines = files.flatMap((file, i) => Array.from({ length: 1 + (i % 10) }, (_, n) => `${file}:${n + 1}:match`));
     const sortedByText = [...lines].sort((a, b) => a.slice(-9).localeCompare(b.slice(-9)));
     for (const body of [lines, sortedByText, ["== types", ...lines, "== done"]]) {
@@ -192,7 +192,7 @@ describe("grouping and the cut", () => {
 
   test("a listing in front of a search keeps its names, and so does the search", () => {
     const listing = Array.from({ length: 190 }, (_, i) => `src/tools/listed${i}.ts`);
-    const lines = Array.from({ length: 100 }, (_, i) => `src/dir${i}/file.ts:1:match`);
+    const lines = Array.from({ length: 100 }, (_, i) => `src/dir${i}/file.ts:1:match ${"·".repeat(100)}`);
     const out = run([...listing, ...lines].join("\n"), "find src/tools -name '*.ts'; grep -rn match src | sort");
     expect(listing.filter((file) => !out.includes(file))).toEqual([]);
     expect(out).toContain("…40 lines omitted… from src/dir0/file.ts, src/dir1/file.ts, ");
@@ -205,7 +205,7 @@ describe("grouping and the cut", () => {
   });
 
   test("a listing of dated files keeps them all: a date is no line number", () => {
-    const files = Array.from({ length: 150 }, (_, i) => `docs/2026-09-${String(i).padStart(3, "0")}-notes.md`).join("\n");
+    const files = Array.from({ length: 150 }, (_, i) => `docs/2026-09-${String(i).padStart(3, "0")}-${"notes-".repeat(15)}.md`).join("\n");
     expect(run(files, "git ls-files docs | sort")).toBe(files);
   });
 
