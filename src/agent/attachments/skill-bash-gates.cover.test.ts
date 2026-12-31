@@ -16,7 +16,7 @@ import {
   resetSentSkillNames,
   suppressNextSkillListing,
 } from 'src/agent/attachments/skill-bash-gates.js'
-import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd, setOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { enableConfigs } from 'src/platform/config/config.js'
 import type { Command } from 'src/shared/types/command.js'
 import { addSkillDirectories, clearDynamicSkills, clearSkillCaches } from 'src/skills/loadSkillsDir.js'
@@ -35,7 +35,7 @@ const ENV_KEYS = [
   'USER_TYPE',
 ] as const
 const savedEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
-const savedProjectRoot = getProjectRoot()
+const savedOriginalCwd = getOriginalCwd()
 let root: string
 
 function cmd(name: string, loadedFrom: Command['loadedFrom'], fields: Partial<Command> = {}): Command {
@@ -94,7 +94,7 @@ beforeEach(() => {
   // Leave the NODE_ENV=test early return so the real gates run.
   process.env.NODE_ENV = 'production'
   process.env.SLASH_COMMAND_TOOL_CHAR_BUDGET = '1000000'
-  setProjectRoot(root)
+  setOriginalCwd(root)
   resetAll()
 })
 
@@ -104,7 +104,7 @@ afterEach(() => {
     if (savedEnv[key] === undefined) delete process.env[key]
     else process.env[key] = savedEnv[key]
   }
-  setProjectRoot(savedProjectRoot)
+  setOriginalCwd(savedOriginalCwd)
   resetAll()
 })
 
@@ -113,7 +113,7 @@ afterAll(() => {
     if (savedEnv[key] === undefined) delete process.env[key]
     else process.env[key] = savedEnv[key]
   }
-  setProjectRoot(savedProjectRoot)
+  setOriginalCwd(savedOriginalCwd)
   resetAll()
   rmSync(root, { recursive: true, force: true })
 })

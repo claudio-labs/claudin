@@ -725,6 +725,37 @@ measurements, code spans, links — a deleted memory held that no memory the
 Patch writes keeps. Every guarantee is break-probed in
 `scripts/migrations/probes/memorySelfCorrection.json`.
 
+## From a worktree
+
+The memory directories are the main checkout's from every worktree
+(`findCanonicalGitRoot` in `paths.ts`), so what one session learns the others
+have. Since 2026-12-30, what follows from that is said and handled:
+
+- **`paths:`** — the globs are relative to the main checkout, and a file is
+  matched by its path in the checkout it is in (`relativeAcrossCheckouts`,
+  `src/vcs/git/checkouts.ts`). Before, `src/a.ts` in a worktree was
+  `.claudin/worktrees/x/src/a.ts` to the matcher, and 113 of this
+  repository's 115 `paths:` memories never attached there. None did in 6
+  worktree sessions; in the main checkout they did in 16 of 16.
+- **Whose `git status` lists it** — the main checkout's, not the worktree's.
+  The prompt says so in a session that starts in a worktree. One that goes
+  into a worktree later has a prompt from before, already cached, so every
+  write from a worktree says it too (`worktreeNote`, `memoryFormatGuard.ts`).
+- **Committing one with the branch** — `COMMIT_WITH_BRANCH_NOTE`. Not a copy:
+  git refuses to pull the merge over the one left behind, new or edited. Not
+  a plain move either: an edited memory would be gone from every session until
+  the pull request lands.
+- **The worktree's own copy of the team dir**, which git checks out, is not
+  read. A write there reaches the team all the same, so the secret guard
+  covers it (`isTeamMemPath`).
+- **A subagent's memory** (`memory: project | local`) is in the main checkout
+  too (`agentMemory.ts`): an isolated agent's worktree is deleted when it
+  ends, and what it had saved went with it.
+
+Rules, skills, commands and agents are the other way round: the worktree has
+its branch's. `src/memory/instructions/worktreeConfig.ts` covers the project
+that keeps them out of git.
+
 ## Verified unaffected
 
 - Permission carve-outs (`memoryScopeForPermission()`, called from

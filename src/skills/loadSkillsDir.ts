@@ -11,7 +11,7 @@ import {
 } from 'path'
 import {
   getAdditionalDirectoriesForClaudeMd,
-  getProjectRoot,
+  getOriginalCwd,
   getSessionId,
 } from 'src/platform/bootstrap/state.js'
 import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
@@ -52,6 +52,7 @@ import {
   markdownHash,
   type MarkdownFile,
   parseSlashCommandToolsFromFrontmatter,
+  withoutShadowed,
 } from 'src/memory/instructions/markdownConfigLoader.js'
 import { parseUserSpecifiedModel } from 'src/providers/model/model.js'
 import { executeShellCommandsInPrompt } from 'src/shared/proc/promptShellExecution.js'
@@ -957,7 +958,7 @@ export const getSkillDirCommands = memoize(
                 'projectSettings',
                 dir.origin,
                 dir.level,
-              ),
+              ).then(skills => withoutShadowed(dir, skills)),
             ),
           )
         : Promise.resolve([]),
@@ -1273,7 +1274,7 @@ export async function addSkillDirectories(dirs: string[]): Promise<void> {
  */
 export function getDynamicSkills(
   taken: ReadonlySet<string> = new Set(),
-  root: string = getProjectRoot(),
+  root: string = getOriginalCwd(),
 ): Command[] {
   return nameScopedSkills([...dynamicSkills.values()], taken, root, bareNameGrants)
 }
@@ -1363,9 +1364,7 @@ export function activateConditionalSkillsForPaths(
 }
 
 
-/**
- * Clears dynamic skill state (for testing).
- */
+/** Clears dynamic skill state: what was found from the files touched so far. */
 export function clearDynamicSkills(): void {
   dynamicSkillDirs.clear()
   dynamicSkills.clear()

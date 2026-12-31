@@ -5,7 +5,7 @@ import uniqBy from 'lodash-es/uniqBy.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { isLeanGitInstructionsEnabled } from 'src/tools/BashTool/prompt.js'
-import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { getCommand, getSkillToolCommands, hasCommand } from 'src/commands/commands.js'
 import {
   DEFAULT_AGENT_PROMPT,
@@ -13,6 +13,7 @@ import {
 } from 'src/agent/prompts/prompts.js'
 import type { QuerySource } from 'src/agent/prompts/querySource.js'
 import { getSystemContext, getUserContext } from 'src/agent/context.js'
+import { pathInAllowedWorkingPath } from 'src/permissions/filePermissions.js'
 import type { CanUseToolFn } from 'src/permissions/useCanUseTool.js'
 import { query } from 'src/agent/query.js'
 import { cleanupAgentTracking } from 'src/providers/cache/promptCacheBreakDetection.js'
@@ -573,6 +574,23 @@ export async function* runAgent({
       }
     }
 
+    // An isolated agent's worktree is under the main checkout, which the
+    // session's directory may not hold: the session is in a worktree itself,
+    // or started in a subdirectory. Without this the agent's Reads there are
+    // asked about or denied, and bring no rules or memories.
+    if (
+      worktreePath !== undefined &&
+      !pathInAllowedWorkingPath(worktreePath, toolPermissionContext)
+    ) {
+      toolPermissionContext = {
+        ...toolPermissionContext,
+        additionalWorkingDirectories: new Map([
+          ...toolPermissionContext.additionalWorkingDirectories,
+          [worktreePath, { path: worktreePath, source: 'session' }],
+        ]),
+      }
+    }
+
     // Override effort level if agent defines one; otherwise the parent's, one
     // level down when raised above its model's default (subagentThinking.ts).
     const effortValue = resolveSubagentEffort({
@@ -681,7 +699,7 @@ export async function* runAgent({
   // Preload skills from agent frontmatter
   const skillsToPreload = resumedHistory ? [] : (agentDefinition.skills ?? [])
   if (skillsToPreload.length > 0) {
-    const allSkills = await getSkillToolCommands(getProjectRoot())
+    const allSkills = await getSkillToolCommands(getOriginalCwd())
 
     // Filter valid skills and warn about missing ones
     const validSkills: Array<{

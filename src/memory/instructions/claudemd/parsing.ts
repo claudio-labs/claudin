@@ -9,6 +9,7 @@ import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { isMemoryIndex, scopeOfMemoryType } from 'src/memory/memdir/memoryScopes.js'
 import type { MemoryType } from 'src/memory/memdir/types.js'
 import { pathInWorkingPath } from 'src/permissions/filePermissions.js'
+import { inAnotherCheckout, inMainCheckout, worktreeAround } from 'src/vcs/git/checkouts.js'
 import { inspectRuleFrontmatter } from 'src/memory/instructions/ruleFrontmatter.js'
 import {
   TEXT_FILE_EXTENSIONS,
@@ -17,8 +18,16 @@ import {
 } from 'src/memory/instructions/claudemd/includes.js'
 import type { MemoryFileInfo } from 'src/memory/instructions/claudemd/types.js'
 
-export function pathInOriginalCwd(path: string): boolean {
-  return pathInWorkingPath(path, getOriginalCwd())
+/**
+ * Whether `path`, which `parent` includes, is in the project: in the session's
+ * directory or, for a rule a worktree reads from the main checkout
+ * (worktreeConfig.ts), in the same one there.
+ */
+export function pathInProject(path: string, parent: string): boolean {
+  const cwd = getOriginalCwd()
+  if (pathInWorkingPath(path, cwd)) return true
+  const isParentInMain = worktreeAround(parent) === null && inAnotherCheckout(parent, cwd)
+  return isParentInMain && pathInWorkingPath(path, inMainCheckout(cwd))
 }
 
 /**

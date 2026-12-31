@@ -28,7 +28,7 @@ import {
   readMcpSkillResource,
 } from 'src/mcp/mcpSkills.js'
 import type { ScopedMcpServerConfig } from 'src/mcp/types.js'
-import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd, setOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import type { Command, PromptCommand } from 'src/shared/types/command.js'
 import { clearCommandsCache } from 'src/commands/commands.js'
@@ -50,7 +50,7 @@ const FORMS_URI = 'skill://pdf-forms/references/FORMS.md'
 
 const ENV_KEYS = ['CLAUDIN_CONFIG_DIR', 'CLAUDIN_DISABLE_POLICY_SKILLS'] as const
 const savedEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
-const savedProjectRoot = getProjectRoot()
+const savedOriginalCwd = getOriginalCwd()
 let root: string
 const servers: SkillServer[] = []
 
@@ -59,7 +59,7 @@ beforeAll(() => {
   mkdirSync(join(root, 'config'))
   process.env.CLAUDIN_CONFIG_DIR = join(root, 'config')
   process.env.CLAUDIN_DISABLE_POLICY_SKILLS = '1'
-  setProjectRoot(root)
+  setOriginalCwd(root)
   clearCommandsCache()
   clearDynamicSkills()
 })
@@ -77,7 +77,7 @@ afterAll(() => {
     if (savedEnv[key] === undefined) delete process.env[key]
     else process.env[key] = savedEnv[key]
   }
-  setProjectRoot(savedProjectRoot)
+  setOriginalCwd(savedOriginalCwd)
   clearCommandsCache()
   clearDynamicSkills()
   rmSync(root, { recursive: true, force: true })

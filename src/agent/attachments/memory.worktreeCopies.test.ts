@@ -10,12 +10,11 @@
  * context still attaches: a worktree on another branch can carry a rule the
  * main checkout lacks.
  *
- * The project is a temp dir the original cwd points at for the length of each
- * test; no module is mocked.
+ * The project is a temp repository the original cwd points at for the length
+ * of each test; no module is mocked.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { writeFileSync } from 'fs'
 import { join, sep } from 'path'
 import type { ToolPermissionContext, ToolUseContext } from 'src/tools/Tool.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
@@ -25,6 +24,7 @@ import {
   getMemoryFiles,
 } from 'src/memory/instructions/claudemd.js'
 import { getNestedMemoryAttachmentsForFile } from 'src/agent/attachments/memory.js'
+import { type Checkouts, makeCheckouts } from 'src/vcs/git/__testutils__/checkouts.js'
 
 const AGENTS = '# AGENTS.md\n\nZZ_WORKTREE_COPY_AGENTS_ZZ\n'
 const ALWAYS_RULE = '# Always\n\nZZ_WORKTREE_COPY_ALWAYS_ZZ\n'
@@ -32,25 +32,19 @@ const SCOPED_RULE =
   '---\npaths:\n  - "src/**/*.ts"\n---\n\n# Scoped\n\nZZ_WORKTREE_COPY_SCOPED_ZZ\n'
 
 let previousOriginalCwd: string
+let repo: Checkouts
 let project: string
 let worktree: string
 
-/** One checkout: AGENTS.md, an always-on rule, a path-scoped rule and a source file. */
-function writeCheckout(root: string): void {
-  mkdirSync(join(root, '.claudin', 'rules'), { recursive: true })
-  mkdirSync(join(root, 'src'), { recursive: true })
-  writeFileSync(join(root, 'AGENTS.md'), AGENTS)
-  writeFileSync(join(root, '.claudin', 'rules', 'always.md'), ALWAYS_RULE)
-  writeFileSync(join(root, '.claudin', 'rules', 'scoped.md'), SCOPED_RULE)
-  writeFileSync(join(root, 'src', 'a.ts'), 'export const a = 1\n')
-}
-
 beforeEach(() => {
-  // realpath: the working-directory check compares resolved paths.
-  project = realpathSync(mkdtempSync(join(tmpdir(), 'worktree-copies-')))
-  worktree = join(project, '.claudin', 'worktrees', 'feat')
-  writeCheckout(project)
-  writeCheckout(worktree)
+  repo = makeCheckouts({
+    'AGENTS.md': AGENTS,
+    '.claudin/rules/always.md': ALWAYS_RULE,
+    '.claudin/rules/scoped.md': SCOPED_RULE,
+    'src/a.ts': 'export const a = 1\n',
+  })
+  project = repo.main
+  worktree = repo.addWorktree('feat')
 
   previousOriginalCwd = getOriginalCwd()
   setOriginalCwd(project)
@@ -61,7 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   setOriginalCwd(previousOriginalCwd)
   clearMemoryFileCaches()
-  rmSync(project, { recursive: true, force: true })
+  repo.remove()
 })
 
 function makeContext(): ToolUseContext {
@@ -189,23 +183,20 @@ describe('worktree copies of instruction files', () => {
     expect(attached).toContain(join(worktree, '.claudin', 'rules', 'scoped.md'))
   })
 
-  test('a main rule with an unanchored glob and its identical worktree copy attach once, as the main one', async () => {
-    // `**/*.ts` in the main checkout matches a file inside the worktree too,
-    // so one Read brings both: the worktree's from the walk down to the file,
-    // the main checkout's from the cwd-level rules. Neither was in context.
+  test('a rule with an unanchored glob attaches once, from the checkout the first file was in', async () => {
+    // `**/*.ts` in the main checkout matches a file inside the worktree too.
     const rule = '---\npaths:\n  - "**/*.ts"\n---\n\n# Unanchored\n\nZZ_WORKTREE_COPY_UNANCHORED_ZZ\n'
-    const mainRule = join(project, '.claudin', 'rules', 'unanchored.md')
-    writeFileSync(mainRule, rule)
-    writeFileSync(join(worktree, '.claudin', 'rules', 'unanchored.md'), rule)
+    const ruleOf = (root: string) => join(root, '.claudin', 'rules', 'unanchored.md')
+    writeFileSync(ruleOf(project), rule)
+    writeFileSync(ruleOf(worktree), rule)
 
-    const attached = await attachedUnder(
-      project,
-      makeContext(),
-      join(worktree, 'src', 'a.ts'),
-    )
+    for (const [first, second] of [[worktree, project], [project, worktree]] as const) {
+      const context = makeContext()
+      const attached = async (root: string) =>
+        (await attachedUnder(project, context, join(root, 'src', 'a.ts'))).filter(path => path.endsWith('unanchored.md'))
 
-    expect(attached.filter(path => path.endsWith('unanchored.md'))).toEqual([
-      mainRule,
-    ])
+      expect(await attached(first)).toEqual([ruleOf(first)])
+      expect(await attached(second)).toEqual([])
+    }
   })
 })

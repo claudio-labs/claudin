@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, mock } from 'b
 import { readFileSync } from 'fs'
 import { testMemoryDirs } from 'src/memory/memdir/__testutils__/memoryDirs.js'
 import type { MemoryFileInfo } from 'src/memory/instructions/claudemd/types.js'
+import { COMMIT_WITH_BRANCH_NOTE } from 'src/shared/constants/worktreeSafety.js'
 import {
   INDEX_LINE_RULE,
   MEMORY_FRONTMATTER_EXAMPLE,
@@ -58,6 +59,8 @@ async function importFreshTeamMemPrompts(options: {
   teamDir: string
   gitRoot: string | null
   likelyIgnored: boolean
+  /** The linked worktree the session works in, or none. */
+  worktree?: string
   /** The global memory dir, or null for the prompts as they read with it off. */
   globalDir?: string | null
 }) {
@@ -73,13 +76,18 @@ async function importFreshTeamMemPrompts(options: {
     getTeamMemPath: () => options.teamDir,
     isTeamMemLikelyGitIgnored: () => options.likelyIgnored,
   }))
+  const sessionDir = options.worktree ?? options.gitRoot ?? '/fake/project'
   mock.module('src/platform/bootstrap/state.js', () => ({
     ...realState,
-    getProjectRoot: () => '/fake/project',
+    getOriginalCwd: () => sessionDir,
+    getProjectRoot: () => sessionDir,
   }))
+  const checkoutOf = (path: string) =>
+    [options.worktree, options.gitRoot].find(root => root && `${path}/`.startsWith(`${root}/`)) ?? null
   mock.module('src/vcs/git/git.js', () => ({
     ...realGit,
-    findCanonicalGitRoot: () => options.gitRoot,
+    findGitRoot: checkoutOf,
+    findCanonicalGitRoot: (path: string) => (checkoutOf(path) ? options.gitRoot : null),
   }))
   const m: typeof import('./teamMemPrompts.js') = await import(
     `./teamMemPrompts.js?t=${Date.now()}-${Math.random()}`
@@ -151,6 +159,34 @@ describe('buildCombinedMemoryPrompt — .gitignore guidance', () => {
     const prompt = buildCombinedMemoryPrompt()
 
     expect(prompt).not.toContain('Heads up')
+  })
+})
+
+describe('what the prompts say of git from a worktree', () => {
+  const FROM_MAIN = { autoDir: '/repo/.claudin/memory/', teamDir: '/repo/.claudin/memory/team/', gitRoot: '/repo', likelyIgnored: false }
+  const both = async (options: Parameters<typeof importFreshTeamMemPrompts>[0]) => {
+    const m = await importFreshTeamMemPrompts(options)
+    return [m.buildCombinedMemoryPrompt(), m.buildLeanCombinedMemoryPrompt()]
+  }
+
+  test('team memory is in the main checkout: its git status lists a note, this one does not', async () => {
+    for (const worktree of ['/repo/.claudin/worktrees/feature', '/elsewhere/feature']) {
+      for (const prompt of await both({ ...FROM_MAIN, worktree })) {
+        expect(prompt).toContain('/repo/.claudin/memory/team/')
+        expect(prompt).toContain("git-tracked in the main checkout, so")
+        expect(prompt).toContain("shows up in that checkout's `git status`, not in this worktree's, and reaches teammates")
+        expect(prompt.split(COMMIT_WITH_BRANCH_NOTE)).toHaveLength(2)
+      }
+    }
+  })
+
+  test('in the main checkout, with the team dir outside the repository, or ignored, nothing is said of it', async () => {
+    const outside = { ...FROM_MAIN, autoDir: '/home/u/memory/', teamDir: '/home/u/memory/team/', worktree: '/elsewhere/feature' }
+    const ignored = { ...FROM_MAIN, likelyIgnored: true, worktree: '/elsewhere/feature' }
+    for (const prompt of [...(await both(FROM_MAIN)), ...(await both(outside)), ...(await both(ignored))]) {
+      expect(prompt).not.toContain('main checkout')
+      expect(prompt).not.toContain('this worktree')
+    }
   })
 })
 

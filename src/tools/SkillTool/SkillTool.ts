@@ -1,6 +1,6 @@
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import uniqBy from 'lodash-es/uniqBy.js'
-import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import {
   builtInCommandNames,
   findCommand,
@@ -82,8 +82,8 @@ async function getAllCommands(context: ToolUseContext): Promise<Command[]> {
     .mcp.commands.filter(
       cmd => cmd.type === 'prompt' && cmd.loadedFrom === 'mcp',
     )
-  if (mcpSkills.length === 0) return getCommands(getProjectRoot())
-  const localCommands = await getCommands(getProjectRoot())
+  if (mcpSkills.length === 0) return getCommands(getOriginalCwd())
+  const localCommands = await getCommands(getOriginalCwd())
   return uniqBy([...localCommands, ...mcpSkills], 'name')
 }
 
@@ -270,7 +270,7 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
   description: async ({ skill }) => `Execute skill: ${skill}`,
 
   prompt: async () =>
-    isCompactToolPromptsEnabled() ? COMPACT_SKILL_PROMPT : getPrompt(getProjectRoot()),
+    isCompactToolPromptsEnabled() ? COMPACT_SKILL_PROMPT : getPrompt(getOriginalCwd()),
 
   // Only one skill/command should run at a time, since the tool expands the
   // command into a full prompt that Claude must process before continuing.

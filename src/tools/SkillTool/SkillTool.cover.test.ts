@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd, setOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import type { Command } from 'src/shared/types/command.js'
 import { clearCommandsCache } from 'src/commands/commands.js'
@@ -17,7 +17,7 @@ import { SkillTool } from 'src/tools/SkillTool/SkillTool.js'
 
 const ENV_KEYS = ['CLAUDIN_CONFIG_DIR', 'CLAUDIN_DISABLE_POLICY_SKILLS'] as const
 const savedEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
-const savedProjectRoot = getProjectRoot()
+const savedOriginalCwd = getOriginalCwd()
 let root: string
 
 function mcpSkill(name: string, body: string, frontmatter: Record<string, string> = {}): Command {
@@ -84,7 +84,7 @@ beforeAll(() => {
   const skillDir = join(root, '.claudin', 'skills', 'zz-local')
   mkdirSync(skillDir, { recursive: true })
   writeFileSync(join(skillDir, 'SKILL.md'), '---\ndescription: the disk copy\n---\nDo the zz-local thing.\n')
-  setProjectRoot(root)
+  setOriginalCwd(root)
   clearCommandsCache()
   clearDynamicSkills()
 })
@@ -94,7 +94,7 @@ afterAll(() => {
     if (savedEnv[key] === undefined) delete process.env[key]
     else process.env[key] = savedEnv[key]
   }
-  setProjectRoot(savedProjectRoot)
+  setOriginalCwd(savedOriginalCwd)
   clearCommandsCache()
   clearSkillCaches()
   clearDynamicSkills()

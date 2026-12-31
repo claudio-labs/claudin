@@ -1,5 +1,6 @@
 import { sep } from 'path'
-import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd, getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { inAnotherCheckout } from 'src/vcs/git/checkouts.js'
 import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 import {
   ALL_DIRS_EXIST_GUIDANCE,
@@ -22,6 +23,7 @@ import {
 import { dirRoot, type MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME } from 'src/memory/memdir/memoryScopes.js'
 import { isTeamMemLikelyGitIgnored } from 'src/memory/memdir/teamMemPaths.js'
+import { COMMIT_WITH_BRANCH_NOTE } from 'src/shared/constants/worktreeSafety.js'
 
 /**
  * The directories a memory prompt names, from the session's list
@@ -29,13 +31,15 @@ import { isTeamMemLikelyGitIgnored } from 'src/memory/memdir/teamMemPaths.js'
  * without it every prompt here names two directories, as
  * CLAUDIN_GLOBAL_MEMORY=0 promises — and the git root the team dir is
  * tracked in, null in a non-git directory or under a Cowork override, where
- * nothing written there reaches a teammate.
+ * nothing written there reaches a teammate. `fromWorktree`: the session works
+ * in a worktree of that repository, whose `git status` does not list it.
  */
 function promptDirs(dirs: readonly MemoryDir[]): {
   autoDir: string
   teamDir: string
   globalDir: string | null
   teamGitRoot: string | null
+  fromWorktree: boolean
 } {
   const teamDir = dirRoot(dirs, 'team') ?? ''
   const gitRoot = findCanonicalGitRoot(getProjectRoot())
@@ -44,6 +48,8 @@ function promptDirs(dirs: readonly MemoryDir[]): {
     teamDir,
     globalDir: dirRoot(dirs, 'global'),
     teamGitRoot: gitRoot && teamDir.startsWith(gitRoot + sep) ? gitRoot : null,
+    // Ignored, no `git status` lists it, and buildGitIgnoreGuidance says so.
+    fromWorktree: gitRoot !== null && inAnotherCheckout(teamDir, getOriginalCwd()) && !isTeamMemLikelyGitIgnored(gitRoot),
   }
 }
 
@@ -89,17 +95,26 @@ function indexesInContextSentence(globalDir: string | null): string {
   return `Only the ${dirCount(globalDir)} \`${ENTRYPOINT_NAME}\` indexes are in context`
 }
 
+/** Where git tracks the team dir, and whose `git status` lists what is written there. */
+function gitWords(fromWorktree: boolean): { tracked: string; shows: string } {
+  return fromWorktree
+    ? { tracked: 'git-tracked in the main checkout', shows: "shows up in that checkout's `git status`, not in this worktree's," }
+    : { tracked: 'git-tracked', shows: 'shows up in `git status`' }
+}
+
 /** What the full prompt says of the team dir: shared through git, or — outside a repository — not at all. */
-function fullTeamClause(teamDir: string, gitRoot: string | null): string {
+function fullTeamClause(teamDir: string, gitRoot: string | null, fromWorktree: boolean): string {
+  const { tracked, shows } = gitWords(fromWorktree)
   return gitRoot
-    ? `a shared team one at \`${teamDir}\` (contributed by everyone who works in this project; it is git-tracked, so a file you write there shows up in \`git status\` and reaches teammates through ordinary commits)`
+    ? `a shared team one at \`${teamDir}\` (contributed by everyone who works in this project; it is ${tracked}, so a file you write there ${shows} and reaches teammates through ordinary commits)`
     : `a team one at \`${teamDir}\` (for everyone who works in this project; this directory is not in a git repository, so nothing written there reaches anyone else on its own)`
 }
 
 /** The same for the v2 prompt. */
-function leanTeamClause(teamDir: string, gitRoot: string | null): string {
+function leanTeamClause(teamDir: string, gitRoot: string | null, fromWorktree: boolean): string {
+  const { tracked, shows } = gitWords(fromWorktree)
   return gitRoot
-    ? `a team one at \`${teamDir}\`, git-tracked, so what you write there shows up in \`git status\` and reaches teammates through commits`
+    ? `a team one at \`${teamDir}\`, ${tracked}, so what you write there ${shows} and reaches teammates through commits`
     : `a team one at \`${teamDir}\`, outside any git repository, so nothing written there reaches anyone else on its own`
 }
 
@@ -137,7 +152,7 @@ export function buildCombinedMemoryPrompt(
   extraGuidelines?: string[],
   indexesEmpty = false,
 ): string {
-  const { autoDir, teamDir, globalDir, teamGitRoot } = promptDirs(dirs)
+  const { autoDir, teamDir, globalDir, teamGitRoot, fromWorktree } = promptDirs(dirs)
   const emptyIndexesNote = indexesEmpty
     ? globalDir
       ? EMPTY_INDEXES_NOTE_THREE
@@ -150,9 +165,11 @@ export function buildCombinedMemoryPrompt(
   // extraction agent; here it would ship in the main system prompt every turn.
   const indexGuidance = `- ${INDEX_LINE_RULE} Each dir has its own index and ${globalDir ? 'all three' : 'both'} load every session (lines past ${MAX_ENTRYPOINT_LINES} are truncated). Keep each file's \`name\`/\`description\`/\`type\` accurate; organize by topic, not chronologically.`
 
-  const intro = globalDir
-    ? `You have a persistent, file-based memory with three directories: a global one at \`${globalDir}\` (just you and this user, shared by every project they work in), a private one at \`${autoDir}\` (just you and this user, for this project) and ${fullTeamClause(teamDir, teamGitRoot)}. ${ALL_DIRS_EXIST_GUIDANCE}`
-    : `You have a persistent, file-based memory with two directories: a private one at \`${autoDir}\` (just you and this user) and ${fullTeamClause(teamDir, teamGitRoot)}. ${DIRS_EXIST_GUIDANCE}`
+  const teamClause = fullTeamClause(teamDir, teamGitRoot, fromWorktree)
+  const directories = globalDir
+    ? `You have a persistent, file-based memory with three directories: a global one at \`${globalDir}\` (just you and this user, shared by every project they work in), a private one at \`${autoDir}\` (just you and this user, for this project) and ${teamClause}. ${ALL_DIRS_EXIST_GUIDANCE}`
+    : `You have a persistent, file-based memory with two directories: a private one at \`${autoDir}\` (just you and this user) and ${teamClause}. ${DIRS_EXIST_GUIDANCE}`
+  const intro = fromWorktree ? `${directories} ${COMMIT_WITH_BRANCH_NOTE}` : directories
   const typeLines = MEMORY_TYPES.map(
     type => `- \`${type}\` (${typeScope(type, globalDir !== null)}) — ${FULL_TYPE_HOLDS[type]}`,
   )
@@ -316,7 +333,7 @@ export function buildLeanCombinedMemoryPrompt(
   extraGuidelines?: string[],
   indexesEmpty = false,
 ): string {
-  const { autoDir, teamDir, globalDir, teamGitRoot } = promptDirs(dirs)
+  const { autoDir, teamDir, globalDir, teamGitRoot, fromWorktree } = promptDirs(dirs)
   const emptyIndexesNote = indexesEmpty
     ? globalDir
       ? EMPTY_INDEXES_NOTE_THREE
@@ -325,9 +342,11 @@ export function buildLeanCombinedMemoryPrompt(
   // The index clause: without it a model still copied the index lines it saw
   // into MEMORY.md, in 21 of 36 writes (memory-write-ab, 2026-12-06)
   const indexesInContext = `${indexesInContextSentence(globalDir)}; each lists its memories by their \`description:\`, so a memory needs no line there.${emptyIndexesNote}`
-  const where = globalDir
-    ? `You have a persistent, file-based memory in three directories: a global one at \`${globalDir}\`, yours and this user's in every project; a private one at \`${autoDir}\`, for this project; and ${leanTeamClause(teamDir, teamGitRoot)}. ${ALL_DIRS_EXIST_GUIDANCE}`
-    : `You have a persistent, file-based memory: a private directory at \`${autoDir}\` (you and this user) and ${leanTeamClause(teamDir, teamGitRoot)}. ${DIRS_EXIST_GUIDANCE}`
+  const teamClause = leanTeamClause(teamDir, teamGitRoot, fromWorktree)
+  const directories = globalDir
+    ? `You have a persistent, file-based memory in three directories: a global one at \`${globalDir}\`, yours and this user's in every project; a private one at \`${autoDir}\`, for this project; and ${teamClause}. ${ALL_DIRS_EXIST_GUIDANCE}`
+    : `You have a persistent, file-based memory: a private directory at \`${autoDir}\` (you and this user) and ${teamClause}. ${DIRS_EXIST_GUIDANCE}`
+  const where = fromWorktree ? `${directories} ${COMMIT_WITH_BRANCH_NOTE}` : directories
   const lines = [
     '# Memory',
     '',

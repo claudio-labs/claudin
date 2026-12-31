@@ -58,7 +58,7 @@ import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'
 import { safelyReadMemoryFileAsync } from 'src/memory/instructions/claudemd/parsing.js'
 import {
   hashesOf,
-  processForeignRules,
+  processRulesBesideOwn,
 } from 'src/memory/instructions/claudemd/foreignRules.js'
 import {
   clearForeignConfigCaches,
@@ -252,7 +252,7 @@ export const getMemoryFiles = memoize(
 
         // Then other agents' rules at this directory (.claude/rules, .cursor/rules)
         result.push(
-          ...(await processForeignRules({
+          ...(await processRulesBesideOwn({
             dir,
             type: 'Project',
             processedPaths,
@@ -345,7 +345,7 @@ export const getMemoryFiles = memoize(
           })),
         )
         result.push(
-          ...(await processForeignRules({
+          ...(await processRulesBesideOwn({
             dir,
             type: 'Project',
             processedPaths,

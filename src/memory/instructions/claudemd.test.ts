@@ -11,7 +11,7 @@
  * Two facts about the environment shape what can be asserted:
  *
  * - The fixtures live under `os.tmpdir()`, which is OUTSIDE `getOriginalCwd()`.
- *   `pathInOriginalCwd` therefore reports every fixture as *external*, so the
+ *   `pathInProject` therefore reports every fixture as *external*, so the
  *   `@include` tests pass `includeExternal: true` and one test pins what
  *   `false` does instead. That is the observed behaviour, not a workaround.
  * - `getMemoryFiles` reads the real memory dirs of this checkout, so the

@@ -34,7 +34,7 @@
  */
 
 import { readdir, stat } from 'fs/promises'
-import { basename, dirname, isAbsolute, join, relative } from 'path'
+import { basename, dirname, isAbsolute, join } from 'path'
 import ignore from 'ignore'
 import { readFileInRange } from 'src/shared/fs/readFileInRange.js'
 import { inspectRuleFrontmatter } from 'src/memory/instructions/ruleFrontmatter.js'
@@ -48,6 +48,7 @@ import {
   withoutTrailingSep,
 } from 'src/memory/memdir/memoryScopes.js'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
+import { relativeAcrossCheckouts } from 'src/vcs/git/checkouts.js'
 
 export type PathScopedEntry = {
   path: string
@@ -107,7 +108,8 @@ export function resolveGlobBaseDir(
 /**
  * The same match a conditional rule gets (nestedDirectories.ts): the target
  * is made relative to the base dir, and a path that escapes it, is empty, or
- * stays absolute can never match a base-relative glob.
+ * stays absolute can never match a base-relative glob. The directory is in the
+ * main checkout, and its globs hold in every worktree.
  */
 export function matchesPathScope(
   globs: string[],
@@ -115,7 +117,7 @@ export function matchesPathScope(
   targetPath: string,
 ): boolean {
   const relativePath = isAbsolute(targetPath)
-    ? relative(baseDir, targetPath)
+    ? relativeAcrossCheckouts(baseDir, targetPath)
     : targetPath
   if (
     !relativePath ||
