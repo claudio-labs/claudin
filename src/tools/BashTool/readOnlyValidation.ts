@@ -1174,6 +1174,9 @@ const SAFE_TARGET_COMMANDS_FOR_XARGS = [
   'tail', // Read-only (including -f follow), no dangerous flags
 ]
 
+/** A `$` before anything but what follows one that ends a pattern: `)`, `|`, `\` or the end of the token. */
+const EXPANDABLE_DOLLAR_RE = /\$(?![)|\\]|$)/
+
 /**
  * Unified command validation function that replaces individual validator functions.
  * Uses declarative configuration from COMMAND_ALLOWLIST to validate commands and their flags.
@@ -1287,8 +1290,9 @@ export function isCommandSafeViaFlagParsing(command: string): boolean {
   for (let i = commandTokens; i < tokens.length; i++) {
     const token = tokens[i]
     if (!token) continue
-    // Reject any token containing $ (variable expansion)
-    if (token.includes('$')) {
+    // Reject any token containing $ (variable expansion), but for one no
+    // shell expands: `foo$`, `^(a|b$)`, `a$\|b`
+    if (EXPANDABLE_DOLLAR_RE.test(token)) {
       return false
     }
     // Reject tokens with BOTH `{` and `,` (brace expansion obfuscation).

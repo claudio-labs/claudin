@@ -94,6 +94,31 @@ export function tryQuoteShellArgs(args: unknown[]): ShellQuoteResult {
   }
 }
 
+const BRACKET_RE = /[(){}[\]]/
+
+/**
+ * `command` with the brackets inside its quotes blanked, for
+ * `hasMalformedTokens`: there they are text (`grep "foo("`), and an odd one
+ * says nothing of how the command splits. The quotes themselves stay, and so
+ * does every bracket outside them.
+ */
+export function blankQuotedBrackets(command: string): string {
+  let out = ''
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i]!
+    if (char === '\\' && quote !== "'") {
+      const escaped = command[++i] ?? ''
+      out += char + (quote !== null && BRACKET_RE.test(escaped) ? '_' : escaped)
+      continue
+    }
+    if (char === quote) quote = null
+    else if (quote === null && (char === '"' || char === "'")) quote = char
+    out += quote !== null && BRACKET_RE.test(char) ? '_' : char
+  }
+  return out
+}
+
 /**
  * Checks if parsed tokens contain malformed entries that suggest shell-quote
  * misinterpreted the command. This happens when input contains ambiguous
