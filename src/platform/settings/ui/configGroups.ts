@@ -114,11 +114,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
   {
     id: 'context',
     label: 'Context & privacy',
-    settingIds: [
-      'thinkingHistoryRedactionEnabled',
-      'narrationHistoryRedactionEnabled',
-      'showExternalIncludesDialog',
-    ],
+    settingIds: ['thinkingHistoryRedactionEnabled', 'showExternalIncludesDialog'],
   },
   {
     id: 'updates',

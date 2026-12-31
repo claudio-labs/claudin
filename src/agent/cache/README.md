@@ -160,9 +160,9 @@ audit; integrated regression:
   `maybeLatchLegacyDeferredAnnouncement`: deferred-tools announcement
   format (delta attachments vs legacy prepend), settled per session
   before tool schemas are built.
-- `src/agent/messages/normalize.ts` — `stripOldThinkingBlocks` /
-  `stripOldNarrationBlocks`: position-based keep windows (count-based
-  windows pinned the frontier with sporadic thinking).
+- `src/agent/messages/normalize.ts` — `stripOldThinkingBlocks`: a
+  position-based keep window (a count-based one pinned the frontier with
+  sporadic thinking).
 - Shims (`src/providers/shims/openaiShim/messagesClient.ts`,
   `src/providers/shims/codexShim.ts`) — no marker;
   longest-unchanged-prefix providers benefit from byte-stability alone.

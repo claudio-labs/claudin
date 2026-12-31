@@ -87,7 +87,6 @@ const DEFAULT_ROWS: Array<[label: string, value: string]> = [
   ['Auto-connect to IDE (external terminal)', 'false'],
   ['claude.ai connectors', NO_LOGIN],
   ['Thinking history redaction', 'true'],
-  ['Narration history redaction', 'true'],
   ['Auto-update channel', 'latest'],
   ['Anthropic account', NO_LOGIN],
 ]
@@ -233,14 +232,14 @@ describe('moving through the list', () => {
   test('a short pane shows a window and counts the settings above and below it', async () => {
     const ui = await mountConfig({ contentHeight: 16 })
     try {
-      expect(ui.frame()).toContain('↓ 33 more below')
+      expect(ui.frame()).toContain('↓ 32 more below')
       expect(ui.frame()).not.toContain('more above')
       await ui.press(KEY.down)
       for (let i = 0; i < 7; i++) await ui.press(KEY.down)
       const frame = ui.frame()
       expect(selectedLabel(frame)).toBe('Messages from other sessions')
       expect(frame).toContain('↑ 4 more above')
-      expect(frame).toContain('↓ 30 more below')
+      expect(frame).toContain('↓ 29 more below')
       expect(frame).not.toContain('Thinking mode')
       // Back up past the window's top edge: it follows the cursor.
       for (let i = 0; i < 6; i++) await ui.press(KEY.up)
@@ -403,7 +402,6 @@ describe('changing a setting', () => {
     const flips: Array<[query: string, label: string, key: string, before: boolean]> = [
       ['auto-compact', 'Auto-compact', 'autoCompactEnabled', true],
       ['thinking history', 'Thinking history redaction', 'thinkingHistoryRedactionEnabled', true],
-      ['narration', 'Narration history redaction', 'narrationHistoryRedactionEnabled', true],
       ['tool result', 'Tool result compaction (Grep/Glob)', 'toolResultSummarizerEnabled', true],
       ['bash output filter', 'Bash output filter', 'bashOutputFilterEnabled', true],
       ['line cap', 'Bash output line cap', 'bashOutputFilterCapEnabled', true],
@@ -800,7 +798,6 @@ describe('Enter saves and closes', () => {
       ['connectors', 1],
       ['auto-compact', 1],
       ['thinking history', 1],
-      ['narration', 1],
       ['tool result', 1],
       ['auto-background', 1],
       ['workflows', 1],
@@ -834,7 +831,6 @@ describe('Enter saves and closes', () => {
         'Disabled claude.ai connectors (applies on restart)',
         'Disabled auto-compact',
         'Disabled thinking history redaction',
-        'Disabled narration history redaction',
         'Disabled tool result compaction',
         'Enabled auto-background agents',
         'Enabled workflows run in background',

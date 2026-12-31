@@ -11,7 +11,7 @@ Prompt caches are prefix-based and byte-exact: one changed byte at position X in
 This is not hypothetical — it is what the upstream design does, and what Claudin's own baseline did before this feature:
 
 - The age-prune stubs the previous turn's tool_result every turn — always *before* the marker → a recurring per-turn cache break.
-- Thinking/narration redaction rewrites assistant messages as they age out of their keep window → same sawtooth, different block type.
+- Thinking redaction rewrites assistant messages as they age out of their keep window → same sawtooth, different block type.
 - The cost **scales with session length**: on a 38-read benchmark workload the per-turn break took the baseline from ~$1/run at 9 requests to **$12.67** at 51 requests, with cache reads repeatedly collapsing to the bare system checkpoint followed by 20–55k-token re-writes.
 
 Other CLIs avoid the sawtooth by simply never trimming (keep everything, cache it all) — which buys a high hit ratio at the price of a huge prefix: every eviction re-write is enormous, and providers without cheap cached reads bill the whole retained history at full input price every turn.

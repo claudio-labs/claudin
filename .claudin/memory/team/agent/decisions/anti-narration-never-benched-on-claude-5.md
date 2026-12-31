@@ -1,6 +1,6 @@
 ---
 name: anti-narration-never-benched-on-claude-5
-description: ANTI_NARRATION removed from every system prompt 2026-09-24 (perf/prompts-v2); no measured benefit
+description: "Anti-narration is gone: prompt text 2026-09-24, history strip 2026-12-31; no measured benefit"
 type: project
 scope: agent/prompts
 impact: functional
@@ -11,6 +11,13 @@ the anthropic addendum's four checkpoints, and the narration / acknowledgement-o
 of the glm, kimi, openai-reasoning and gemini addendums are gone, with the `ANTI_NARRATION`
 build flag and the `CLAUDIN_ANTI_NARRATION` toggle. The user's call, made while planning the
 prompts v2 rewrite ([[prompts-v2-2026-09]]).
+
+**The history half went on 2026-12-31**, also the user's call: models keep their reasoning in
+thinking now. `stripOldNarrationBlocks`, `narrationHistoryRedactionEnabled` and the `/config` row
+are gone, so the text beside old tool calls stays in the history on every provider. Under the
+retain profile (Claude, Codex, Copilot, DeepSeek) it already did nothing. The thinking redaction
+beside it stays: Kimi and GLM are sent old reasoning back (`preserveReasoningContent` in
+`openaiShim/chatRequestBody.ts`), so dropping that one would add real input there.
 
 **Why:** The evidence it rode on. The session A/B of 2026-09-23 (round 3,
 [[session-cost-round-3-2026-09-23]]) ran `narr` (`CLAUDIN_ANTI_NARRATION=0`) beside
@@ -39,3 +46,6 @@ work-contract A/B reported a null result. The per-Claude-5 tier question this fi
 track is moot with the text gone; `getModelFamily` still cannot tell Claude 4 from Claude 5
 (`src/agent/prompts/familyAddendums/index.ts`), which matters to any future per-generation
 prompt.
+
+The history half: the replay and its limits are in `docs/tech/cache/clip-frontier-breakpoint.md`.
+`renderMessages.test.ts` ("the text beside a tool call") holds it.

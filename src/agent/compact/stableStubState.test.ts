@@ -1103,52 +1103,19 @@ describe('getClipFrontierIndex', () => {
     )
   })
 
-  test('narration (text + tool_use, no thinking): mutable only when narrationIsMutable', () => {
-    const narrationTurn: Msg = {
-      role: 'assistant',
-      content: [
-        { type: 'text', text: 'let me check that file' },
-        { type: 'tool_use', id: 'a', name: 'Read', input: {} },
-      ],
-    }
-    const msgs: Msg[] = [userText('prompt'), narrationTurn, userToolResult('a', 'ok')]
-    expect(getClipFrontierIndex(msgs)).toBe(msgs.length - 1)
-    expect(getClipFrontierIndex(msgs, { narrationIsMutable: true })).toBe(0)
-  })
-
-  test('narration rule skips thinking-bearing turns (mirrors stripOldNarrationBlocks)', () => {
+  test('text beside a tool_use is stable, with the thinking redaction on too', () => {
     const msgs: Msg[] = [
       userText('prompt'),
       {
         role: 'assistant',
         content: [
-          { type: 'thinking', thinking: 'hmm', signature: 'sig' },
-          { type: 'text', text: 'narrating' },
+          { type: 'text', text: 'let me check that file' },
           { type: 'tool_use', id: 'a', name: 'Read', input: {} },
         ],
       },
       userToolResult('a', 'ok'),
     ]
-    // narration-only: the thinking-bearing turn is never text-stripped
-    expect(getClipFrontierIndex(msgs, { narrationIsMutable: true })).toBe(
-      msgs.length - 1,
-    )
-    // …but the thinking redaction itself still makes it mutable
-    expect(
-      getClipFrontierIndex(msgs, {
-        narrationIsMutable: true,
-        thinkingIsMutable: true,
-      }),
-    ).toBe(0)
-  })
-
-  test('already-stripped narration turn (tool_use only) is stable', () => {
-    const msgs: Msg[] = [
-      userText('prompt'),
-      assistantToolUse('a', 'Read'), // post-strip shape: no text block
-      userToolResult('a', buildClipStub('Read', 3000)),
-    ]
-    expect(getClipFrontierIndex(msgs, { narrationIsMutable: true })).toBe(
+    expect(getClipFrontierIndex(msgs, { thinkingIsMutable: true })).toBe(
       msgs.length - 1,
     )
   })

@@ -121,7 +121,7 @@ export function getAPIContextManagement(options?: {
   // thinking turn — the API schema requires value >= 1, and omitting the edit
   // falls back to the model-policy default (often "all"), which wouldn't clear.
   //
-  // Profile-gated like the client-side strips (historyRedactionEnabled):
+  // Profile-gated like the client-side strip (historyRedactionEnabled):
   // clear_thinking is history redaction running SERVER-side, with the same
   // keep-window pathology — every new thinking turn rotates the window,
   // mutates the effective prompt deep inside the cached prefix and forces a
