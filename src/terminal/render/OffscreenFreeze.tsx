@@ -1,4 +1,4 @@
-import React, { useContext, useRef } from 'react';
+import React, { useContext, useLayoutEffect, useReducer, useRef } from 'react';
 import { useTerminalViewport } from 'src/terminal/ink/hooks/use-terminal-viewport.js';
 import { Box } from 'src/terminal/ink.js';
 import { InVirtualListContext } from 'src/agent/ui/messageActions.js';
@@ -17,8 +17,9 @@ type Props = {
  * the last visible render. React's reconciler bails on identical element refs, so
  * the subtree never re-renders, producing zero diff.
  *
- * The cache is one slot deep: the first re-render after scrolling back into view
- * picks up the live children. Content still updates normally while visible.
+ * The cache is one slot deep. What the children turned into while away is drawn as
+ * soon as a layout brings them back into view, and not at the next re-render: a
+ * row of the transcript has none left once its calls are answered.
  */
 export function OffscreenFreeze({
   children
@@ -30,8 +31,9 @@ export function OffscreenFreeze({
   const inVirtualList = useContext(InVirtualListContext);
   const [ref, {
     isVisible
-  }] = useTerminalViewport();
+  }, , whenVisible] = useTerminalViewport();
   const cached = useRef(children);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   // Virtual list has no terminal scrollback — the ScrollBox clips inside the
   // viewport, so there's nothing to freeze. Freezing there also blocks
   // click-to-expand since useTerminalViewport's visibility calc can disagree
@@ -39,5 +41,7 @@ export function OffscreenFreeze({
   if (isVisible || inVirtualList) {
     cached.current = children;
   }
+  const isHeld = cached.current !== children;
+  useLayoutEffect(() => isHeld ? whenVisible(redraw) : undefined, [isHeld, whenVisible]);
   return <Box ref={ref}>{cached.current}</Box>;
 }

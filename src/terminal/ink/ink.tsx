@@ -261,6 +261,11 @@ export default class Ink {
       if (this.rootNode.yogaNode) {
         this.rootNode.yogaNode.setWidth(this.terminalColumns);
         this.rootNode.yogaNode.calculateLayout(this.terminalColumns);
+        // In the commit itself, what a listener sets would be a nested update.
+        const {
+          layoutListeners
+        } = this.rootNode;
+        if (layoutListeners?.size) queueMicrotask(() => layoutListeners.forEach(listener => listener()));
       }
     };
 

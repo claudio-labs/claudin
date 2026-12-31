@@ -36,6 +36,8 @@ export type DOMElement = {
 
   // Internal properties
   onComputeLayout?: () => void
+  // On the root: called after each layout, once the commit is over. See onLayoutFrom.
+  layoutListeners?: Set<() => void>
   onRender?: () => void
   onImmediateRender?: () => void
   // Used to skip empty renders during React 19's effect double-invoke in test mode
@@ -428,6 +430,17 @@ export const scheduleRenderFrom = (node?: DOMNode): void => {
   let cur: DOMNode | undefined = node
   while (cur?.parentNode) cur = cur.parentNode
   if (cur && cur.nodeName !== '#text') (cur as DOMElement).onRender?.()
+}
+
+// Walk to root and call `listener` after each layout of its tree, until the
+// function returned is called. A layout can move an element that React did not
+// render, and nothing tells its component.
+export const onLayoutFrom = (node: DOMElement, listener: () => void): (() => void) => {
+  let root = node
+  while (root.parentNode) root = root.parentNode
+  const listeners = (root.layoutListeners ??= new Set())
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
 }
 
 export const setTextNodeValue = (node: TextNode, text: string): void => {

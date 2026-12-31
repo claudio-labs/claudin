@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { PassThrough } from 'node:stream'
-import React from 'react'
+import React, { useLayoutEffect, useState } from 'react'
 import { createAttachmentMessage } from 'src/agent/attachments/shared.js'
 import type { Command } from 'src/commands/commands.js'
 import { appendMessage } from 'src/agent/messages/appendMessage.js'
@@ -10,7 +10,7 @@ import { Messages } from 'src/agent/ui/Messages.js'
 import type { Message } from 'src/shared/types/message.js'
 import { cellAt } from 'src/terminal/ink/screen.js'
 import instances from 'src/terminal/ink/instances.js'
-import { createRoot } from 'src/terminal/ink.js'
+import { Box, createRoot } from 'src/terminal/ink.js'
 import { type AppState, AppStateProvider, useSetAppState } from 'src/terminal/state/AppState.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
@@ -62,20 +62,38 @@ const answer = (id: string, content = 'ok', isError = false) =>
 const failed = (id: string) => answer(id, 'Error: no', true)
 const rule = (n: number) => createAttachmentMessage({ type: 'nested_memory', path: `/repo/r${n}.md`, displayPath: `.claudin/rules/r${n}.md`, content: { path: `/repo/r${n}.md`, type: 'Project', content: 'x' } } as never) as Message
 const progress = (id: string, data: object) => ({ type: 'progress', uuid: crypto.randomUUID(), timestamp: '2026-12-31T00:00:00.000Z', toolUseID: `p-${id}`, parentToolUseID: id, data }) as unknown as Message
+const ticked = (id: string, n: number) => progress(id, { type: 'bash_progress', output: `line ${n}`, fullOutput: `line ${n}`, elapsedTimeSeconds: n, totalLines: n })
 const hook = (id: string) => progress(id, { type: 'hook_progress', hookEvent: 'PostToolUse', hookName: 'PostToolUse:lint', command: 'lint.sh' })
 const hookDone = (id: string) => createAttachmentMessage({ type: 'hook_success', hookName: 'PostToolUse:lint', hookEvent: 'PostToolUse', toolUseID: id, content: '', stdout: '', stderr: '', exitCode: 0 } as never) as Message
 
-type State = { messages: Message[]; tools?: Tools; commands?: Command[]; running?: string[]; isLoading?: boolean; tasks?: object; screen?: 'prompt' | 'transcript' }
+type State = { messages: Message[]; tools?: Tools; commands?: Command[]; running?: string[]; isLoading?: boolean; tasks?: object; screen?: 'prompt' | 'transcript'; dialog?: boolean }
 const none: never[] = []
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
-async function mount() {
-  const stdout = Object.assign(new PassThrough(), { columns: 100, rows: 500, isTTY: true })
+/** `<Messages>` over a dialog that may open, both fed by state inside the root as in the app: `root.render` draws every row again. */
+async function mount(rows = 500) {
+  const stdout = Object.assign(new PassThrough(), { columns: 100, rows, isTTY: true })
   stdout.resume()
   const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode() {}, ref() {}, unref() {} })
   const root = await createRoot({ stdout: stdout as never, stdin: stdin as never, patchConsole: false })
-  let setAppState: ReturnType<typeof useSetAppState> = () => {}
-  const State = () => { setAppState = useSetAppState(); return null }
+  let setState: ((state: State) => void) | undefined
+  let committed = () => {}
+  function App({ first }: { first: State }): React.ReactNode {
+    const [{ messages, tools = TOOLS, commands = none, running = [], isLoading = true, tasks, screen = 'prompt', dialog = false }, set] = useState(first)
+    const setAppState = useSetAppState()
+    setState = set
+    useLayoutEffect(() => {
+      if (tasks) setAppState(prev => ({ ...prev, tasks: tasks as AppState['tasks'] }))
+    }, [tasks, setAppState])
+    useLayoutEffect(() => committed())
+    return (
+      <>
+        <Messages messages={messages} tools={tools} commands={commands} verbose={screen === 'transcript'} toolJSX={null} toolUseConfirmQueue={dialog ? ([{}] as never) : none} inProgressToolUseIDs={new Set(running)}
+          isMessageSelectorVisible={false} conversationId="redraw" screen={screen} showAllInTranscript streamingToolUses={none} isLoading={isLoading} hideLogo />
+        {dialog && <Box height={30} />}
+      </>
+    )
+  }
   const text = () => {
     const { screen } = (instances.get(stdout as never) as unknown as { frontFrame: { screen: Parameters<typeof cellAt>[0] } }).frontFrame
     return Array.from({ length: screen.height }, (_, y) => Array.from({ length: screen.width }, (_, x) => cellAt(screen, x, y)?.char ?? ' ').join('').trimEnd())
@@ -84,16 +102,12 @@ async function mount() {
   }
   return {
     text,
-    async draw({ messages, tools = TOOLS, commands = none, running = [], isLoading = true, tasks, screen = 'prompt' }: State): Promise<string> {
-      if (tasks) setAppState(prev => ({ ...prev, tasks: tasks as AppState['tasks'] }))
-      root.render(
-        <AppStateProvider>
-          <State />
-          <Messages messages={messages} tools={tools} commands={commands} verbose={screen === 'transcript'} toolJSX={null} toolUseConfirmQueue={none} inProgressToolUseIDs={new Set(running)}
-            isMessageSelectorVisible={false} conversationId="redraw" screen={screen} showAllInTranscript streamingToolUses={none} isLoading={isLoading} hideLogo />
-        </AppStateProvider>,
-      )
-      await tick()
+    async draw(state: State): Promise<string> {
+      // Each state gets a commit of its own, however busy the other tests keep the loop.
+      const commit = new Promise<void>(resolve => { committed = resolve })
+      if (setState) setState(state)
+      else root.render(<AppStateProvider><App first={state} /></AppStateProvider>)
+      await commit
       await tick()
       return text()
     },
@@ -165,20 +179,23 @@ describe.concurrent('a transcript drawn step by step shows what one drawn at onc
   const settle = () => new Promise(resolve => setTimeout(resolve, 750))
 
   async function expectSame(steps: State[]): Promise<void> {
-    const app = await mount()
+    // A dialog pushes the rows of a short terminal into the scrollback, where they
+    // stay as they were: only what is on screen is the same.
+    const rows = steps.some(state => state.dialog) ? 24 : 500
+    const onScreen = (text: string) => text.split('\n').slice(3 - rows).join('\n')
+    const app = await mount(rows)
     for (const state of steps) await app.draw(state)
-    const fresh = await mount()
-    // The task list is set after the first draw, so the last state goes twice.
-    await fresh.draw(steps.at(-1)!)
+    const fresh = await mount(rows)
     await fresh.draw(steps.at(-1)!)
     await settle()
-    const [shown, expected] = [app.text(), fresh.text()]
+    const [shown, expected] = [onScreen(app.text()), onScreen(fresh.text())]
     app.close()
     fresh.close()
     expect(shown).toBe(expected)
   }
 
   const b = [...settled, bash('b')]
+  const done = say('done')
   const pasted = [...settled, call('p', 'Plan', {}), createUserMessage({ content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: '' } }] })]
   const slack = [...settled, call('s', 'mcp__slack__list', { channel: 'x' }), answer('s')]
   const plan = [...settled, call('p', 'Plan', {}), answer('p')]
@@ -190,6 +207,13 @@ describe.concurrent('a transcript drawn step by step shows what one drawn at onc
     'the calls of a server that connected late': [{ messages: slack }, { messages: slack, tools: WITH_SLACK }],
     'a call whose tool loaded late': [{ messages: plan, tools: TOOLS.filter(tool => tool.name !== 'Plan') }, { messages: plan }],
     'a command that loaded late': [{ messages: plan }, { messages: plan, commands: [{ name: 'late' } as Command] }],
+    'a call that ended behind a dialog': [
+      { messages: b, running: ['b'] },
+      { messages: b, running: ['b'], dialog: true },
+      { messages: [...b, ticked('b', 1)], running: ['b'], dialog: true },
+      { messages: [...b, ticked('b', 1), answer('b'), done], dialog: true },
+      { messages: [...b, ticked('b', 1), answer('b'), done] },
+    ],
     'a turn that ended with a group open': [{ messages: [...b, answer('b')] }, { messages: [...b, answer('b')], isLoading: false }],
   }
   const SCREENS = ['prompt', 'transcript'] as const
@@ -200,6 +224,11 @@ describe.concurrent('a transcript drawn step by step shows what one drawn at onc
   // Not every step: what a row missed is still missing at the end.
   test.each(SCREENS)('sessions put together at random, on the %s screen', async screen => {
     await Promise.all(Array.from({ length: 10 }, (_, seed) => expectSame([...session(seed, 40)].map(state => ({ ...state, screen })))))
+  }, 60_000)
+
+  test.each(SCREENS)('and with a dialog that comes and goes, on the %s screen', async screen => {
+    const sessions = Array.from({ length: 10 }, (_, seed) => [...session(seed, 64)].map((state, step) => ({ ...state, screen, dialog: step % 8 > 3 })))
+    await Promise.all(sessions.map(steps => expectSame([...steps, { ...steps.at(-1)!, dialog: false }])))
   }, 60_000)
 })
 
@@ -226,7 +255,7 @@ function* session(seed: number, steps: number): Generator<State> {
     else if (event === 'hook' && answered.length > 0) messages = appendMessage(messages, hook(pick(answered)))
     else if (event === 'hookDone' && answered.length > 0) messages = appendMessage(messages, hookDone(pick(answered)))
     else if (event === 'rule') messages = appendMessage(messages, rule(step))
-    else if (event === 'tick' && some) messages = appendMessage(messages, progress(some, { type: 'bash_progress', output: `line ${step}`, fullOutput: `line ${step}`, elapsedTimeSeconds: step, totalLines: step }))
+    else if (event === 'tick' && some) messages = appendMessage(messages, ticked(some, step))
     else if (event === 'tools') tools = tools === TOOLS ? WITH_SLACK : TOOLS
     else if (event === 'idle') isLoading = !isLoading
     yield { messages, tools, running: [...open], isLoading }

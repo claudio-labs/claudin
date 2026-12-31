@@ -1,6 +1,6 @@
-import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
+import { useCallback, useContext, useRef } from 'react'
 import { TerminalSizeContext } from 'src/terminal/ink/components/TerminalSizeContext.js'
-import type { DOMElement } from 'src/terminal/ink/dom.js'
+import { type DOMElement, onLayoutFrom } from 'src/terminal/ink/dom.js'
 
 type ViewportEntry = {
   /**
@@ -11,8 +11,8 @@ type ViewportEntry = {
 
 /**
  * Compute, fresh from the live yoga tree + terminal size, whether `element`
- * sits within the terminal viewport. Returns `null` when layout isn't ready
- * (no yoga node / no terminal size) so callers can keep their previous value.
+ * sits within the terminal viewport. One with no layout yet (no yoga node / no
+ * terminal size) counts as inside.
  *
  * Walks the DOM parent chain (not yoga.getParent()) so we can detect scroll
  * containers and subtract their scrollTop. Yoga computes layout positions
@@ -21,8 +21,8 @@ type ViewportEntry = {
  * considered offscreen even when scrolled into view (e.g., the spinner in
  * fullscreen mode after enough messages accumulate).
  */
-function computeVisible(element: DOMElement | null, rows: number | undefined): boolean | null {
-  if (!element?.yogaNode || rows === undefined) return null
+function computeVisible(element: DOMElement | null, rows: number | undefined): boolean {
+  if (!element?.yogaNode || rows === undefined) return true
 
   const height = element.yogaNode.getComputedHeight()
 
@@ -59,21 +59,22 @@ function computeVisible(element: DOMElement | null, rows: number | undefined): b
 /**
  * Hook to detect if a component is within the terminal viewport.
  *
- * Returns a callback ref, a viewport entry object, and a live-probe callback.
- * Attach the ref to the component you want to track.
+ * Returns a callback ref, a viewport entry object, a live-probe callback and a
+ * subscription. Attach the ref to the component you want to track.
  *
- * The entry is updated during the layout phase (useLayoutEffect) so callers
- * always read fresh values during render. Visibility changes do NOT trigger
- * re-renders on their own — callers that re-render for other reasons (e.g.
- * animation ticks, state changes) will pick up the latest value naturally.
- * This avoids infinite update loops when combined with other layout effects
- * that also call setState.
+ * The entry says where the last layout left the element, however long ago the
+ * component rendered before. Visibility changes do NOT trigger re-renders on
+ * their own — callers that re-render for other reasons (e.g. animation ticks,
+ * state changes) will pick up the latest value naturally.
  *
- * `isVisibleNow()` recomputes visibility straight from the current yoga tree,
- * independent of any render. It exists for animation loops that freeze their
- * owning component offscreen (so the layout effect stops running and `entry`
- * goes stale): the loop can poll this each tick to notice when the element
- * scrolls back into view and resume — see useAnimationFrame.
+ * `isVisibleNow()` is the same reading, independent of any render. It exists for
+ * animation loops that freeze their owning component offscreen: the loop can
+ * poll this each tick to notice when the element scrolls back into view and
+ * resume — see useAnimationFrame.
+ *
+ * `whenVisible(then)` calls `then` if the element is in the viewport, now and
+ * after every later layout, until the function it returns is called. It is for a
+ * component that nothing else is sure to render again — see OffscreenFreeze.
  *
  * @example
  * const [ref, entry] = useTerminalViewport()
@@ -83,10 +84,10 @@ export function useTerminalViewport(): [
   ref: (element: DOMElement | null) => void,
   entry: ViewportEntry,
   isVisibleNow: () => boolean,
+  whenVisible: (then: () => void) => (() => void) | undefined,
 ] {
   const terminalSize = useContext(TerminalSizeContext)
   const elementRef = useRef<DOMElement | null>(null)
-  const entryRef = useRef<ViewportEntry>({ isVisible: true })
   // Keep the latest rows in a ref so isVisibleNow() stays stable yet reads
   // fresh terminal dimensions without being recreated on every resize.
   const rowsRef = useRef<number | undefined>(terminalSize?.rows)
@@ -96,22 +97,18 @@ export function useTerminalViewport(): [
     elementRef.current = el
   }, [])
 
-  const isVisibleNow = useCallback((): boolean => {
-    const visible = computeVisible(elementRef.current, rowsRef.current)
-    return visible ?? entryRef.current.isVisible
-  }, [])
+  const isVisibleNow = useCallback(() => computeVisible(elementRef.current, rowsRef.current), [])
 
-  // Runs on every render because yoga layout values can change
-  // without React being aware. Only updates the ref — no setState
-  // to avoid cascading re-renders during the commit phase.
-  // Walks the DOM ancestor chain fresh each time to avoid holding stale
-  // references after yoga tree rebuilds.
-  useLayoutEffect(() => {
-    const visible = computeVisible(elementRef.current, terminalSize?.rows)
-    if (visible !== null && visible !== entryRef.current.isVisible) {
-      entryRef.current = { isVisible: visible }
-    }
-  })
+  const whenVisible = useCallback(
+    (then: () => void) => {
+      const check = (): void => {
+        if (isVisibleNow()) then()
+      }
+      check()
+      return elementRef.current ? onLayoutFrom(elementRef.current, check) : undefined
+    },
+    [isVisibleNow],
+  )
 
-  return [setElement, entryRef.current, isVisibleNow]
+  return [setElement, { isVisible: isVisibleNow() }, isVisibleNow, whenVisible]
 }
