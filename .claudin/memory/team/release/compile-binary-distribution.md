@@ -2,6 +2,7 @@
 name: compile-binary-distribution
 description: "Claudin ships per-platform Bun --compile binaries via npm: build, vendoring, update flow, gotchas"
 type: project
+verified: 2026-12-31
 ---
 
 **Scope:** this file owns the BUILD side — compile flags, package assembly,

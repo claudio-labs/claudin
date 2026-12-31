@@ -51,7 +51,7 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [TypeScript 7 here has no classic compiler API](typescript-7-no-classic-compiler-api.md)
 - Worktree agents: [stale base](audit-agent-worktree-sees-committed-head.md) · [edits leak to main](worktree-agent-edits-leak-to-main-checkout.md) — pin the SHA
 - [Public copy: no "fork of Claude Code"](public-docs-product-not-fork-framing.md) — one slim non-affiliation line
-- No rule covers: [ProviderManager](providermanager-tui-tests-fail-non-tty.md) · [CI leaks](full-suite-in-ci-portability.md)
+- No rule covers: [ProviderManager](providermanager-tui-tests-fail-non-tty.md)
 
 ## Roadmap & major features
 - [Giant-file split recipe](tier3-file-split-roadmap.md) — done 09-20 · [history](tier3-file-split-history.md)
