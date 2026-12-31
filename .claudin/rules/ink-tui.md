@@ -72,9 +72,9 @@ file:line against current code before relying on an anchor.
   (PR #11): `InlineImage.tsx` decodes/resizes via `getImageProcessor()` (sharp),
   which previously failed with no `node_modules` and fell back to the label.
 - Render-lifecycle note: on-screen messages do NOT use Ink's real `<Static>`.
-  `shouldRenderStatically` → `isStatic` is only a `React.memo` bail-out; every
-  message stays a live fiber (wrapped in `OffscreenFreeze`), which is why async
-  `setLines` (after sharp finishes) paints fine.
+  A settled row only skips its render (§17); every message stays a live fiber
+  (wrapped in `OffscreenFreeze`), which is why async `setLines` (after sharp
+  finishes) paints fine.
 
 ## 3. Vacated cells leak stale glyphs — three distinct mechanisms
 
@@ -86,8 +86,8 @@ fix the right one.
   width).** Row shrinks or a subtree unmounts with no new content reflowing into
   its rectangle → stale glyphs to the right / orphan rows above the status bar.
   Fix: in the same-width path, scan the full screen —
-  `diffSameWidth(prev, next, 0, maxWidth, 0, maxHeight, cb)`. `findNextDiff` skips
-  equal cells with integer compares, so full-screen scan stays sub-millisecond.
+  `diffSameWidth(prev, next, 0, maxWidth, 0, maxHeight, cb)`. Equal rows are
+  skipped 32 at a time with one native compare, so the full-screen scan is cheap.
   Regressions live in `src/terminal/ink/screen.test.ts` (shrinking-row + orphan-row).
 - **(a2) A header that mounts/unmounts reflows the whole list under it.** Same
   root cause as (a), but the trigger is a layout change rather than a shrink, so
@@ -385,3 +385,30 @@ fix the right one.
   decides; never spread it into a call.
 - Measure a cost or a limit where the app runs: `bun build <file>.ts
   --target=node --outfile=<scratch>/x.mjs` and then `node`, or the built CLI.
+
+## 17. A frame costs what changed, not what is on screen
+
+Inline, 200 to 250 rows stay mounted, and every message and spinner tick used to
+walk all of them. Each rule below ends one of those walks. Breaking one brings the
+cost back, or draws something stale, and most suites stay green either way.
+
+- **A row on screen is drawn again only if it can still change.** `MessageRow`'s
+  memo compares `message` by identity and asks `isSettled`: calls answered, no
+  hook or agent left running, group closed. So:
+  - what builds a message out of others (`applyGrouping`, the `collapse*` passes)
+    returns the same object for the same items, through `memoizeByItems`;
+  - a new thing a row reads (a prop, a lookup) needs its line in
+    `areMessageRowPropsEqual` or in `isSettled`. `Messages.redraw.test.tsx`
+    compares each row with one drawn from scratch.
+- **`normalizeMessagesForDisplay` is for drawing only.** It keeps a message's
+  parts, and the stream writes `usage` and `stop_reason` into the message later.
+- **Layout:** code that writes a child's layout sets `_roundGen` on its parent, or
+  the child keeps a fraction of a cell (`yoga-layout/index.round.test.ts`).
+- **Overlays:** a node keeps the list of its absolute descendants, and `markDirty`
+  drops it. A change to children or style that skips `markDirty` leaves it stale.
+- **Screens are compared as bytes** (`sameRows`). A new per-cell or per-row array on
+  `Screen` has to join it, or a change there never reaches the terminal.
+- **An ambient animation runs at `AMBIENT_ANIMATION_MS`**, not at every tick, and
+  steps by the time elapsed. A step per frame changes speed with the frame rate.
+- Measure with `scripts/bench/perf/transcript-frame-bench.tsx`. A frame has to cost
+  the same at 50 tools and at 1,000.

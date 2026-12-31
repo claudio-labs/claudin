@@ -8,10 +8,10 @@ paths:
 These tests in `scripts/` enforce build correctness — always run when touching `scripts/build/build.ts`:
 
 ```bash
-bun test scripts/build/feature-flags-source-guard.test.ts    # feature() flag consistency
-bun test scripts/bench/tokens/measure-tool-schemas.test.ts   # tool schema size
-bun test src/__tests__/upstreamCodename.test.ts              # upstream codename stays gone
-bun test scripts/verify/pr-intent-scan.test.ts               # PR security scan
+bun run test scripts/build/feature-flags-source-guard.test.ts    # feature() flag consistency
+bun run test scripts/bench/tokens/measure-tool-schemas.test.ts   # tool schema size
+bun run test src/__tests__/upstreamCodename.test.ts              # upstream codename stays gone
+bun run test scripts/verify/pr-intent-scan.test.ts               # PR security scan
 ```
 
 ### A bench script cannot import `modelCost.ts`
