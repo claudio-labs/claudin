@@ -1,0 +1,58 @@
+{
+  "test": [
+    "src/native-ts/yoga-layout/index.round.test.ts",
+    "src/terminal/ink/render-node-to-output.overlay.test.tsx",
+    "src/terminal/spinner/utils.test.ts",
+    "src/terminal/spinner/useStalledAnimation.test.tsx",
+    "src/agent/hooks/useStreamingTextStore.test.ts"
+  ],
+  "source": "src/native-ts/yoga-layout/index.ts",
+  "probes": [
+    {
+      "name": "a node laid out this pass is rounded below",
+      "find": "  node._roundGen = _generation\n  const mainAxis = style.flexDirection",
+      "replace": "  const mainAxis = style.flexDirection"
+    },
+    {
+      "name": "children lifted through display:contents are rounded",
+      "find": "      c._roundGen = _generation\n",
+      "replace": ""
+    },
+    {
+      "name": "a change drops the list of overlays on the way to the root",
+      "source": "src/terminal/ink/dom.ts",
+      "find": "      ;(current as DOMElement).absoluteDescendants = undefined\n",
+      "replace": ""
+    },
+    {
+      "name": "an overlay inside a child is found",
+      "source": "src/terminal/ink/render-node-to-output.ts",
+      "find": "    if (nested.length > 0) (out ??= []).push(...nested)\n",
+      "replace": ""
+    },
+    {
+      "name": "the counter steps by the time that passed, not by the frame",
+      "source": "src/terminal/spinner/utils.ts",
+      "find": "let steps = Math.round(elapsedMs / FRAME_INTERVAL_MS)",
+      "replace": "let steps = 1"
+    },
+    {
+      "name": "the counter stops at the target",
+      "source": "src/terminal/spinner/utils.ts",
+      "find": "next = Math.min(next + increment, target)",
+      "replace": "next = next + increment"
+    },
+    {
+      "name": "the fade keeps the rest of its interval",
+      "source": "src/terminal/spinner/useStalledAnimation.ts",
+      "find": "lastSmoothTime.current += steps * 50",
+      "replace": "lastSmoothTime.current = time"
+    },
+    {
+      "name": "streamed text leaves every other frame free",
+      "source": "src/agent/hooks/useStreamingTextStore.ts",
+      "find": "FRAME_INTERVAL_MS * 2",
+      "replace": "FRAME_INTERVAL_MS"
+    }
+  ]
+}

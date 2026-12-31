@@ -41,10 +41,12 @@ async function open(node: React.ReactNode) {
 const Footer = React.memo(function Footer({ menu }: { menu: string | null }) {
   return (
     <Box flexDirection="column">
-      <Text>prompt</Text>
-      {menu !== null && (
-        <Box position="absolute" bottom="100%" left={0}><Text>{menu}</Text></Box>
-      )}
+      <Box flexDirection="column">
+        <Text>prompt</Text>
+        {menu !== null && (
+          <Box position="absolute" bottom="100%" left={0}><Text>{menu}</Text></Box>
+        )}
+      </Box>
     </Box>
   )
 })
