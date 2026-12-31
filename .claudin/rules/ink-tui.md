@@ -402,8 +402,9 @@ cost back, or draws something stale, and most suites stay green either way.
     compares each row with one drawn from scratch.
 - **What changes above the viewport waits there.** `OffscreenFreeze` keeps the row as
   it was drawn, and draws the last change when a layout brings it back. Nothing else
-  would. A test that calls `root.render` at every step cannot see this: it renews the
-  terminal size, and with it every row. Set state inside the root, as the app does.
+  would, so what draws by `isVisible` needs `whenVisible` too, as `Ratchet` has. A test
+  that calls `root.render` at every step cannot see this: it renews the terminal size,
+  and with it every row. Set state inside the root, as the app does.
 - **`normalizeMessagesForDisplay` is for drawing only.** It keeps a message's
   parts, and the stream writes `usage` and `stop_reason` into the message later.
 - **Layout:** code that writes a child's layout sets `_roundGen` on its parent, or

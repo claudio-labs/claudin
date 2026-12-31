@@ -97,7 +97,7 @@ async function mount(rows = 500) {
   const text = () => {
     const { screen } = (instances.get(stdout as never) as unknown as { frontFrame: { screen: Parameters<typeof cellAt>[0] } }).frontFrame
     return Array.from({ length: screen.height }, (_, y) => Array.from({ length: screen.width }, (_, x) => cellAt(screen, x, y)?.char ?? ' ').join('').trimEnd())
-      .map(line => line.replace(/^[●⏺ ] /, '  ').replace(/ \(\d+s\)$/, '').replace(/ · \d+s\b/, '')) // the dot blinks, the clocks run
+      .map(line => line.replace(/^[●⏺ ] /, '  ').replace(/ (\(|· )(\d+m )?\d+s\)?/, '')) // the dot blinks, the clocks run
       .join('\n').trimEnd()
   }
   return {

@@ -20,6 +20,11 @@ const Row = React.memo(function Row({ lines }: { lines: string[] }) {
   )
 })
 
+// Turns of the event loop, not time: a state set in one draws in the next, however slow the machine.
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await Bun.sleep(2)
+}
+
 /** A row over `below` lines, on a terminal of 10 rows. */
 async function mount(first: Scene) {
   const stdout = Object.assign(new PassThrough(), { columns: 40, rows: 10, isTTY: true })
@@ -40,7 +45,7 @@ async function mount(first: Scene) {
     )
   }
   root.render(<App />)
-  await Bun.sleep(10)
+  await settle()
   /** The lines of the frame over the first "below", on screen or in the scrollback. */
   const row = (): string[] => {
     const { screen } = (instances.get(stdout as never) as unknown as { frontFrame: { screen: Parameters<typeof cellAt>[0] } }).frontFrame
@@ -52,13 +57,13 @@ async function mount(first: Scene) {
   return {
     async draw(scene: Scene) {
       show(scene)
-      await Bun.sleep(10)
+      await settle()
       return row()
     },
     async resize(rows: number) {
       stdout.rows = rows
       stdout.emit('resize')
-      await Bun.sleep(10)
+      await settle()
       return row()
     },
     close: () => root.unmount(),
@@ -83,6 +88,16 @@ describe('OffscreenFreeze', () => {
     const done = ['done']
     await app.draw({ lines: done, below: 20 })
     // The height it had in the scrollback goes too.
+    expect(await app.draw({ lines: done, below: 2 })).toEqual(['done'])
+    app.close()
+  })
+
+  test('nor does it come back with blank lines, when the terminal changed meanwhile', async () => {
+    const done = ['done']
+    const app = await mount({ lines: ['running', 'line 1', 'line 2'], below: 2 })
+    await app.draw({ lines: done, below: 2 })
+    await app.draw({ lines: done, below: 20 })
+    await app.resize(9)
     expect(await app.draw({ lines: done, below: 2 })).toEqual(['done'])
     app.close()
   })

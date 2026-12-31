@@ -161,6 +161,12 @@
       "replace": "{ isVisible: useRef(isVisibleNow()).current }"
     },
     {
+      "name": "the blank lines that kept a height go when the row is back",
+      "source": "src/terminal/design-system/Ratchet.tsx",
+      "find": "isVisible ? undefined : whenVisible(redraw)",
+      "replace": "undefined"
+    },
+    {
       "name": "an open group is drawn again",
       "source": "src/agent/ui/MessageRow.tsx",
       "find": "return !isActiveGroup(props) && callIdsOf",
