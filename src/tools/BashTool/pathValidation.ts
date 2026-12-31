@@ -901,11 +901,13 @@ function validateSinglePathCommand(
 }
 
 function validateOutputRedirections(
-  redirections: Array<{ target: string; operator: '>' | '>>' }>,
+  allRedirections: Array<{ target: string; operator: '>' | '>>' }>,
   cwd: string,
   toolPermissionContext: ToolPermissionContext,
   compoundCommandHasCd?: boolean,
 ): PermissionResult {
+  // /dev/null is always safe: it discards output, wherever a `cd` went
+  const redirections = allRedirections.filter(({ target }) => target !== '/dev/null')
   // SECURITY: Block output redirections in compound commands containing 'cd'
   // This prevents bypassing path safety checks via directory changes before redirections.
   // Example attack: cd .claudin/ && echo "malicious" > settings.json
@@ -923,10 +925,6 @@ function validateOutputRedirections(
     }
   }
   for (const { target } of redirections) {
-    // /dev/null is always safe - it discards output
-    if (target === '/dev/null') {
-      continue
-    }
     const { allowed, resolvedPath, decisionReason } = validatePath(
       target,
       cwd,

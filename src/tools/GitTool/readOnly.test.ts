@@ -226,6 +226,11 @@ describe('filterRefusal', () => {
     expect(refusalOf('git push 2>&1 | tail -3')).toBeNull()
   })
 
+  test('census 12-31: a `$` that ends a pattern is no variable', () => {
+    expect(refusalOf("git ls-files | grep '\\.sql$'")).toBeNull()
+    expect(refusalOf("git ls-files | grep -E '^(a|b$)' | head -3")).toBeNull()
+  })
+
   test('names the filter and sends the pipeline to Bash', () => {
     const reason = refusalOf("git log | sed -i 's/a/b/' notes.txt")
     expect(reason).toContain("pipes into `sed -i 's/a/b/' notes.txt`")

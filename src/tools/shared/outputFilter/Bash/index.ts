@@ -1,6 +1,7 @@
 import { ClaudeError } from "src/shared/errors.js";
 import { isEnvDefinedFalsy } from "src/shared/envUtils.js";
 import { logError } from "src/shared/log.js";
+import { writeOutShortVariables } from "src/platform/bash/shortVariables.js";
 import {
   ALREADY_WRAPPED_RE,
   keepLastLines,
@@ -12,6 +13,7 @@ import {
   applyPipeline,
   hasCompound,
   maybeRewrite,
+  onlyLastStepPrints,
   splitTrailingReducerPipe,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import {
@@ -20,7 +22,6 @@ import {
   isFloorCapEnabled,
   isOneCutEnabled,
   looksLikeDiagnostics,
-  ONE_CUT_DIAGNOSTICS_CHARS,
   withGenericFloor,
 } from "src/tools/shared/outputFilter/Bash/floor.js";
 import {
@@ -91,8 +92,9 @@ function uncutRead(rawStdout: string, plan: PreExecPlan): ReadKind | null {
   if (plan.rewrite !== null || plan.callerBudgets === true) return null;
   // A matched spec keeps its say over a mixed read, as it had over a
   // bounded one; a pure print of files was never a spec's to cut.
-  if (plan.filter !== null && parsePureFileRead(plan.effectiveCommand) === null) return null;
-  return modelDirectedRead(plan.effectiveCommand);
+  const command = writeOutShortVariables(plan.effectiveCommand);
+  if (plan.filter !== null && parsePureFileRead(command) === null) return null;
+  return modelDirectedRead(command);
 }
 
 /**
@@ -118,7 +120,7 @@ export function overBudgetFileRead(
     () => {
       if (!READ_LANE || plan.rewrite !== null) return null;
       if (!spilled && rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS) return null;
-      const read = parsePureFileRead(plan.effectiveCommand);
+      const read = parsePureFileRead(writeOutShortVariables(plan.effectiveCommand));
       return read && !read.lists ? read.reads : null;
     },
     null,
@@ -139,10 +141,11 @@ export function overBudgetFileRead(
  *
  * Past that they diverge, because they are not equally wrong on the same body.
  * A page of `src/a.ts:12:…` is what `groupMatchLines` exists for; a page of
- * diagnostics is something the cap may not touch below the one cut's line,
- * since every line names a different failure and none of them is recoverable
- * from the ones kept. See `looksLikeDiagnostics` in `floor.ts`. The digit
- * collapse is not offered here at all — see the floor's header for why.
+ * diagnostics is something the old cap may not touch, since every line names a
+ * different failure and none of them is recoverable from the ones kept. The
+ * one cut spares it by size, like any other output. See `looksLikeDiagnostics`
+ * and `isOneCutEnabled` in `floor.ts`. The digit collapse is not offered here
+ * at all — see the floor's header for why.
  *
  * The third condition — a spec matched, so its author already decided what to
  * keep — is deliberately NOT repeated here. `withGenericFloor` returns early for
@@ -164,10 +167,7 @@ function floorOptionsFor(
   if (!eligible) {
     return { groupMatches: false, cap: false };
   }
-  const diagnostics = looksLikeDiagnostics(rawStdout);
-  // Under the one cut a long page of diagnostics is cut too, as the old
-  // summarizer did past 8k; below that every line still names a failure.
-  const cuttable = !diagnostics || (isOneCutEnabled() && rawStdout.length >= ONE_CUT_DIAGNOSTICS_CHARS);
+  const cuttable = isOneCutEnabled() || !looksLikeDiagnostics(rawStdout);
   return {
     groupMatches: printsMatchLines(plan.effectiveCommand),
     cap: cuttable && isFloorCapEnabled(),
@@ -202,8 +202,9 @@ export function planBashFilter(
       // `BASE | tail -N` / `BASE | cat`: tail/cat consume all stdin, so running BASE alone is
       // equivalent — strip the trailing reducer pipe and let the filter (resolved against BASE)
       // run on the full output. The marker reports actual="BASE" when it is worth its bytes.
+      // Behind a step that prints it is not: the tail is the last step's alone.
       const reducer = allowRewrite && filter ? splitTrailingReducerPipe(command) : null;
-      if (reducer) {
+      if (reducer && onlyLastStepPrints(reducer.base)) {
         return {
           effectiveCommand: reducer.base,
           filter,

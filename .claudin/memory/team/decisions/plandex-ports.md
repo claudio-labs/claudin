@@ -4,6 +4,7 @@ description: "Plandex ports (#341): elision guard, rewind conflicts, /diff hunk 
 type: project
 scope: tools, rewind, vcs/diff, providers
 impact: functional
+verified: 2026-12-31
 paths:
   - "src/tools/shared/elisionGuard.ts"
   - "src/shared/fs/fileHistory.ts"

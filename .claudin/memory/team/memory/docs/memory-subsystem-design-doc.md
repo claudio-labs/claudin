@@ -28,7 +28,11 @@ rather than cut (`fitEntrypointContent`); the optional `expires:` date and
 where it surfaces; what the dream reads (`dreamDigest.ts`, now with each
 session's memory writes and the expired memories); what the transcript lines
 mean (`Loaded private memories index (N entries)` vs `Loaded 4 team bug
-memories`); and a "Verified unaffected" list of the permission paths.
+memories`); the global directory; the hygiene findings, the derived indexes and
+how a memory is retired (`memoryHygiene.ts`, `derivedIndex.ts`); since #446 what
+a session in a worktree reads and what it shares
+([[worktree-reads-config-shares-memory]]); and a "Verified unaffected" list of
+the permission paths.
 
 **Start here when:** adding a memory-related prompt (render from
 `TEAM_CATEGORIES`, never restate the taxonomy), touching the attachment lane a

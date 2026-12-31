@@ -106,14 +106,14 @@
       "replace": "const DEFAULT_HEAD_TAIL_LINES = 0;"
     },
     {
-      "name": "line-bound: $DIR/path is not one file",
-      "find": "if (!loopVariable && !ONE_EXPANDED_PATH_RE.test(word.text)) return null;",
-      "replace": "if (!loopVariable) return null;"
+      "name": "line-bound: a word the shell expands is one file",
+      "find": "if (!word.text.startsWith(\"$\") || !scope.loopVariables.has(word.text.slice(1))) return null;",
+      "replace": ""
     },
     {
       "name": "line-bound: a loop variable is not one file",
-      "find": "const loopVariable = word.text.startsWith(\"$\") && scope.loopVariables.has(word.text.slice(1));",
-      "replace": "const loopVariable = false;"
+      "find": "!scope.loopVariables.has(word.text.slice(1))",
+      "replace": "word.text !== \"\""
     },
     {
       "name": "line-bound: a loop over a glob counts its words",

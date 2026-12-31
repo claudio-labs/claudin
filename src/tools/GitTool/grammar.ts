@@ -32,7 +32,7 @@
  */
 
 import {
-  hasShellQuoteSingleQuoteBug,
+  hasShellQuoteBackslashBug,
   tryParseShellCommand,
 } from 'src/platform/bash/shellQuote.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
@@ -465,7 +465,7 @@ function argumentAround(command: string, at: number): string | null {
 function resolveArgs(command: string): string[] | null {
   // shell-quote and bash disagree about a backslash inside single quotes; the
   // guard is the existing one from the Bash permission path.
-  if (hasShellQuoteSingleQuoteBug(command)) return null
+  if (hasShellQuoteBackslashBug(command)) return null
 
   const parsed = tryParseShellCommand(command)
   if (!parsed.success) return null

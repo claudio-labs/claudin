@@ -2,6 +2,7 @@
 name: openclaude-audit-history
 description: "Audit record behind openclaude-sibling-fork-reference: 2026-09-10 verdict, 17 real, 11 FALSIFIED"
 type: reference
+verified: 2026-12-31
 ---
 
 The audit history for [[openclaude-sibling-fork-reference]], which holds the current guidance

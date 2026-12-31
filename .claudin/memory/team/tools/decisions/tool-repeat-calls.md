@@ -22,6 +22,8 @@ impact: functional
 - **Census baseline, 10-25..31:**
   - 24 of 28 slash-glob Greps under another path came back empty. Replayed through the fix, 22 of the 24 match, and the other 2 have no match on disk.
   - 35 WaitFor re-polls, 29 of them after a timeout. CI polls: 30, of which 25 timed out.
+  - Bash did a dedicated tool's job in 15% of the uses for Read, 29% for Grep, 64% for Glob, 26% for Git, 77% for RunTests, 93% for Build, 48% for Typecheck, 70% for TaskStop and 10% for Edit/Write (81 transcripts, 6,859 tool uses). That is one call for one call, so moving a job to its tool saves none, and steering from the prompt had moved 0 of 17 (#329).
+  - Of the 739 main Bash calls that reached the classifier, replayed through `checkReadOnlyConstraints`, 24 were read-only, sent there by the path and `cd` checks. 47 had `awk`, 141 had `$()`, and the other ~527 run or write something. RunTests, Build, Typecheck and WaitFor gate exactly like Bash.
 
 **What changes for a teammate:**
 - `feature-usage-census.ts` counts slash-glob empties and WaitFor re-polls; the `/census` skill runs it once per project.
@@ -30,7 +32,7 @@ impact: functional
 
 **Rejected:** **Left out, with measured value:**
 - a per-turn classifier cache, worth 29 calls a week, 18 of them WaitFor re-polls that the cap already removes;
-- Bash↔Read permission parity, worth 24 calls a week;
+- Bash↔Read permission parity, worth 24 calls a week, and a read-only classifier lane, worth 24 to 53: don't propose either again from the overlap numbers alone;
 - edit chains, kept batched as decided in #314;
 - Explore reports re-read by the parent, which cost tokens, not calls.
 

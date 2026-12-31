@@ -66,8 +66,6 @@ import {
 const SUBSTITUTION_RE = /\$\(|`/;
 /** A word the shell would rewrite, hiding how many files it names. */
 const EXPANDED_WORD_RE = /[$`{}]|^~/;
-/** `$DIR/a.ts`, `${DIR}/a.ts`, `~/a.ts`: one path under a directory the shell fills in. */
-const ONE_EXPANDED_PATH_RE = /^(?:\$\{?\w+\}?|~)\/[^\s*?[\]{}$`]+$/;
 const LOOP_VARIABLE_RE = /^[A-Za-z_]\w*$/;
 const ASSIGNMENT_RE = /^[A-Za-z_]\w*=/;
 const COUNT_RE = /^\d+$/;
@@ -124,9 +122,8 @@ export type Scope = {
 function pathCount(words: readonly ReadWord[], scope: Scope): number | null {
   for (const word of words) {
     if (word.glob || word.text === "-") return null;
-    if (!EXPANDED_WORD_RE.test(word.text)) continue;
-    const loopVariable = word.text.startsWith("$") && scope.loopVariables.has(word.text.slice(1));
-    if (!loopVariable && !ONE_EXPANDED_PATH_RE.test(word.text)) return null;
+    if (!EXPANDED_WORD_RE.test(expandHomeTilde(word.text))) continue;
+    if (!word.text.startsWith("$") || !scope.loopVariables.has(word.text.slice(1))) return null;
   }
   return words.length;
 }

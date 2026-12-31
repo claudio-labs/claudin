@@ -5,7 +5,7 @@
 //
 //   1. Prevent macOS from sleeping while Claude is working (`startPreventSleep`/
 //      `stopPreventSleep`), keyed on `(isLoading, isWaitingForApproval,
-//      isShowingLocalJSXCommand)`.
+//      isShowingLocalJSXCommand)` and on the agents left running.
 //   2. Push session activity to the PID file for `claude ps`. Removed together
 //      with the background-sessions build flag it was gated on, which never
 //      opened in this fork.
@@ -25,6 +25,7 @@
 import { useEffect } from 'react';
 import { startPreventSleep, stopPreventSleep } from 'src/platform/preventSleep.js';
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js';
+import { useAppState } from 'src/terminal/state/AppState.js';
 
 export interface UseReplLifecycleDeps {
   // Boot signals — whether the agent is mid-turn and what kind of attention
@@ -55,13 +56,18 @@ export function useReplLifecycle(deps: UseReplLifecycleDeps): UseReplLifecycleRe
     pendingSandboxRequest,
   } = deps;
 
-  // Prevent macOS from sleeping while Claude is working.
+  // Prevent macOS from sleeping while Claude is working: in a turn, in an agent
+  // left running after it, or in a turn kept from another session. Not for a
+  // command in the background, which may be a server that never ends.
+  const agentsRunning = useAppState(state =>
+    Object.values(state.tasks).some(task => task.type === 'local_agent' && task.status === 'running'),
+  );
   useEffect(() => {
-    if (isLoading && !isWaitingForApproval && !isShowingLocalJSXCommand) {
+    if ((isLoading || agentsRunning) && !isWaitingForApproval && !isShowingLocalJSXCommand) {
       startPreventSleep();
       return () => stopPreventSleep();
     }
-  }, [isLoading, isWaitingForApproval, isShowingLocalJSXCommand]);
+  }, [isLoading, agentsRunning, isWaitingForApproval, isShowingLocalJSXCommand]);
 
   const sessionStatus: 'idle' | 'busy' | 'waiting' = isWaitingForApproval || isShowingLocalJSXCommand
     ? 'waiting'

@@ -13,8 +13,8 @@ drawn, in `/diff` and in the diff of an Edit.
 **Where:** `wordDiffStrings` in `src/native-ts/color-diff/index.ts` compares the words of the two lines with jsdiff's
 `diffArrays` and sets no limit. `gitDiff.ts` lets a file through up to 1 MB. `Fallback.tsx` makes the same kind of call.
 
-**Repro:** jsdiff's own `dist/diff.min.js`, 9.0.0 against 10.0.1, repeated up to the size wanted, through `parseGitDiff`
-and `ColorDiff.render` at 120 columns. One Mac, Bun 1.3.11, 2026-12-30:
+**Repro:** jsdiff's own minified bundle (`diff.min.js` in its npm package), 9.0.0 against 10.0.1, repeated up to the size
+wanted, through `parseGitDiff` and `ColorDiff.render` at 120 columns. One Mac, Bun 1.3.11, 2026-12-30:
 
 | Line | jsdiff 9 | jsdiff 10 | jsdiff 10, limited |
 |---|---|---|---|

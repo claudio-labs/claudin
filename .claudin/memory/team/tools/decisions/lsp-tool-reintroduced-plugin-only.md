@@ -4,6 +4,7 @@ description: LSPTool dropped 2026-05-28 (0 usage, 36 benches), back 2026-06-17 a
 type: project
 scope: tools/LSPTool
 impact: structural
+verified: 2026-12-31
 ---
 
 **Decision:** LSPTool (goToDefinition/references/hover/…) was removed in `ca54574f` after 0 usage, then **reintroduced 2026-06-17** on branch `feat/lsp-tool-reintroduce` at the user's explicit request to mirror the openclaude shape. The 0-usage finding still stands as the reason it stays `shouldDefer: true` (ToolSearch-surfaced, schema not in the main prompt).
