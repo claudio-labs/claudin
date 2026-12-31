@@ -16,6 +16,7 @@
  * encoding.
  */
 
+import memoize from 'lodash-es/memoize.js'
 import { UnencodableTextError } from 'src/shared/errors.js'
 
 /**
@@ -118,12 +119,58 @@ function decodeVerbatim(bytes: Uint8Array, encoding: string): string {
   return createTextDecoder(encoding, { ignoreBOM: true }).decode(bytes)
 }
 
+/**
+ * The bytes, position by position, a decoder reads characters from and no
+ * encoder writes: the Hong Kong rows of Big5 and the JIS X 0212 plane of
+ * EUC-JP. The Encoding Standard leaves both out of its encoders, and so does
+ * iconv-lite since 1.0, so one 埗 or 鷗 in a file would refuse every edit of it.
+ */
+const DECODE_ONLY: Readonly<Record<string, ReadonlyArray<readonly [first: number, last: number]>>> = {
+  big5: [[0x81, 0xa0], [0x40, 0xfe]],
+  'euc-jp': [[0x8f, 0x8f], [0xa1, 0xfe], [0xa1, 0xfe]],
+}
+
+/** Each character of `DECODE_ONLY`, as the decoder reads it, with its bytes. */
+const decodeOnlyBytes = memoize(
+  (encoding: string, encode: (text: string) => Buffer): ReadonlyMap<string, Buffer> => {
+    let sequences: number[][] = [[]]
+    for (const [first, last] of DECODE_ONLY[encoding]!) {
+      sequences = sequences.flatMap(head =>
+        Array.from({ length: last - first + 1 }, (_, i) => [...head, first + i]),
+      )
+    }
+    const bytesOf = new Map<string, Buffer>()
+    for (const bytes of sequences.map(each => Buffer.from(each))) {
+      const char = decodeVerbatim(bytes, encoding)
+      // Some have a second code, and that one iconv-lite does write.
+      if (char.includes('\uFFFD') || decodeVerbatim(encode(char), encoding) === char) continue
+      bytesOf.set(char, bytes)
+    }
+    return bytesOf
+  },
+)
+
 function encodeWith(encoding: string, text: string): Buffer | null {
   if (encoding === 'utf-8') return Buffer.from(text, 'utf8')
   // Lazy, so only a write in a foreign encoding loads it, and a static literal:
   // the compiled binary embeds only static requires (build-system.md rule 4).
   const iconv = require('iconv-lite') as typeof import('iconv-lite')
-  return iconv.encodingExists(encoding) ? iconv.encode(text, encoding) : null
+  if (!iconv.encodingExists(encoding)) return null
+  const encode = (run: string): Buffer => Buffer.from(iconv.encode(run, encoding))
+  if (!(encoding in DECODE_ONLY)) return encode(text)
+
+  const bytesOf = decodeOnlyBytes(encoding, encode)
+  const pieces: Buffer[] = []
+  let from = 0
+  for (let i = 0; i < text.length; i++) {
+    // The longer first: a surrogate pair, or a letter with its accent (Ê̄).
+    const char = [text.slice(i, i + 2), text.charAt(i)].find(each => bytesOf.has(each))
+    if (char === undefined) continue
+    pieces.push(encode(text.slice(from, i)), bytesOf.get(char)!)
+    from = i + char.length
+    i = from - 1
+  }
+  return Buffer.concat([...pieces, encode(text.slice(from))])
 }
 
 function firstUnencodable(text: string, encoding: string): string | undefined {

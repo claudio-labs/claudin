@@ -153,9 +153,9 @@ export type DecodedTextFile = { text: string; encoding: string }
  * - anything else only in `readEncoding`, the encoding the model's last Read
  *   of the file named, decoded by the decoder Read used (so `old_string`
  *   matches what the model saw), and only when encoding the text again
- *   reproduces the bytes exactly. windows-1252 leaves five bytes undefined
- *   (81 8D 8F 90 9D), and a file holding one fails here: that is a refusal,
- *   never a write.
+ *   reproduces the bytes exactly. EUC-JP reads № from two codes (AD E2 and
+ *   8F A2 F1) and is written with the first, and a file holding the second
+ *   fails here: that is a refusal, never a write.
  *
  * Without the check every byte UTF-8 cannot decode became U+FFFD (`ef bf bd`)
  * on disk, even when the edit touched one ASCII line.

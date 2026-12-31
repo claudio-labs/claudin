@@ -1,0 +1,44 @@
+{
+  "test": [
+    "src/shared/fs/textEncoding.test.ts",
+    "src/tools/FileEditTool/FileEditTool.encoding.test.ts"
+  ],
+  "source": "src/shared/fs/textEncoding.ts",
+  "probes": [
+    {
+      "name": "the Hong Kong rows of Big5 are left to iconv-lite",
+      "find": "  big5: [[0x81, 0xa0], [0x40, 0xfe]],\n",
+      "replace": ""
+    },
+    {
+      "name": "JIS X 0212 is left to iconv-lite",
+      "find": "  'euc-jp': [[0x8f, 0x8f], [0xa1, 0xfe], [0xa1, 0xfe]],\n",
+      "replace": ""
+    },
+    {
+      "name": "a second code wins over the one iconv-lite writes",
+      "find": " || decodeVerbatim(encode(char), encoding) === char",
+      "replace": ""
+    },
+    {
+      "name": "a letter with its accent, or a surrogate pair, is looked up by its first half",
+      "find": "[text.slice(i, i + 2), text.charAt(i)].find(",
+      "replace": "[text.charAt(i)].find("
+    },
+    {
+      "name": "what stands between two such characters is dropped",
+      "find": "    pieces.push(encode(text.slice(from, i)), bytesOf.get(char)!)\n",
+      "replace": "    pieces.push(bytesOf.get(char)!)\n"
+    },
+    {
+      "name": "what stands after the last one is dropped",
+      "find": "Buffer.concat([...pieces, encode(text.slice(from))])",
+      "replace": "Buffer.concat(pieces)"
+    },
+    {
+      "name": "the round trip is not checked",
+      "find": "if (bytes !== null && decodeVerbatim(bytes, encoding) === text) return bytes",
+      "replace": "if (bytes !== null) return bytes"
+    }
+  ]
+}

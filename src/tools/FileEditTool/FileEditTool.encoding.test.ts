@@ -101,13 +101,29 @@ describe('F1 through the real tools: Read with `encoding`, then Edit', () => {
     expect(hex(p)).toBe(CP1252.toString('hex'))
   })
 
-  test('windows-1252: a file holding 0x81 (undefined in cp1252) is refused on Edit, file byte-identical', async () => {
-    const bytes = cat('name = "a', [0xe7, 0xe3], 'o"\nodd = ', [0x81], '\n')
-    const p = env.unread('cp1252-undefined-byte.txt', bytes)
+  test('windows-1252: an Edit keeps a byte cp1252 leaves undefined (0x81)', async () => {
+    const p = env.unread('cp1252-undefined-byte.txt', cat('name = "a', [0xe7, 0xe3], 'o"\nodd = ', [0x81], '\n'))
     await env.read(p, { encoding: 'windows-1252' })
-    const error = await env.editError({ file_path: p, old_string: 'name = "ação"', new_string: 'name = "ações"' })
+    await env.edit({ file_path: p, old_string: 'name = "ação"', new_string: 'name = "ações"' })
+    expect(hex(p)).toBe(cat('name = "a', [0xe7, 0xf5], 'es"\nodd = ', [0x81], '\n').toString('hex'))
+  })
+
+  test('big5: a file with a Hong Kong character is edited, and keeps it', async () => {
+    const SHUI_PO = [0xa4, 0xf4, 0x96, 0xf5] // 水埗, 埗 being the Hong Kong one
+    const p = env.unread('big5-hk.txt', cat('site = ', SHUI_PO, '\nfloor = 1\n'))
+    expect(await env.read(p, { encoding: 'big5' })).toContain('水埗')
+    await env.edit({ file_path: p, old_string: 'floor = 1', new_string: 'floor = 2' })
+    expect(hex(p)).toBe(cat('site = ', SHUI_PO, '\nfloor = 2\n').toString('hex'))
+  })
+
+  test('euc-jp: a file holding № by its second code is refused on Edit, file byte-identical', async () => {
+    // Both ADE2 and 8FA2F1 read as №, and only the first is written.
+    const bytes = cat('no = ', [0x8f, 0xa2, 0xf1], '\nmarker = 1\n')
+    const p = env.unread('eucjp-second-code.txt', bytes)
+    await env.read(p, { encoding: 'euc-jp' })
+    const error = await env.editError({ file_path: p, old_string: 'marker = 1', new_string: 'marker = 2' })
     // The read-side round trip refuses it, before any write is attempted.
-    expect(error).toMatch(/does not round-trip through windows-1252/)
+    expect(error).toMatch(/does not round-trip through euc-jp/)
     expect(hex(p)).toBe(bytes.toString('hex'))
   })
 
