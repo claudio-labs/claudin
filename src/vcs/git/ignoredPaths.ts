@@ -7,7 +7,7 @@
  * repository's configuration can name a program for git to start
  * (`core.fsmonitor`).
  */
-import { readFileSync, statSync } from 'fs'
+import { lstatSync, readFileSync, statSync } from 'fs'
 import ignore from 'ignore'
 import { dirname, join, relative, resolve, sep } from 'path'
 import { expandPath } from 'src/shared/fs/path.js'
@@ -15,9 +15,9 @@ import { parseConfigString } from 'src/vcs/git/gitConfigParser.js'
 import { getGlobalGitignorePath } from 'src/vcs/git/gitignore.js'
 
 /** The text of a regular file, or nothing: a link to a device would never end. */
-function textOf(path: string): string {
+function textOf(path: string, stat = statSync): string {
   try {
-    return statSync(path).isFile() ? readFileSync(path, 'utf8') : ''
+    return stat(path).isFile() ? readFileSync(path, 'utf8') : ''
   } catch {
     return ''
   }
@@ -45,6 +45,16 @@ function coreSetting(worktree: string, key: string): string | null {
   return null
 }
 
+/** The list for every repository: where the user keeps it, or where this repository says it is. */
+function listForAll(worktree: string): string {
+  const path = coreSetting(worktree, 'excludesFile')
+  if (path === null) return textOf(getGlobalGitignorePath())
+  // SECURITY: a UNC path is another machine, and on Windows opening one sends
+  // it the user's NTLM credentials. expandPath throws on a null byte.
+  if (path.startsWith('\\\\') || path.startsWith('//') || path.includes('\0')) return ''
+  return textOf(expandPath(path, worktree))
+}
+
 /** A line of `<dir>/.gitignore` as it would read at the root, where `/rules` in `web` is `web/rules`. */
 function atRoot(dir: string, line: string): string {
   if (dir === '' || line.trim() === '' || line.startsWith('#')) return line
@@ -57,14 +67,15 @@ function atRoot(dir: string, line: string): string {
 /** Whether git ignores `path`, which may not exist, in the linked worktree at `worktree`. */
 export function isIgnored(worktree: string, path: string): boolean {
   const parts = relative(worktree, path).split(sep)
-  const everywhere = coreSetting(worktree, 'excludesFile')
   // Later lines win, and git lets the nearest file decide.
   const rules = ignore()
-    .add(textOf(everywhere === null ? getGlobalGitignorePath() : expandPath(everywhere, worktree)))
+    .add(listForAll(worktree))
     .add(textOf(join(gitDirsOf(worktree).common, 'info', 'exclude')))
   for (let depth = 0; depth < parts.length; depth++) {
     const dir = parts.slice(0, depth).join('/')
-    rules.add(textOf(join(worktree, dir, '.gitignore')).split(/\r?\n/).map(line => atRoot(dir, line)))
+    // Git does not follow a link here, and does for the two above.
+    const list = textOf(join(worktree, dir, '.gitignore'), lstatSync)
+    rules.add(list.split(/\r?\n/).map(line => atRoot(dir, line)))
   }
   return rules.ignores(parts.join('/'))
 }

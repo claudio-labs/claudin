@@ -8,7 +8,7 @@ import { spawnSync } from 'child_process'
 import { existsSync, symlinkSync, writeFileSync } from 'fs'
 import * as os from 'os'
 import { join } from 'path'
-import { type Checkouts, git, makeCheckouts, writeFiles } from 'src/vcs/git/__testutils__/checkouts.js'
+import { type Checkouts, git, gitEnv, makeCheckouts, writeFiles } from 'src/vcs/git/__testutils__/checkouts.js'
 import { isIgnored, isLeftOut } from 'src/vcs/git/ignoredPaths.js'
 
 let repo: Checkouts
@@ -23,9 +23,12 @@ afterEach(() => {
   repo.remove()
 })
 
-function ask(root: string, ...args: string[]): { status: number | null; stdout: string } {
-  const env = { ...process.env, HOME: join(repo.base, 'home'), XDG_CONFIG_HOME: '' }
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8', env })
+function ask(root: string, args: string[], input = ''): string[] {
+  const env = { ...gitEnv(), HOME: join(repo.base, 'home'), XDG_CONFIG_HOME: '' }
+  const { status, stdout, stderr } = spawnSync('git', args, { cwd: root, encoding: 'utf8', env, input })
+  // check-ignore ends with 1 when it ignores nothing
+  if (status !== 0 && status !== 1) throw new Error(`git ${args.join(' ')}: ${stderr}`)
+  return stdout.split('\n')
 }
 
 const IN_A_DIRECTORY = ['.claudin/rules/any.md', '.claudin/rules/team.md', '.claudin/rules/mine.local.md', '.claudin/skills/new/SKILL.md', '.claudin/settings.json', 'src/a.ts']
@@ -34,7 +37,8 @@ const PATHS = ['', 'web/', 'web/deep/'].flatMap(dir => IN_A_DIRECTORY.map(path =
 /** What `root` ignores of PATHS, once git has said the same. */
 function ignoredIn(root: string): string[] {
   const ours = PATHS.filter(path => isIgnored(root, join(root, path)))
-  expect(ours).toEqual(PATHS.filter(path => ask(root, 'check-ignore', '-q', path).status === 0))
+  const theirs = new Set(ask(root, ['check-ignore', '--stdin'], PATHS.join('\n')))
+  expect(ours).toEqual(PATHS.filter(path => theirs.has(path)))
   return ours
 }
 
@@ -77,13 +81,25 @@ describe('isIgnored agrees with git', () => {
     expect(ignoredIn(root)).not.toContain('.claudin/rules/any.md')
     expect(ignoredIn(root)).toContain('.claudin/rules/mine.local.md')
   })
+
+  test('a list that is a link: not in the project, and yes where the user keeps theirs', () => {
+    repo = makeCheckouts()
+    const root = repo.addWorktree('feature')
+    const [list, linked] = [join(repo.base, 'list'), join(repo.base, 'linked')]
+    writeFileSync(list, '.claudin/rules/\n')
+    symlinkSync(list, join(root, '.gitignore'))
+    expect(ignoredIn(root)).toEqual([])
+    symlinkSync(list, linked)
+    git(repo.main, 'config', 'core.excludesFile', linked)
+    expect(ignoredIn(root)).toContain('.claudin/rules/any.md')
+  })
 })
 
 describe('isLeftOut agrees with git', () => {
   const TRACKED = Object.fromEntries(['.claudin/rules/a.md', '.claudin/skills/a/SKILL.md', 'src/a.ts', 'web/.claudin/rules/a.md', 'a.txt'].map(path => [path, '']))
   const leftOutIn = (root: string): string[] => {
     const ours = Object.keys(TRACKED).filter(path => isLeftOut(root, join(root, path)))
-    const theirs = ask(root, 'ls-files', '-t').stdout.split('\n').filter(line => line.startsWith('S ')).map(line => line.slice(2))
+    const theirs = ask(root, ['ls-files', '-t']).filter(line => line.startsWith('S ')).map(line => line.slice(2))
     expect(ours.sort()).toEqual(theirs.sort())
     return ours
   }
@@ -114,6 +130,23 @@ test('no program the repository names is started, and no list that never ends is
   expect(isLeftOut(root, join(root, '.claudin', 'rules', 'x.md'))).toBe(false)
   expect(existsSync(ran)).toBe(false)
   // The program is one git does start.
-  ask(root, 'ls-files', '-t')
+  ask(root, ['ls-files', '-t'])
   expect(existsSync(ran)).toBe(true)
+})
+
+// The repository says where that list is, too. On Windows, to open a path on
+// another machine is to send it the user's credentials.
+test('a list on another machine is not opened, nor one at a path that cannot be', () => {
+  repo = makeCheckouts()
+  const root = repo.addWorktree('feature')
+  const list = join(repo.base, 'list')
+  writeFileSync(list, '.claudin/rules/\n')
+  const isRuleIgnored = (excludesFile: string) => {
+    writeFiles(repo.main, { '.git/config': `[core]\n\texcludesFile = ${excludesFile}\n` })
+    return isIgnored(root, join(root, '.claudin', 'rules', 'x.md'))
+  }
+  expect(isRuleIgnored(list)).toBe(true)
+  // The same file here, and the machine of that name on Windows.
+  expect(isRuleIgnored(`/${list}`)).toBe(false)
+  expect(isRuleIgnored(`${list}\0`)).toBe(false)
 })

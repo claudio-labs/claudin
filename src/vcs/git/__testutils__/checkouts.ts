@@ -27,11 +27,15 @@ export function writeFiles(root: string, files: Readonly<Record<string, string>>
   }
 }
 
+/** The environment without what a git hook sets, which points every git at the hook's repository. */
+export function gitEnv(): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
+}
+
 /** Runs git in `cwd` as nobody in particular, or throws with what it said. */
 export function git(cwd: string, ...args: string[]): void {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
   const settings = ['user.email=t@example.invalid', 'user.name=t', 'commit.gpgsign=false', 'core.hooksPath=/dev/null', 'protocol.file.allow=always']
-  const result = spawnSync('git', [...settings.flatMap(setting => ['-c', setting]), ...args], { cwd, encoding: 'utf8', env })
+  const result = spawnSync('git', [...settings.flatMap(setting => ['-c', setting]), ...args], { cwd, encoding: 'utf8', env: gitEnv() })
   if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`)
 }
 

@@ -33,6 +33,7 @@ checkout. A skill edited on a branch ran as the main checkout had it. A rule wit
 - What git ignores is read from git's own files (`src/vcs/git/ignoredPaths.ts`), and git is not started for it. Keep it
   so. The loaders run before the trust dialog, and a repository's configuration can name a program for git to start
   (`core.fsmonitor`). A first version asked `git check-ignore`, and a crafted folder ran its program on the first screen.
+  The configuration also says where a list is (`core.excludesFile`), so one on another machine is not opened.
 - A team memory goes into a branch's PR by bringing it over and leaving the main checkout as git has it. A copy left
   behind blocks the pull that brings the merge, and a plain move takes an edited memory from every session until then.
   Both were tried on real git.
@@ -54,8 +55,8 @@ checkout. A skill edited on a branch ran as the main checkout had it. A rule wit
 - Moving the custom subagents of a running session too. Nobody asked, and the list is app state the tools that move a
   session cannot reach. A session keeps the ones it started with.
 
-**Evidence:** `scripts/migrations/probes/worktreeConfig.json`, 71 breaks red. `ignoredPaths.test.ts` holds each answer
-against git's own, and 50,400 random cases that are not committed had none different. The built CLI against a local mock,
+**Evidence:** `scripts/migrations/probes/worktreeConfig.json`, 74 breaks red. `ignoredPaths.test.ts` holds each answer
+against git's own, and 86,400 random cases that are not committed had none different. The built CLI against a local mock,
 before and after, in tracked and ignored layouts, nested and sibling worktrees; the TUI in a pty for the `/` list. The system
 prompt, the tools and every earlier message stay byte-identical across a `cd`. What a Read attaches took 98 ms in a
 worktree of this repository and takes 51, as in the main checkout, whose rules are no longer processed as well.

@@ -429,8 +429,8 @@
     {
       "name": "the user's list is only looked for in one place",
       "source": "src/vcs/git/ignoredPaths.ts",
-      "find": "everywhere === null ? getGlobalGitignorePath() : expandPath(everywhere, worktree)",
-      "replace": "getGlobalGitignorePath()"
+      "find": "  return textOf(expandPath(path, worktree))\n",
+      "replace": "  return textOf(getGlobalGitignorePath())\n"
     },
     {
       "name": "a sparse checkout that was turned off still counts",
@@ -443,6 +443,24 @@
       "source": "src/vcs/git/ignoredPaths.ts",
       "find": ".findLast(",
       "replace": ".find("
+    },
+    {
+      "name": "a list on another machine is opened",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": "path.startsWith('\\\\\\\\') || path.startsWith('//') || path.includes('\\0')",
+      "replace": "path.includes('\\0')"
+    },
+    {
+      "name": "a list at a path that cannot be opened stops the loaders",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": " || path.includes('\\0')",
+      "replace": ""
+    },
+    {
+      "name": "a list that is a link is followed in the project",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": "'.gitignore'), lstatSync)",
+      "replace": "'.gitignore'))"
     }
   ]
 }
