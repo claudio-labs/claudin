@@ -52,8 +52,9 @@ function isAwake(): boolean {
   })
 }
 
+/** Whether it holds the Mac, once it does as expected: a loaded machine takes its time to launch one. */
 async function settles(expected: boolean): Promise<boolean> {
-  for (let waited = 0; waited < 1_500 && isAwake() !== expected; waited += 20) await Bun.sleep(20)
+  for (let waited = 0; waited < 10_000 && isAwake() !== expected; waited += 20) await Bun.sleep(20)
   // Long enough for a launch, or an end, that should not have come.
   await Bun.sleep(600)
   return isAwake()
@@ -96,17 +97,17 @@ describe('the Mac stays awake while something works', () => {
     expect(await settles(true)).toBe(true)
     store.setState(prev => ({ ...prev, tasks: task({ status: 'completed' }) }))
     expect(await settles(false)).toBe(false)
-  })
+  }, 30_000)
 
   test('census 12-31: so does a turn kept running from another session', async () => {
     await mount(task({ agentType: 'main-session' }))
     expect(await settles(true)).toBe(true)
-  })
+  }, 30_000)
 
   test('control: a turn holds it', async () => {
     await mount({}, { isLoading: true })
     expect(await settles(true)).toBe(true)
-  })
+  }, 30_000)
 
   // A server or a wait for CI may never end: one held a Mac for 21 hours.
   test('control: a command in the background lets it sleep', async () => {

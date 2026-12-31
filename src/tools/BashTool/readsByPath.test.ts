@@ -9,6 +9,7 @@ import { join } from 'path'
 
 import { hasShell, inSubshell, seededDraws, SHELLS } from 'src/platform/bash/__testutils__/realShells.js'
 import { bashToolHasPermission, commandHasAnyCd } from 'src/tools/BashTool/bashPermissions.js'
+import { explicitRuleDecision } from 'src/tools/BashTool/bashPermissions/gates.js'
 import { bashCommandIsSafe_DEPRECATED } from 'src/tools/BashTool/bashSecurity.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { checkPathConstraints } from 'src/tools/BashTool/pathValidation.js'
@@ -51,8 +52,11 @@ describe('a read that names its directory in a variable is judged by the path it
     expect(BashTool.isReadOnly({ command: 'S=src/tools; cat $S/tools.ts' })).toBe(true)
   })
 
-  test('census 12-31: so does one that throws its errors away', async () => {
-    expect(BashTool.isReadOnly({ command: 'cat src/nothing 2>/dev/null; ls src/tools' })).toBe(true)
+  test('census 12-31: so does one that says where its errors go', async () => {
+    for (const errors of ['2>/dev/null', '>/dev/null 2>&1', '2>&1']) {
+      const command = `cat src/nothing ${errors}; ls src/tools`
+      expect([command, BashTool.isReadOnly({ command })]).toEqual([command, true])
+    }
     expect((await decide('S=src; cat $S/nothing 2>/dev/null; ls $S/tools')).behavior).toBe('allow')
   })
 
@@ -86,6 +90,13 @@ describe('a read that names its directory in a variable is judged by the path it
     expect((await decide(command)).behavior).not.toBe('allow')
   })
 
+  // Only a read is judged by its path: whoever allowed `npm run` saw the script in it.
+  test('control: what does more than read waits as sent, though a rule allows it by its path', async () => {
+    const allow = ['Bash(npm run build:*)']
+    expect((await decide('npm run build', { allow })).behavior).toBe('allow')
+    expect((await decide('S=build; npm run $S', { allow })).behavior).not.toBe('allow')
+  })
+
   test.each(['Bash(S=src/tools; cat $S/tools.ts)', 'Bash(S=*)', 'Bash(S=src/tools:*)', 'Bash(cat $S/*)', 'Bash(cat:*)'])(
     'control: a rule about the command as sent still asks: %s',
     async rule => {
@@ -94,10 +105,26 @@ describe('a read that names its directory in a variable is judged by the path it
   )
 })
 
+describe('what the rules say of a command as sent, whole and step by step', () => {
+  const command = 'S=src/tools; cat $S/tools.ts'
+  const exact = [`Bash(${command})`]
+  test.each<[string, PermissionRules, string | undefined]>([
+    ['nothing', {}, undefined],
+    ['nothing, with rules for others', { deny: ['Bash(rm:*)'], ask: ['Bash(cat src/tools/tools.ts)'] }, undefined],
+    ['a deny of its exact text', { deny: exact }, 'deny'],
+    ['a deny of one step, over an ask of its exact text', { deny: ['Bash(cat:*)'], ask: exact }, 'deny'],
+    ['an ask of its exact text', { ask: exact }, 'ask'],
+    ['an ask of one step', { ask: ['Bash(cat:*)'] }, 'ask'],
+  ])('%s', (_, rules, behavior) => {
+    expect(explicitRuleDecision({ command }, makePermissionContext(rules))?.behavior).toBe(behavior as never)
+  })
+})
+
 describe('what looked like more than a read', () => {
   test.each([
     ['a bracket inside quotes', 'grep -n "foo(" src/tools/tools.ts; ls src/tools'],
     ['one inside single quotes', "grep -n 'a[0' src/tools/tools.ts && ls src/tools"],
+    ['one escaped in there', 'grep -nE "foo\\(" src/tools/tools.ts; ls src/tools'],
     ['stderr thrown away after a cd', 'cd src && ls nothing 2>/dev/null; ls'],
     ['a `$` that ends a pattern', "grep -n 'foo$' src/tools/tools.ts"],
     ['one that ends a branch of it', 'grep -nE "^(foo|bar$)" src/tools/tools.ts'],

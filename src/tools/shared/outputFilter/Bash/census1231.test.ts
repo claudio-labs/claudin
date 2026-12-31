@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout, overBudgetFileRead, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
 
 const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR;
 const priorOneCut = process.env.CLAUDIN_BASH_ONE_CUT;
@@ -97,6 +97,11 @@ describe("a read that names its directory in a variable comes back whole", () =>
     ["one built from another", 'S=/tmp/x; W=$S/repo; ls $S; cat "$W/a.log"'],
   ])("census 12-31: %s", (_, command) => {
     expect(run(command, FILE)).toBe(`<bash-output-read>${FILE}</bash-output-read>`);
+  });
+
+  test("census 12-31: past the lane's size, its files are known by their paths, for the whole ones that fit to stay", () => {
+    const plan = planBashFilter("S=/tmp/x; cat $S/a.log $S/b.log", { allowRewrite: false });
+    expect(overBudgetFileRead(text(40_000), plan, false)?.map((word) => word.text)).toEqual(["/tmp/x/a.log", "/tmp/x/b.log"]);
   });
 
   test("control: the same read by its path, and one with a bound, already do", () => {

@@ -10,7 +10,8 @@ describe('the short variables a command opens with, written out', () => {
     ['S=/tmp/x && cat ${S}/a.log', 'cat /tmp/x/a.log'],
     ['S=/tmp/x\ncat "$S/a b.log"', 'cat "/tmp/x/a b.log"'],
     ["S='/tmp/x'; W=\"$S/repo\"; ls $W $S", 'ls /tmp/x/repo /tmp/x'],
-    ['d=src; wc -l $d/*.ts', 'wc -l src/*.ts'],
+    // A flag is no use of the name.
+    ['d=src; ls -d $d/*.ts', 'ls -d src/*.ts'],
     ['S=a; echo $Sx $S_x $S.txt', 'echo $Sx $S_x a.txt'],
     ['S=/tmp/x; S=/tmp/y; cat $S/a', 'cat /tmp/y/a'],
     // What it cannot take stays, with everything after it.
@@ -42,6 +43,7 @@ describe('the short variables a command opens with, written out', () => {
     ['a longer name to zsh', 'S=src; cat $Sé/etc/hosts'],
     ['the process id and a letter', 'S=/tmp/x; ls /proc/$$S'],
     ['a value that would join another name', 'S=1; echo $x$S'],
+    ['the length of the process id to zsh, and a letter', 'S=a; echo $#$S'],
     ['after a tilde', 'S=/x; echo ~$S'],
     ['a default or a cut', 'S=/tmp/x; echo ${S%/*}'],
     ['a heredoc', "S=/tmp/x; cat <<'EOF'\n$S\nEOF"],
@@ -67,7 +69,7 @@ describe('written out, a command prints what it printed', () => {
     `$${n}`, `\${${n}}`, `$${n}/f.ts`, `"$${n}/f g.ts"`, `'$${n}/lit'`, `\\$${n}`, `$${n}:h`, `$${n}[1]`, `\${${n}}x`, `$${n}x`,
     `$${n}_x`, `$${n}.txt`, `"$${n}"/a`, `a$${n}b`, `"it's $${n}"`, `$${n}-$${n}`, `\${${n}%/*}`, `"$${n}"'$${n}'"$${n}"`,
     `\${${n}}[1]`, `$${n}{a,b}`, `{$${n},b}`, `{1\${${n}}3}`, `"{$${n}}"`, `"$(echo '$${n}')"`, `\`echo $${n}\``, `"$${n}\u00a0b"`, `$${n}é`,
-    `~$${n}`, `$?${n}`, `$1$${n}`, `$x\${${n}}`, `$#$${n}`, `$'$${n}'`, `\${${n}:-x}`, `"\\\\$${n}"`, `$${n}\\ b`,
+    `~$${n}`, `$?${n}`, `$1$${n}`, `$x\${${n}}`, `$'$${n}'`, `\${${n}:-x}`, `"\\\\$${n}"`, `$${n}\\ b`,
   ]
   const { random, pick, times } = seededDraws(20261231)
 
