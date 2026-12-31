@@ -1,56 +1,24 @@
 // When the REPL keeps the Mac awake: caffeinate is a stand-in on the PATH that
 // writes its launches down, as in preventSleep.test.ts, so this runs on Linux.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
-import { delimiter, join } from 'path'
 import * as React from 'react'
 import { PassThrough } from 'stream'
 
 import { useReplLifecycle } from 'src/agent/repl/hooks/useReplLifecycle.js'
-import { forceStopPreventSleep, RELEASE_DELAY_MS } from 'src/platform/preventSleep.js'
+import { installFakeCaffeinate, isAlive, launches, removeFakeCaffeinate } from 'src/platform/__testutils__/fakeCaffeinate.js'
 import { render } from 'src/terminal/ink.js'
 import { type AppState, AppStateProvider, useAppStateStore } from 'src/terminal/state/AppState.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
 
-const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
-const realPath = process.env.PATH
-const realSetTimeout = globalThis.setTimeout
-let dir: string
 let ui: { unmount: () => void } | undefined
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'repl-awake-'))
-  const fake = join(dir, 'caffeinate')
-  writeFileSync(fake, `#!/bin/sh\necho $$ >> '${join(dir, 'pids')}'\nexec sleep 30\n`)
-  chmodSync(fake, 0o755)
-  process.env.PATH = `${dir}${delimiter}${realPath}`
-  Object.defineProperty(process, 'platform', { ...realPlatform, value: 'darwin' })
-  // The wait before it lets go, cut short.
-  globalThis.setTimeout = ((run: () => void, ms?: number) =>
-    realSetTimeout(run, ms === RELEASE_DELAY_MS ? 200 : ms)) as typeof setTimeout
-})
+beforeEach(installFakeCaffeinate)
 afterEach(() => {
   ui?.unmount()
-  forceStopPreventSleep()
-  globalThis.setTimeout = realSetTimeout
-  process.env.PATH = realPath
-  Object.defineProperty(process, 'platform', realPlatform)
-  rmSync(dir, { recursive: true, force: true })
+  removeFakeCaffeinate()
 })
 
-function isAwake(): boolean {
-  const pids = join(dir, 'pids')
-  if (!existsSync(pids)) return false
-  return readFileSync(pids, 'utf8').trim().split('\n').some(pid => {
-    try {
-      process.kill(Number(pid), 0)
-      return true
-    } catch {
-      return false
-    }
-  })
-}
+const isAwake = (): boolean => launches().some(({ pid }) => isAlive(pid))
 
 /** Whether it holds the Mac, once it does as expected: a loaded machine takes its time to launch one. */
 async function settles(expected: boolean): Promise<boolean> {

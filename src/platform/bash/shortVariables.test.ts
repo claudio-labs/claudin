@@ -43,6 +43,7 @@ describe('the short variables a command opens with, written out', () => {
     ['a longer name to zsh', 'S=src; cat $Sé/etc/hosts'],
     ['the process id and a letter', 'S=/tmp/x; ls /proc/$$S'],
     ['a value that would join another name', 'S=1; echo $x$S'],
+    ['a line continuation, which joins the name to what follows', 'S=/tmp/x; cat "$S\\\nx/a"'],
     ['the length of the process id to zsh, and a letter', 'S=a; echo $#$S'],
     ['after a tilde', 'S=/x; echo ~$S'],
     ['a default or a cut', 'S=/tmp/x; echo ${S%/*}'],
@@ -61,6 +62,13 @@ describe('the short variables a command opens with, written out', () => {
   })
 })
 
+test('a value that doubles at every name is left as sent, long before it fills the memory', () => {
+  const names = [...'abcdefghijklmnopqrs']
+  const doubled = names.slice(1).map((name, i) => `${name}=$${names[i]}/$${names[i]}`)
+  const command = `a=x; ${doubled.join('; ')}; ls $s`
+  expect(writeOutShortVariables(command).length).toBe(command.length)
+})
+
 describe('written out, a command prints what it printed', () => {
   const NAMES = ['S', 'W', 'SP', 'd']
   const VALUES = ['/tmp/x', 'a/b', '.', 'v1.2', 'x@y+z', 'a:b', 'k=v', '-n', 'a b', '$HOME', '*', '~/z', '']
@@ -69,7 +77,7 @@ describe('written out, a command prints what it printed', () => {
     `$${n}`, `\${${n}}`, `$${n}/f.ts`, `"$${n}/f g.ts"`, `'$${n}/lit'`, `\\$${n}`, `$${n}:h`, `$${n}[1]`, `\${${n}}x`, `$${n}x`,
     `$${n}_x`, `$${n}.txt`, `"$${n}"/a`, `a$${n}b`, `"it's $${n}"`, `$${n}-$${n}`, `\${${n}%/*}`, `"$${n}"'$${n}'"$${n}"`,
     `\${${n}}[1]`, `$${n}{a,b}`, `{$${n},b}`, `{1\${${n}}3}`, `"{$${n}}"`, `"$(echo '$${n}')"`, `\`echo $${n}\``, `"$${n}\u00a0b"`, `$${n}é`,
-    `~$${n}`, `$?${n}`, `$1$${n}`, `$x\${${n}}`, `$'$${n}'`, `\${${n}:-x}`, `"\\\\$${n}"`, `$${n}\\ b`,
+    `~$${n}`, `$?${n}`, `$${n}\\\nx`, `"$${n}\\\nx"`, `$1$${n}`, `$x\${${n}}`, `$'$${n}'`, `\${${n}:-x}`, `"\\\\$${n}"`, `$${n}\\ b`,
   ]
   const { random, pick, times } = seededDraws(20261231)
 

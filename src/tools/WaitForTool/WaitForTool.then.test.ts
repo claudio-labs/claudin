@@ -9,9 +9,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { makePermissionContext, resetPermissionState } from 'src/tools/BashTool/__testutils__/permissionContext.js'
+import { processToolResultBlock } from 'src/agent/tools/toolResultStorage.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
 import * as editThenModule from 'src/tools/shared/editThen/editThen.js'
-import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
+import { MAX_THEN_COMMANDS, type ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
+import { ONE_CUT_ABOVE_CHARS } from 'src/tools/shared/outputFilter/Bash/floor.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
 
@@ -185,5 +187,17 @@ describe('which commands run, for each way a wait ends', () => {
       thenNote: 'why they did not run',
     }
     expect(WaitForTool.outputSchema!.parse(data)).toEqual(data)
+  })
+})
+
+describe('census 12-31: what the commands print comes back with the wait', () => {
+  test('all of them, each as long as the Bash filter leaves whole', async () => {
+    const lines = `${'·'.repeat(49)}\n`.repeat(ONE_CUT_ABOVE_CHARS / 50)
+    const then: ThenRun[] = Array.from({ length: MAX_THEN_COMMANDS }, (_, i) => ({
+      command: `tail run${i}.log`, ran: true, exitCode: 0, output: `${lines}last line of run${i}\n`,
+    }))
+    const wait = { output: 'done', matched: true, reason: 'match' as const, exitCode: 0, polls: 1, elapsedMs: 10, then }
+    const { content } = await processToolResultBlock(WaitForTool, wait, 'toolu_wait_then')
+    expect(content).toEndWith(`last line of run${MAX_THEN_COMMANDS - 1}`)
   })
 })

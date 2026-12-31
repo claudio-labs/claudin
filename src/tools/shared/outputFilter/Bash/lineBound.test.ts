@@ -132,7 +132,6 @@ describe("commandLineBound — each bounded shape", () => {
     ["grep -rln foo src | head", 10],
     // a directory the shell fills in, and a loop over literal words
     ["P=/tmp/pr251; sed -n 480,490p $P/docs/security.md", 11],
-    ["head -30 $DIR/a.ts", 30],
     ["sed -n 1,5p a.ts 2>/dev/null || true", 5],
     ["for f in a.ts b.ts; do head -5 $f; done", 10],
     ['for f in a.ts b.ts; do echo "== $f"; for n in 1 2 3; do sed -n 1,2p "$f"; done; done', 2 * (1 + 3 * 2)],
@@ -148,6 +147,8 @@ describe("commandLineBound — each bounded shape", () => {
 
 describe("commandLineBound — no bound, so the cap keeps its say", () => {
   test.each([
+    // the directory of a short variable is written out before this sees it (shortVariables.ts)
+    ["head -30 $DIR/a.ts"],
     // a whole file, a loop, a listing: what the cap exists for
     ["cat src/a.ts"],
     ['for f in src/*.ts; do echo "=== $f"; cat $f; done'],

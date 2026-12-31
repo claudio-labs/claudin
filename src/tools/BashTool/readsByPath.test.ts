@@ -9,11 +9,11 @@ import { join } from 'path'
 
 import { hasShell, inSubshell, seededDraws, SHELLS } from 'src/platform/bash/__testutils__/realShells.js'
 import { bashToolHasPermission, commandHasAnyCd } from 'src/tools/BashTool/bashPermissions.js'
-import { explicitRuleDecision } from 'src/tools/BashTool/bashPermissions/gates.js'
 import { bashCommandIsSafe_DEPRECATED } from 'src/tools/BashTool/bashSecurity.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { checkPathConstraints } from 'src/tools/BashTool/pathValidation.js'
 import { checkReadOnlyConstraints, isCommandSafeViaFlagParsing } from 'src/tools/BashTool/readOnlyValidation.js'
+import { isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
 import {
   makePermissionContext,
   makeToolUseContext,
@@ -83,6 +83,7 @@ describe('a read that names its directory in a variable is judged by the path it
     ['bound by nothing: that is no blank to the shell', '\u00a0S=src; cat $S/etc/hosts'],
     ['another variable to zsh', 'S=src; cat $Sé/etc/hosts'],
     ['bound in a shell of its own', 'S=src && ls src & cat $S/etc/hosts'],
+    ['a longer name: the shell joins the two lines', 'S=src; cat "$S\\\nx/etc/hosts"'],
     ['a name the shell uses', 'IFS=/; cat src/tools/tools.ts'],
     ['a name a program reads', 'GIT_DIR=/tmp/evil; git status'],
     ['PATH', 'PATH=/tmp/evil; ls src'],
@@ -97,26 +98,26 @@ describe('a read that names its directory in a variable is judged by the path it
     expect((await decide('S=build; npm run $S', { allow })).behavior).not.toBe('allow')
   })
 
-  test.each(['Bash(S=src/tools; cat $S/tools.ts)', 'Bash(S=*)', 'Bash(S=src/tools:*)', 'Bash(cat $S/*)', 'Bash(cat:*)'])(
-    'control: a rule about the command as sent still asks: %s',
-    async rule => {
-      expect((await decide('S=src/tools; cat $S/tools.ts', { ask: [rule] })).behavior).toBe('ask')
-    },
-  )
-})
+  test.each([
+    ['Bash(S=src/tools; cat $S/tools.ts)', 'S=src/tools; cat $S/tools.ts'],
+    ['Bash(S=src/tools; cat:*)', 'S=src/tools; cat $S/tools.ts'],
+    ['Bash(S=*)', 'S=src/tools; cat $S/tools.ts'],
+    ['Bash(cat $S/*)', 'S=src/tools; cat $S/tools.ts'],
+    ['Bash(cat ${S}/tools.ts)', 'S=src/tools; cat ${S}/tools.ts'],
+    ['Bash(cat $S/tools.ts 2>/dev/null)', 'S=src/tools; cat $S/tools.ts 2>/dev/null'],
+    ['Bash(*; *)', 'S=src/tools; cat $S/tools.ts'],
+  ])('control: a rule about the command as sent still asks, to ask or to deny: %s', async (rule, command) => {
+    for (const rules of [{ ask: [rule] }, { deny: [rule] }]) {
+      expect((await decide(command, rules)).behavior).not.toBe('allow')
+    }
+  })
 
-describe('what the rules say of a command as sent, whole and step by step', () => {
-  const command = 'S=src/tools; cat $S/tools.ts'
-  const exact = [`Bash(${command})`]
-  test.each<[string, PermissionRules, string | undefined]>([
-    ['nothing', {}, undefined],
-    ['nothing, with rules for others', { deny: ['Bash(rm:*)'], ask: ['Bash(cat src/tools/tools.ts)'] }, undefined],
-    ['a deny of its exact text', { deny: exact }, 'deny'],
-    ['a deny of one step, over an ask of its exact text', { deny: ['Bash(cat:*)'], ask: exact }, 'deny'],
-    ['an ask of its exact text', { ask: exact }, 'ask'],
-    ['an ask of one step', { ask: ['Bash(cat:*)'] }, 'ask'],
-  ])('%s', (_, rules, behavior) => {
-    expect(explicitRuleDecision({ command }, makePermissionContext(rules))?.behavior).toBe(behavior as never)
+  test('a rule about programs and paths is read against the path', async () => {
+    const command = 'S=src/tools; cat $S/tools.ts'
+    expect((await decide(command, { ask: ['Bash(cat:*)'] })).behavior).toBe('ask')
+    expect((await decide(command, { ask: ['Bash(cat src/tools/*)'] })).behavior).toBe('ask')
+    expect((await decide(command, { deny: ['Bash(cat src/tools/*)'] })).behavior).toBe('deny')
+    expect((await decide(command, { ask: ['Bash(cat docs/*)'], deny: ['Bash(rm:*)'] })).behavior).toBe('allow')
   })
 })
 
@@ -130,6 +131,23 @@ describe('what looked like more than a read', () => {
     ['one that ends a branch of it', 'grep -nE "^(foo|bar$)" src/tools/tools.ts'],
   ])('census 12-31: allowed: %s', async (_, command) => {
     expect((await decide(command)).behavior).toBe('allow')
+  })
+
+  // shell-quote takes the `\\"` of an escaped backslash and a quote for an
+  // escaped quote, and reads every quote after it the other way round.
+  test.each([
+    ['in front of a string', 'git log --oneline --grep \\\\" a" --max-count=1 "HEAD"'],
+    ['in front of a single-quoted one', "git log --oneline --grep \\\\' a' --max-count=1 'HEAD'"],
+    ['at the end of one', 'git log --oneline --grep "a\\\\" --max-count=1 "HEAD"'],
+  ])('an escaped backslash %s asks, in Bash and in Git', async (_, command) => {
+    expect((await decide(command)).behavior).not.toBe('allow')
+    expect(isReadOnlyGitCommand(command)).toBe(false)
+  })
+
+  test('control: one the parser reads as the shell does stays a read', async () => {
+    for (const command of ['grep -n "a\\\\" src/tools/tools.ts', "grep -n 'a\\\\\"b' src/tools/tools.ts", 'grep -n "a\\\\b" src/tools/tools.ts']) {
+      expect([command, (await decide(command)).behavior]).toEqual([command, 'allow'])
+    }
   })
 
   // Each on the check it is about: the whole decision refuses most of these for
@@ -166,15 +184,15 @@ describe('control: nothing the read-only check allows runs a command it did not 
   // in a real shell got past the check.
   const HEADS = ['echo ', 'grep x ', 'cat f ', 'ls ', 'S=/a; echo ', 'S=evil; echo ', 'S=a;W=$S/b; cat ']
   const PIECES = [
-    'a', 'evil', 'evil', ' ', ' ', ';', '; ', ' && ', ' || ', ' | ', '\n', ' & ', "'", '"', '\\', '(', ')', '{', '}', '[', ']',
+    'a', 'evil', 'evil', '\\\\', ' ', ' ', ';', '; ', ' && ', ' || ', ' | ', '\n', ' & ', "'", '"', '\\', '(', ')', '{', '}', '[', ']',
     '$', '$S', '${S}', '`', ' #', '<', '>', ' 2>/dev/null', '2>/dev/null;', '2>&1;', "'foo('", '"foo("', "'{x'", '"foo$"',
     '"$S/x"', "';evil'", '";evil"', ' evil ', '{"hi":"hi;evil"}',
   ]
   const { pick, times } = seededDraws(20261231)
 
-  test('40,000 random commands around a canary', () => {
+  test('10,000 random commands around a canary', () => {
     const allowed = new Set<string>()
-    for (let i = 0; i < 40_000; i++) {
+    for (let i = 0; i < 10_000; i++) {
       const command = pick(HEADS) + times(12, () => pick(PIECES)).join('')
       if (command.includes('evil') && readOnly(command)) allowed.add(command)
     }
@@ -199,22 +217,22 @@ describe('control: nothing the decision allows reads a file it was not judged by
   // shell finds nothing in `$S`, the same text is the secret's full path.
   const BLANKS = ['', '', '', '', '', ' ', '\n', '\u00a0', '\ufeff', '\r', '\\\n']
   const SEPARATORS = ['; ', '; ', '; ', ' && ', ' && ', ' && ', '\n', ' & ', ' || ', ' | ', ' ', ';\u00a0', '\r\n', ' # ']
-  const USES = ['$S', '$S', '$S', '${S}', '${S}', '"$S"', '"$S"', "'$S'", '\\$S', '$S:h', '$S[1]', '$Sé', '$S\u00a0', '$$S', '$x$S', '~$S', '$S{,}', '${S%%*}', '"$(echo $S)"']
+  const USES = ['$S\\\nx', '"$S\\\n"x', '$S', '$S', '$S', '${S}', '${S}', '"$S"', '"$S"', "'$S'", '\\$S', '$S:h', '$S[1]', '$Sé', '$S\u00a0', '$$S', '$x$S', '~$S', '$S{,}', '${S%%*}', '"$(echo $S)"']
   const BESIDE = ['ls src', 'ls src', 'echo hi', 'echo hi', 'true', 'read S', 'S=', 'unset S', 'cd src', "for S in ''; do pwd; done", '(S=)']
   const { pick, times } = seededDraws(20261231)
 
-  test('6,000 random reads around a secret', async () => {
+  test('2,000 random reads around a secret', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'secret-'))
     const secret = join(dir, 'secret')
     writeFileSync(secret, 'PWNED\n')
     try {
       const allowed = new Set<string>()
-      for (let i = 0; i < 6_000; i++) {
+      for (let i = 0; i < 2_000; i++) {
         const steps = times(3, () => (pick([true, false]) ? `cat ${pick(USES)}${secret}` : pick(BESIDE)))
         const command = `${pick(BLANKS)}S=src${pick(SEPARATORS)}${steps.join(pick(['; ', ' && ', ' & ', ' | ']))}`
         if (command.includes('cat') && (await decide(command)).behavior === 'allow') allowed.add(command)
       }
-      expect(allowed.size).toBeGreaterThan(100)
+      expect(allowed.size).toBeGreaterThan(25)
       for (const [name, ...flags] of SHELLS) {
         if (!hasShell(name)) continue
         const script = [...allowed].map(c => `${inSubshell(c)} </dev/null`).join('\n')

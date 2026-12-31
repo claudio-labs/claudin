@@ -360,26 +360,6 @@ describe('bashToolHasPermission', () => {
     expect(result.message).toContain('passwd')
   })
 
-  // The prefix match rebuilds a compound command without its redirections, so
-  // a rule with its exact text matched nothing and auto-allow went ahead.
-  test('sandbox auto-allow asks where a rule has the exact text of a compound command, and a deny on one step still wins', async () => {
-    overrideSandbox({
-      isSandboxingEnabled: () => true,
-      isAutoAllowBashIfSandboxedEnabled: () => true,
-      areUnsandboxedCommandsAllowed: () => true,
-      getExcludedCommands: () => [],
-    })
-    const command = 'S=src/tools; cat $S/tools.ts'
-    const ask = [`Bash(${command})`]
-
-    const asked = await bashToolHasPermission({ command }, makeToolUseContext(makePermissionContext({ ask })))
-    expect(asked.behavior).toBe('ask')
-    expect(decidingRule(asked)).toBe(command)
-
-    const denied = await bashToolHasPermission({ command }, makeToolUseContext(makePermissionContext({ ask, deny: ['Bash(cat:*)'] })))
-    expect(denied.behavior).toBe('deny')
-  })
-
   // shell-quote 1.11 decodes ANSI-C quoting, and the split used to rebuild
   // each subcommand from those decoded tokens: `$'a\x27b'` came back as
   // `'a'b'`, whose stray quote swallowed `--output=…` into one argument, so a

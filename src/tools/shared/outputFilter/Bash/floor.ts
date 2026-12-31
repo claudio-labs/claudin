@@ -303,10 +303,9 @@ export function looksLikeLocationList(text: string): boolean {
  * Whether the body reads as compiler or linter diagnostics.
  *
  * The only body-level veto the old CAP has, where the one cut goes by size: a
- * diagnostic list is precisely the
- * output where the line that mattered is as likely to be the 40th as the 1st
- * or the 98th, and where the model cannot recover what was cut without
- * re-running the build.
+ * diagnostic list is precisely the output where the line that mattered is as
+ * likely to be the 40th as the 1st or the 98th, and where the model cannot
+ * recover what was cut without re-running the build.
  */
 export function looksLikeDiagnostics(text: string): boolean {
   return majorityOfLines(text, DIAGNOSTIC_RE);

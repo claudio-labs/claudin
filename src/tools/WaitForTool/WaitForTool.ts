@@ -286,7 +286,8 @@ export const WaitForTool = buildTool({
   searchHint: 'wait until a command output matches or settles',
   callForm: isWaitForThenEnabled() && isEditThenEnabled() ? [CALL_FORM, CALL_FORM_WITH_THEN] : CALL_FORM,
   clearableResult: true,
-  maxResultSizeChars: 10_000,
+  // Room for the three `then` commands, each whole up to the Bash filter's ONE_CUT_ABOVE_CHARS.
+  maxResultSizeChars: 50_000,
 
   isConcurrencySafe(input) {
     return writesNothing(input)

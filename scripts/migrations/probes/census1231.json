@@ -3,11 +3,11 @@
     "src/tools/shared/outputFilter/Bash/census1231.test.ts",
     "src/tools/BashTool/readsByPath.test.ts",
     "src/tools/BashTool/bashPermissions.promptRules.test.ts",
-    "src/tools/BashTool/bashPermissions.test.ts",
     "src/platform/bash/shortVariables.test.ts",
     "src/tools/GitTool/readOnly.test.ts",
     "src/agent/repl/hooks/useReplLifecycle.test.tsx",
-    "src/platform/preventSleep.test.ts"
+    "src/platform/preventSleep.test.ts",
+    "src/tools/WaitForTool/WaitForTool.then.test.ts"
   ],
   "source": "src/platform/bash/shortVariables.ts",
   "probes": [
@@ -93,8 +93,8 @@
     },
     {
       "name": "values: any value",
-      "find": "  return PLAIN_WORD_RE.test(value) ? value : null\n",
-      "replace": "  return value\n"
+      "find": "    if (!opening || !value || !PLAIN_WORD_RE.test(value)) break\n",
+      "replace": "    if (!opening || !value) break\n"
     },
     {
       "name": "uses: what zsh reads after the name is ignored",
@@ -162,14 +162,14 @@
     {
       "name": "permission: rules about the command as sent are overruled",
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": "  if (ruleSpeaksOf(input, context.getAppState().toolPermissionContext)) return asSent\n",
+      "find": "  if (hasRuleAboutTheText(context.getAppState().toolPermissionContext)) return asSent\n",
       "replace": "\n"
     },
     {
       "name": "permission: a prompt rule is overruled",
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": "    isClassifierPermissionsEnabled() &&\n    getBashPromptDenyDescriptions(toolPermissionContext).length +\n",
-      "replace": "    input.command === '' &&\n    getBashPromptDenyDescriptions(toolPermissionContext).length +\n"
+      "find": "/^\\s*prompt:|[$=;&|<>{}]/",
+      "replace": "/[$=;&|<>{}]/"
     },
     {
       "name": "permission: the path's own refusal is dropped",
@@ -182,30 +182,6 @@
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
       "find": "{ ...byPath, updatedInput: input } : byPath\n",
       "replace": "byPath : byPath\n"
-    },
-    {
-      "name": "rules: an exact ask is not seen",
-      "source": "src/tools/BashTool/bashPermissions/gates.ts",
-      "find": "  if (exactMatch.behavior === 'ask') return exactMatch\n",
-      "replace": "\n"
-    },
-    {
-      "name": "rules: an exact deny is not seen",
-      "source": "src/tools/BashTool/bashPermissions/gates.ts",
-      "find": "  if (exactMatch.behavior === 'deny') return exactMatch\n",
-      "replace": "\n"
-    },
-    {
-      "name": "rules: an exact ask comes before a deny of one step",
-      "source": "src/tools/BashTool/bashPermissions/gates.ts",
-      "find": "  if (exactMatch.behavior === 'deny') return exactMatch\n",
-      "replace": "  if (exactMatch.behavior === 'deny' || exactMatch.behavior === 'ask') return exactMatch\n"
-    },
-    {
-      "name": "rules: an ask of one step is not seen",
-      "source": "src/tools/BashTool/bashPermissions/gates.ts",
-      "find": "      firstAskRule ??= subResult.matchingAskRules[0]\n",
-      "replace": "\n"
     },
     {
       "name": "syntax: a word shell-quote splits passes for a plain one",
@@ -222,14 +198,14 @@
     {
       "name": "syntax: an escaped one in quotes counts again",
       "source": "src/platform/bash/shellQuote.ts",
-      "find": "(quote !== null && BRACKET_RE.test(escaped) ? '_' : escaped)",
-      "replace": "escaped"
+      "find": "piece.replace(/[(){}[\\]]/g, '_')",
+      "replace": "piece.replace(/(?<!\\\\)[(){}[\\]]/g, '_')"
     },
     {
       "name": "syntax: a bracket outside quotes stops counting",
       "source": "src/platform/bash/shellQuote.ts",
-      "find": "    out += quote !== null && BRACKET_RE.test(char) ? '_' : char\n",
-      "replace": "    out += BRACKET_RE.test(char) ? '_' : char\n"
+      "find": "command.replace(ESCAPE_OR_QUOTED_RE, piece =>",
+      "replace": "command.replace(/[\\s\\S]+/g, piece =>"
     },
     {
       "name": "/dev/null: a name that starts like it is taken for it",
@@ -350,6 +326,34 @@
       "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
       "find": "/^(?:(?:cd|export|set|source|\\.|mkdir)\\s|",
       "replace": "/^(?:(?:cd|echo|export|set|source|\\.|mkdir)\\s|"
+    },
+    {
+      "name": "growth: a value may double without end",
+      "find": "        if (out.length > text.length + MAX_GROWTH_CHARS) return null\n",
+      "replace": "\n"
+    },
+    {
+      "name": "wait: no room for what the commands print",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  maxResultSizeChars: 50_000,\n",
+      "replace": "  maxResultSizeChars: 10_000,\n"
+    },
+    {
+      "name": "permission: a deny rule about the text is overruled",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "(['deny', 'ask'] as const)",
+      "replace": "(['ask'] as const)"
+    },
+    {
+      "name": "order: a line continuation is written into",
+      "find": "      if (text[i + 1] === '\\n') return null\n",
+      "replace": "\n"
+    },
+    {
+      "name": "syntax: an escaped backslash before a quote is no matter",
+      "source": "src/platform/bash/shellQuote.ts",
+      "find": "        command.includes(after, i + 3)\n",
+      "replace": "        command.length < 0\n"
     }
   ]
 }

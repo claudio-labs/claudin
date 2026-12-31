@@ -3,11 +3,8 @@
  * `caffeinate` on PATH that logs how it was started and stays alive.
  */
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { installFakeCaffeinate, isAlive, launches, removeFakeCaffeinate, setPlatform } from 'src/platform/__testutils__/fakeCaffeinate.js'
 import {
-  forceStopPreventSleep,
   pausePreventSleep,
   RELEASE_DELAY_MS,
   resumePreventSleep,
@@ -15,37 +12,10 @@ import {
   stopPreventSleep,
 } from 'src/platform/preventSleep.js'
 
-const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
-const realPath = process.env.PATH
 const realSetInterval = globalThis.setInterval
-const realSetTimeout = globalThis.setTimeout
 
-let dir: string
-let log: string
 /** The callbacks of every interval the module armed. */
 let ticks: Array<() => void>
-
-function setPlatform(platform: string): void {
-  Object.defineProperty(process, 'platform', { ...realPlatform, value: platform })
-}
-
-/** One entry per launch: the pid, then the arguments. */
-function launches(): Array<{ pid: number; args: string }> {
-  if (!existsSync(log)) return []
-  return readFileSync(log, 'utf8')
-    .trim()
-    .split('\n')
-    .map(line => ({ pid: Number(line.split(' ')[0]), args: line.slice(line.indexOf(' ') + 1) }))
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
 
 async function until(what: string, done: () => boolean): Promise<void> {
   for (let waited = 0; waited < 5_000; waited += 10) {
@@ -56,30 +26,17 @@ async function until(what: string, done: () => boolean): Promise<void> {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'prevent-sleep-'))
-  log = join(dir, 'launches.log')
-  const fake = join(dir, 'caffeinate')
-  writeFileSync(fake, `#!/bin/sh\necho "$$ $*" >> '${log}'\nexec sleep 30\n`)
-  chmodSync(fake, 0o755)
-  process.env.PATH = `${dir}${delimiter}${realPath}`
-  setPlatform('darwin')
+  installFakeCaffeinate()
   ticks = []
   globalThis.setInterval = ((callback: () => void) => {
     ticks.push(callback)
     return { unref() {} }
   }) as unknown as typeof setInterval
-  // The wait before it lets go, cut short.
-  globalThis.setTimeout = ((run: () => void, ms?: number) =>
-    realSetTimeout(run, ms === RELEASE_DELAY_MS ? 200 : ms)) as typeof setTimeout
 })
 
 afterEach(() => {
-  forceStopPreventSleep()
   globalThis.setInterval = realSetInterval
-  globalThis.setTimeout = realSetTimeout
-  process.env.PATH = realPath
-  Object.defineProperty(process, 'platform', realPlatform)
-  rmSync(dir, { recursive: true, force: true })
+  removeFakeCaffeinate()
 })
 
 test('one caffeinate, tied to this process, holds the whole turn', async () => {

@@ -37,7 +37,7 @@ import type {
 import { extractRules } from 'src/permissions/PermissionUpdate.js'
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js'
 import { permissionRuleValueToString } from 'src/permissions/permissionRuleParser.js'
-import { createPermissionRequestMessage } from 'src/permissions/permissions.js'
+import { createPermissionRequestMessage, getRuleByContentsForTool } from 'src/permissions/permissions.js'
 import { getPlatform } from 'src/shared/proc/platform.js'
 import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
@@ -67,7 +67,6 @@ import {
   checkEarlyExitDeny,
   checkSandboxAutoAllow,
   commandHasAnyCd,
-  explicitRuleDecision,
   filterCdCwdSubcommands,
   isNormalizedCdCommand,
   isNormalizedGitCommand,
@@ -114,8 +113,9 @@ export const MAX_SUGGESTED_RULES_FOR_COMPOUND = 5
  * A read that names its directory in a variable (`S=/tmp/x; cat $S/a`) is
  * judged by the path it reads. `decide` takes a command one step at a time,
  * and there `$S` could be anything. Written out, it is allowed where the plain
- * path is, and what the user denied for that path holds. A rule about the
- * command as sent has the last word, and what runs is the command as sent.
+ * path is, and what the user denied for that path holds. With a rule that may
+ * be about the command as sent, that judgement stands. What runs is always the
+ * command as sent.
  */
 export async function bashToolHasPermission(
   input: z.infer<typeof BashTool.inputSchema>,
@@ -126,22 +126,22 @@ export async function bashToolHasPermission(
   if (asSent.behavior === 'allow' || asSent.behavior === 'deny') return asSent
   const command = writeOutShortVariables(input.command)
   if (command === input.command || !BashTool.isReadOnly({ command })) return asSent
-  if (ruleSpeaksOf(input, context.getAppState().toolPermissionContext)) return asSent
+  if (hasRuleAboutTheText(context.getAppState().toolPermissionContext)) return asSent
   const byPath = await decide({ ...input, command }, context, getCommandSubcommandPrefixFn)
   return byPath.behavior === 'allow' ? { ...byPath, updatedInput: input } : byPath
 }
 
-/** Whether a rule of the user's could be about this very text: one that matches it, or any that a classifier has to match. */
-function ruleSpeaksOf(
-  input: z.infer<typeof BashTool.inputSchema>,
-  toolPermissionContext: ToolPermissionContext,
-): boolean {
-  if (explicitRuleDecision(input, toolPermissionContext) !== null) return true
-  return (
-    isClassifierPermissionsEnabled() &&
-    getBashPromptDenyDescriptions(toolPermissionContext).length +
-      getBashPromptAskDescriptions(toolPermissionContext).length >
-      0
+/** Shell syntax, or a description for a classifier to match (`prompt:`), in the content of a rule. */
+const ABOUT_THE_TEXT_RE = /^\s*prompt:|[$=;&|<>{}]/
+
+/**
+ * Whether a deny or ask rule could match the command as sent and miss its
+ * written-out text: `Bash(cat $S/*)`, `Bash(S=*)`, `Bash(* | sh)`. A rule that
+ * only names programs and paths matches the second as well.
+ */
+function hasRuleAboutTheText(toolPermissionContext: ToolPermissionContext): boolean {
+  return (['deny', 'ask'] as const).some(behavior =>
+    [...getRuleByContentsForTool(toolPermissionContext, BashTool, behavior).keys()].some(content => ABOUT_THE_TEXT_RE.test(content)),
   )
 }
 

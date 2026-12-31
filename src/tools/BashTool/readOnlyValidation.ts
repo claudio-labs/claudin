@@ -1575,7 +1575,7 @@ function containsUnquotedExpansion(
     // mode for the rest of the command, missing ALL subsequent expansions.
     // Example: `ls '\' *` — bash sees glob `*`, but desynced parser thinks
     // `*` is inside quotes → returns false (glob NOT detected).
-    // Defense-in-depth: hasShellQuoteSingleQuoteBug catches `'\'` patterns
+    // Defense-in-depth: hasShellQuoteBackslashBug catches `'\'` patterns
     // before this function is reached, but we fix the tracker anyway for
     // consistency with the correct implementations in bashSecurity.ts.
     if (currentChar === '\\' && !inSingleQuote) {

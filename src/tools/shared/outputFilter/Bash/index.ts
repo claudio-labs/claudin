@@ -144,8 +144,8 @@ export function overBudgetFileRead(
  * diagnostics is something the old cap may not touch, since every line names a
  * different failure and none of them is recoverable from the ones kept. The
  * one cut spares it by size, like any other output. See `looksLikeDiagnostics`
- * and `isOneCutEnabled` in `floor.ts`. The digit
- * collapse is not offered here at all — see the floor's header for why.
+ * and `isOneCutEnabled` in `floor.ts`. The digit collapse is not offered here
+ * at all — see the floor's header for why.
  *
  * The third condition — a spec matched, so its author already decided what to
  * keep — is deliberately NOT repeated here. `withGenericFloor` returns early for
