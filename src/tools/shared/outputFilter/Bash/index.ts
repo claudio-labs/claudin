@@ -20,7 +20,6 @@ import {
   isFloorCapEnabled,
   isOneCutEnabled,
   looksLikeDiagnostics,
-  ONE_CUT_DIAGNOSTICS_CHARS,
   withGenericFloor,
 } from "src/tools/shared/outputFilter/Bash/floor.js";
 import {
@@ -139,9 +138,10 @@ export function overBudgetFileRead(
  *
  * Past that they diverge, because they are not equally wrong on the same body.
  * A page of `src/a.ts:12:…` is what `groupMatchLines` exists for; a page of
- * diagnostics is something the cap may not touch below the one cut's line,
- * since every line names a different failure and none of them is recoverable
- * from the ones kept. See `looksLikeDiagnostics` in `floor.ts`. The digit
+ * diagnostics is something the old cap may not touch, since every line names a
+ * different failure and none of them is recoverable from the ones kept. The
+ * one cut spares it by size, like any other output. See `looksLikeDiagnostics`
+ * and `isOneCutEnabled` in `floor.ts`. The digit
  * collapse is not offered here at all — see the floor's header for why.
  *
  * The third condition — a spec matched, so its author already decided what to
@@ -164,10 +164,7 @@ function floorOptionsFor(
   if (!eligible) {
     return { groupMatches: false, cap: false };
   }
-  const diagnostics = looksLikeDiagnostics(rawStdout);
-  // Under the one cut a long page of diagnostics is cut too, as the old
-  // summarizer did past 8k; below that every line still names a failure.
-  const cuttable = !diagnostics || (isOneCutEnabled() && rawStdout.length >= ONE_CUT_DIAGNOSTICS_CHARS);
+  const cuttable = isOneCutEnabled() || !looksLikeDiagnostics(rawStdout);
   return {
     groupMatches: printsMatchLines(plan.effectiveCommand),
     cap: cuttable && isFloorCapEnabled(),

@@ -930,8 +930,10 @@ export function applyPipeline(
       if (changed) applied.push("truncateLineAt");
     }
 
-    // 10. maxLines (takes priority over headLines+tailLines)
-    if (filter.maxLines && lines.length > filter.maxLines) {
+    // 10. maxLines (takes priority over headLines+tailLines). Neither cuts a
+    // body that fits in `cutAboveChars`.
+    const fits = filter.cutAboveChars !== undefined && lines.join("\n").length <= filter.cutAboveChars;
+    if (!fits && filter.maxLines && lines.length > filter.maxLines) {
       const head = filter.headLines ?? DEFAULT_HEAD_LINES;
       const tail = filter.tailLines ?? DEFAULT_TAIL_LINES;
       const omitted = lines.length - head - tail;
@@ -956,7 +958,7 @@ export function applyPipeline(
           applied.push("maxLines", "keepLines");
         }
       }
-    } else if (filter.headLines || filter.tailLines) {
+    } else if (!fits && (filter.headLines || filter.tailLines)) {
       // 11. headLines + tailLines (when no maxLines or within maxLines)
       const head = filter.headLines ?? 0;
       const tail = filter.tailLines ?? 0;
