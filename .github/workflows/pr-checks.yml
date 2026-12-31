@@ -1,10 +1,18 @@
 name: PR Checks
 
+# The gates of a PR, and of a release: release-binaries.yml and publish-npm.yml
+# call this, so what cannot merge cannot ship.
 on:
   pull_request:
   push:
     branches:
       - main
+  workflow_call:
+    inputs:
+      ref:
+        description: 'What to check. Empty for the commit of the caller.'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -12,19 +20,22 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          # From .node-version, which holds the engines floor (22.19.0). PR CI
-          # runs the OLDEST supported Node on purpose: a `node-version: 22`
-          # here would silently track the latest 22.x and let a PR use an API
-          # the floor does not have. The release workflows deliberately differ
-          # — see the note beside their `node-version: 24`.
+          # From .node-version, which holds the engines floor (22.19.0). The
+          # checks run on the OLDEST supported Node on purpose: a
+          # `node-version: 22` here would silently track the latest 22.x and
+          # let a PR use an API the floor does not have. The jobs that publish
+          # differ — see the note beside their `node-version: 24`.
           node-version-file: .node-version
 
       - name: Set up Bun
@@ -89,14 +100,16 @@ jobs:
 
   # Beside `checks`, not after it. bun test runs every file in one process on
   # one core; test:parallel splits them across workers sized by the runner's
-  # cores and free memory (scripts/verify/test-parallel.ts). The release
-  # workflows keep the serial `bun test`.
+  # cores and free memory (scripts/verify/test-parallel.ts).
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # about 7 in a normal run; without it, one that hangs has 6 hours
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
