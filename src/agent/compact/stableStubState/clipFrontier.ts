@@ -56,15 +56,12 @@ export function _resetClipFrontierForTesting(): void {
 /**
  * Which cross-turn history rewriters are active, so the frontier can treat
  * their not-yet-rewritten targets as mutable. Callers pass the corresponding
- * config flags (thinkingHistoryRedactionEnabled / narrationHistoryRedactionEnabled).
+ * config flag (thinkingHistoryRedactionEnabled).
  */
 export type ClipFrontierMutability = {
   /** stripOldThinkingBlocks is active: assistant messages still carrying a
    * `thinking` block will be rewritten once they age out of its keep window. */
   thinkingIsMutable?: boolean
-  /** stripOldNarrationBlocks is active: assistant turns mixing text with a
-   * tool_use (and no thinking) will lose their text blocks when they age out. */
-  narrationIsMutable?: boolean
   /** Whether the age prune (pruneOldToolResults with finite keepTurns) is
    * running. Under the 'retain' cache profile it is not — full tool_results
    * are then byte-stable (only the rare RSS guard touches them, which is a
@@ -78,7 +75,6 @@ export type ClipFrontierReason =
   | 'pending clip'
   | 'age prune'
   | 'thinking redaction'
-  | 'narration redaction'
 
 export type ClipFrontier = {
   index: number
@@ -162,31 +158,10 @@ function isAssistantContentMutable(
   content: AnyContentBlock[],
   opts: ClipFrontierMutability,
 ): ClipFrontierReason | null {
-  if (!opts.thinkingIsMutable && !opts.narrationIsMutable) return null
-  let hasText = false
-  let hasToolUse = false
-  let hasThinking = false
-  let hasRedactedThinking = false
-  for (const block of content) {
-    if (block?.type === 'text') hasText = true
-    else if (block?.type === 'tool_use') hasToolUse = true
-    else if (block?.type === 'thinking') hasThinking = true
-    else if (block?.type === 'redacted_thinking') hasRedactedThinking = true
-  }
-  if (opts.thinkingIsMutable && hasThinking) return 'thinking redaction'
-  // Narration selection mirrors stripOldNarrationBlocks: text + tool_use and
-  // no (redacted_)thinking — thinking-bearing turns are never text-stripped
-  // (doing so breaks the signed-thinking position chain).
-  if (
-    opts.narrationIsMutable &&
-    hasText &&
-    hasToolUse &&
-    !hasThinking &&
-    !hasRedactedThinking
-  ) {
-    return 'narration redaction'
-  }
-  return null
+  if (!opts.thinkingIsMutable) return null
+  return content.some(block => block?.type === 'thinking')
+    ? 'thinking redaction'
+    : null
 }
 
 /**

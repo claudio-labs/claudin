@@ -33,10 +33,10 @@ the marker is invalidated → a recurring cache write every turn. The
 stable-stub header's "breaks ONCE per clip event" is technically true, but
 with `keepTurns=1` there is a clip event per tool iteration.
 
-Two more per-turn mutators behind the marker (both **on by default**,
-`config.ts`): `stripOldThinkingBlocks(…, 2)` and
-`stripOldNarrationBlocks(…, 2)` rewrite assistant messages once they age out
-of their 2-turn keep windows — same sawtooth mechanism, different block type.
+One more per-turn mutator behind the marker (**on by default**,
+`config.ts`): `stripOldThinkingBlocks(…, 2)` rewrites assistant messages once
+they age out of its 2-turn keep window — same sawtooth mechanism, different
+block type. A second one, for narration, is gone (see below).
 
 ## Fix
 
@@ -56,9 +56,6 @@ A block is **mutable** (frontier stops before it) when:
 - assistant message still carrying a `thinking` block, when
   `thinkingHistoryRedactionEnabled` (it will be stripped when it ages out of
   the keep window). `redacted_thinking` is never stripped → stable.
-- assistant message mixing `text` + `tool_use` with no (redacted_)thinking,
-  when `narrationHistoryRedactionEnabled` (mirrors
-  `stripOldNarrationBlocks`' selection exactly).
 
 Everything else — text, stubs, small results, errors, images, clipped or not —
 is stable and may be frozen.
@@ -88,14 +85,30 @@ as uncached input on every request until the session ended:
 The 1×-resend argument below ("the uncached tail is the optimum") holds for
 bytes that change on the NEXT request. Neither of these did.
 
+**The narration redaction was removed on 2026-12-31**, with its `/config` row
+and `narrationHistoryRedactionEnabled`. `stripOldNarrationBlocks` dropped the
+text beside old tool calls, to keep the models of 2026-05 from copying their own
+running commentary. Retain skipped it. Under aggressive it worked against any
+provider that caches by prefix: the OpenAI shim sends most of them no thinking,
+so this was the only strip that reached back into the previous turn, and a new
+prompt rewrote that turn from its first narrated call on.
+
+Replaying 123 recorded histories (15.8k requests) the way aggressive sends them,
+it took out 0.48% of the input tokens and changed bytes already sent at 35% of
+the prompts, 4.8k tokens from the end at the median and 42k at p90. Counting
+only the prompts typed within 5 minutes, while the cache was warm, it still
+costs more than it saves wherever cached input is under ~30% of the fresh price;
+with no cache at all, removing it adds that 0.48%. This is an estimate (4 chars
+per token, old tool results at stub size), not a billed run.
+
 **Do not** use `clippedIds` membership as a *stability* criterion:
 `pruneOldToolResults` never registers ids in the set; age stubs are only
 detectable via `CLIP_STUB_PATTERN` on the content.
 
 ## Implementation
 
-1. `findClipFrontier(messages, {thinkingIsMutable, narrationIsMutable,
-   agePruneActive})` in `stableStubState/clipFrontier.ts` — pure, returns F
+1. `findClipFrontier(messages, {thinkingIsMutable, agePruneActive})` in
+   `stableStubState/clipFrontier.ts` — pure, returns F
    (`-1` when even `messages[0]` is mutable) and the rewriter it stopped for;
    `getClipFrontierIndex` is its index. `requestClipFrontier`
    (`shims/claude/renderMessages.ts`) supplies the options from the config and
@@ -198,9 +211,8 @@ Takeaways:
   requests 1/2/3/5 only; the count-based thinking redaction ("keep last 2
   thinking-BEARING turns") left exactly 2 old thinking turns un-stripped
   forever → permanently mutable → frontier pinned near the head from T6–T32.
-  `stripOldThinkingBlocks`/`stripOldNarrationBlocks` are now position-based
-  (keep the last N ASSISTANT turns' thinking/narration), so stale
-  thinking/narration ages out deterministically. Regression test:
+  `stripOldThinkingBlocks` is now position-based (keep the last N ASSISTANT
+  turns' thinking), so stale thinking ages out deterministically. Regression test:
   `messages.test.ts` "sporadic thinking".
 - ~~Open for Phase 4~~ — both mysteries resolved by live monitoring
   (2026-06-10): the "residual deep break to a 13k checkpoint" is

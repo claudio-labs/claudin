@@ -168,21 +168,6 @@ export function buildSettingsItems({
       });
     }
   }, {
-    id: 'narrationHistoryRedactionEnabled',
-    label: 'Narration history redaction',
-    value: globalConfig.narrationHistoryRedactionEnabled,
-    type: 'boolean' as const,
-    onChange(narrationHistoryRedactionEnabled: boolean) {
-      saveGlobalConfig(current => ({
-        ...current,
-        narrationHistoryRedactionEnabled
-      }));
-      setGlobalConfig({
-        ...getGlobalConfig(),
-        narrationHistoryRedactionEnabled
-      });
-    }
-  }, {
     id: 'showCacheStats',
     label: 'Cache stats display',
     value: globalConfig.showCacheStats,

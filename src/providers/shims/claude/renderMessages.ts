@@ -3,7 +3,6 @@ import {
   normalizeMessagesForAPI,
   stripAdvisorBlocks,
   stripCallerFieldFromAssistantMessage,
-  stripOldNarrationBlocks,
   stripOldThinkingBlocks,
   stripToolReferenceBlocksFromUserMessage,
 } from 'src/agent/messages/messages.js'
@@ -32,18 +31,17 @@ export type RenderMessagesOptions = {
   useToolSearch: boolean
   /** Whether the advisor beta goes out; without it advisor blocks are 400s. */
   advisor: boolean
-  /** The cache profile's history redactions, each AND its config switch. */
+  /** The cache profile's history redaction AND its config switch. */
   stripOldThinking: boolean
-  stripOldNarration: boolean
   /** Remove Codex item state (codex/items.ts): every provider but the Codex backend. */
   redactCodexItems: boolean
 }
 
 /** The redactions half of RenderMessagesOptions: the cache profile's history
- *  redactions, each AND its config switch, and the Codex item redaction. */
+ *  redaction AND its config switch, and the Codex item redaction. */
 export type HistoryRedactions = Pick<
   RenderMessagesOptions,
-  'stripOldThinking' | 'stripOldNarration' | 'redactCodexItems'
+  'stripOldThinking' | 'redactCodexItems'
 >
 
 export function historyRedactions(): HistoryRedactions {
@@ -54,7 +52,6 @@ export function historyRedactions(): HistoryRedactions {
     // On a session that replays Codex items the shim already drops every other
     // thinking block, so this strip would only remove the reasoning the replay needs.
     stripOldThinking: enabled && !!config.thinkingHistoryRedactionEnabled && !replaysCodexItems,
-    stripOldNarration: enabled && !!config.narrationHistoryRedactionEnabled,
     redactCodexItems: !replaysCodexItems,
   }
 }
@@ -157,18 +154,14 @@ export function renderMessagesForAPI(
     messagesForAPI = stripAdvisorBlocks(messagesForAPI)
   }
 
-  // Client-side thinking/narration history redactions. Profile-gated: under
-  // the retain cache profile they are skipped entirely — their keep windows
-  // hold the last 2 assistant turns permanently mutable, pinning the clip
-  // frontier behind them and re-billing every big tool_result at 1.0× for 2
-  // turns before it can freeze, to save only ~50-200 tokens of text. Old
-  // thinking/narration is byte-stable when never stripped, so it freezes
-  // into the cached prefix and costs 0.1× thereafter.
+  // Client-side thinking history redaction. Profile-gated: under the retain
+  // cache profile it is skipped entirely — its keep window holds the last 2
+  // assistant turns permanently mutable, pinning the clip frontier behind
+  // them and re-billing every big tool_result at 1.0× for 2 turns before it
+  // can freeze. Old thinking is byte-stable when never stripped, so it
+  // freezes into the cached prefix and costs 0.1× thereafter.
   if (options.stripOldThinking) {
     messagesForAPI = stripOldThinkingBlocks(messagesForAPI, 2)
-  }
-  if (options.stripOldNarration) {
-    messagesForAPI = stripOldNarrationBlocks(messagesForAPI, 2)
   }
 
   return { messages: messagesForAPI, mediaStripped }
@@ -185,10 +178,9 @@ export function requestClipFrontier(
   redactions: HistoryRedactions,
 ): ClipFrontier {
   return findClipFrontier(messages, {
-    // A history the render does not redact never mutates there — thinking and
-    // narration are stable and may be frozen.
+    // A history the render does not redact never mutates there — thinking is
+    // stable and may be frozen.
     thinkingIsMutable: redactions.stripOldThinking,
-    narrationIsMutable: redactions.stripOldNarration,
     // Retain profile disables the age prune → full tool_results are
     // byte-stable and may be frozen behind the marker.
     agePruneActive: Number.isFinite(getCacheProfile().keepTurns),

@@ -79,14 +79,13 @@ export type CacheProfile = {
    * Anthropic prices and the curve is flat around it; the policy clamps it
    * to 30% of the trigger on small windows. */
   reliefBandTokens: number
-  /** Whether the thinking/narration history redactions
-   * (stripOldThinkingBlocks / stripOldNarrationBlocks) run at the API
-   * boundary. Under retain they are strictly losing trades: their keep
-   * windows hold the last 2 assistant turns permanently mutable, which
-   * pins the clip frontier ~2 turns behind the tail and re-bills every
-   * big tool_result at 1.0× for 2 turns before it can freeze — to save
-   * ~50-200 tokens of narration text. (Bench: claude's `in` column is ~1
-   * token/request because it freezes immediately; ours was 19-45k.) */
+  /** Whether the thinking history redaction (stripOldThinkingBlocks) runs
+   * at the API boundary. Under retain it is a strictly losing trade: its
+   * keep window holds the last 2 assistant turns permanently mutable,
+   * which pins the clip frontier ~2 turns behind the tail and re-bills
+   * every big tool_result at 1.0× for 2 turns before it can freeze.
+   * (Bench: claude's `in` column is ~1 token/request because it freezes
+   * immediately; ours was 19-45k.) */
   historyRedactionEnabled: boolean
   /** Server-side context_management clear_tool_uses (Anthropic first-party
    * beta). Under retain it replaces the client microcompact as the
