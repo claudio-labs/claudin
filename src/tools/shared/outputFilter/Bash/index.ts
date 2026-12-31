@@ -13,6 +13,7 @@ import {
   applyPipeline,
   hasCompound,
   maybeRewrite,
+  onlyLastStepPrints,
   splitTrailingReducerPipe,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import {
@@ -201,8 +202,9 @@ export function planBashFilter(
       // `BASE | tail -N` / `BASE | cat`: tail/cat consume all stdin, so running BASE alone is
       // equivalent — strip the trailing reducer pipe and let the filter (resolved against BASE)
       // run on the full output. The marker reports actual="BASE" when it is worth its bytes.
+      // Behind a step that prints it is not: the tail is the last step's alone.
       const reducer = allowRewrite && filter ? splitTrailingReducerPipe(command) : null;
-      if (reducer) {
+      if (reducer && onlyLastStepPrints(reducer.base)) {
         return {
           effectiveCommand: reducer.base,
           filter,

@@ -880,3 +880,4 @@ The 2026-12-25..31 census found the cut on 9.6% of the Bash results, against 1.6
 |---|---|---|
 | What starts the cut | The 101st line, or 8,000 chars for diagnostics | 15,000 chars, for any output: 109 cuts. Half of the 636 were under 9,000 chars, where a cut saves less than asking again costs |
 | A directory in a variable | `S=/tmp/x; cat $S/a.log` was no read: `$S` could be anything | Judged as `cat /tmp/x/a.log`: 77 cuts with both. The read-only check and the permission decision take the same reading; what runs is the command as sent |
+| A `| tail -N` on the last step | Taken over for the whole chain: `grep '^DONE' log; grep -o '[0-9]*%' log \| tail -1` lost its first line, with no marker (about 10 results in the week) | Taken over only behind steps that print nothing (`onlyLastStepPrints`). Otherwise the command runs as sent |

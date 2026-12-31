@@ -1063,7 +1063,7 @@ A command that only shows what was asked to read — `cat`, `sed -n 10,80p`, `he
 
 ### The marker
 
-When the filter changed something, the result is wrapped as `<bash-output-filtered lines="kept/total" reduction="N%">`, plus `actual="…"` when the command was rewritten and `exit="N"` when a stripped `| tail -N` hid a failure. The wrapper is sent only when it is smaller than what the command alone would have printed — for `cmd | tail -5`, those five lines — or when it carries an exit code or a rewritten command. When it is dropped the filtered body goes out bare, unless that body is itself larger than what the command would have printed; then the wrapper stays.
+When the filter changed something, the result is wrapped as `<bash-output-filtered lines="kept/total" reduction="N%">`, plus `actual="…"` when the command was rewritten and `exit="N"` when a stripped `| tail -N` hid a failure. A `| tail -N` is stripped only when the steps before it print nothing, as in `cd src && make lint | tail -20`; behind any other step the command runs as it was sent. The wrapper is sent only when it is smaller than what the command alone would have printed — for `cmd | tail -5`, those five lines — or when it carries an exit code or a rewritten command. When it is dropped the filtered body goes out bare, unless that body is itself larger than what the command would have printed; then the wrapper stays.
 
 ---
 

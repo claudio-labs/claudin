@@ -332,6 +332,24 @@
       "source": "src/platform/preventSleep.ts",
       "find": "    release = setTimeout(killCaffeinate, RELEASE_DELAY_MS)\n",
       "replace": "    release = setTimeout(() => {}, RELEASE_DELAY_MS)\n"
+    },
+    {
+      "name": "tail: taken over whatever comes before it",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      if (reducer && onlyLastStepPrints(reducer.base)) {\n",
+      "replace": "      if (reducer) {\n"
+    },
+    {
+      "name": "tail: never taken over behind another step",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "  return steps !== null && steps.slice(0, -1).every((step) => SILENT_STEP_RE.test(step.trim()));\n",
+      "replace": "  return steps !== null && steps.length < 2;\n"
+    },
+    {
+      "name": "tail: an echo counts as silent",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "/^(?:(?:cd|export|set|source|\\.|mkdir)\\s|",
+      "replace": "/^(?:(?:cd|echo|export|set|source|\\.|mkdir)\\s|"
     }
   ]
 }
