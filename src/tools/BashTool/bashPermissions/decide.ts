@@ -14,7 +14,6 @@ import {
   getCommandSubcommandPrefix,
   splitCommand_DEPRECATED,
 } from 'src/platform/bash/commands.js'
-import { extractHeredocs } from 'src/platform/bash/heredoc.js'
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
 import { writeOutShortVariables } from 'src/platform/bash/shortVariables.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
@@ -135,6 +134,13 @@ export async function bashToolHasPermission(
 }
 
 /**
+ * A heredoc whose word is quoted (`<<'EOF'`), to the line that is only the
+ * word: the shell hands it over as it stands. `$3` is what else is on the line
+ * that opens it.
+ */
+const LITERAL_HEREDOC_RE = /(?<!<)<<-?[ \t]*(['"\\])([\w.-]+)['"]?([^\n]*)\n(?:[^\n]*\n)*?[ \t]*\2(?=\n|$)/g
+
+/**
  * What a rule or a protected path says of one of the subcommands, when `decide`
  * asked without getting to it. Its gates (a comment, a subshell, a quote the
  * splitter cannot trust) come first, and their ask is not the last word:
@@ -146,15 +152,14 @@ function ruledBehindTheAsk(
   asked: PermissionResult,
   toolPermissionContext: ToolPermissionContext,
 ): PermissionResult | undefined {
-  // For one `${a.b()}` in a heredoc body it could not set apart, the parser
-  // refuses the whole text. Each line is read on its own then.
-  const parsed = tryParseShellCommand(extractHeredocs(command).processedCommand, name => `$${name}`)
-  const texts = parsed.success ? [command] : command.split('\n')
-  const hasCd = texts.some(text => commandHasAnyCd(text))
-  const results = texts.flatMap(text => [
+  // The splitter leaves the heredocs in when it finds a `$'` anywhere, and then
+  // takes the lines of a script being written for commands, or cannot parse it.
+  const text = command.replace(LITERAL_HEREDOC_RE, '$3')
+  const hasCd = commandHasAnyCd(text)
+  const results = [
     ...splitCommand(text).map(each => bashToolCheckPermission({ command: each }, toolPermissionContext, hasCd)),
     checkPathConstraints({ command: text }, getCwd(), toolPermissionContext, hasCd),
-  ])
+  ]
   const denied = results.find(result => result.behavior === 'deny')
   if (denied !== undefined || asked.decisionReason?.type !== 'other') return denied
   return results.find(

@@ -69,19 +69,24 @@
       "replace": ""
     },
     {
-      "name": "decide: a text the parser refuses is one command",
-      "find": "parsed.success ? [command] : command.split('\\n')",
-      "replace": "parsed.success ? [command] : [command]"
+      "name": "decide: the body of a literal heredoc is commands",
+      "find": "command.replace(LITERAL_HEREDOC_RE, '$3')",
+      "replace": "command"
     },
     {
-      "name": "decide: the lines of a heredoc set apart are commands",
-      "find": "tryParseShellCommand(extractHeredocs(command).processedCommand, ",
-      "replace": "tryParseShellCommand(command, "
+      "name": "decide: the operator stays without its body, and takes a later one's word",
+      "find": "command.replace(LITERAL_HEREDOC_RE, '$3')",
+      "replace": "command.replace(LITERAL_HEREDOC_RE, \"<<'$2'$3\")"
     },
     {
-      "name": "decide: a cd in a text the parser refuses is not seen",
-      "find": "texts.some(text => commandHasAnyCd(text))",
-      "replace": "commandHasAnyCd(command)"
+      "name": "decide: a here-string opens a heredoc",
+      "find": "/(?<!<)<<-?[ \\t]*(['\"\\\\])",
+      "replace": "/<<-?[ \\t]*(['\"\\\\])"
+    },
+    {
+      "name": "decide: a cd before the path is not seen",
+      "find": "  const hasCd = commandHasAnyCd(text)\n",
+      "replace": "  const hasCd = false\n"
     },
     {
       "name": "decide: an ask rule takes over an ask that read it",

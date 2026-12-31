@@ -392,7 +392,9 @@ describe('bashToolHasPermission', () => {
     '(CMD)',
     "ls | CMD; echo 'a'#b",
     // The `$'` keeps the heredoc in the text, and the parser refuses its body.
-    "cat > a.ts <<'EOF'\n$'x' `${b.map(c => c)}`\nEOF\nCMD",
+    "node - <<'EOF'\n$'x' `${b.map(c => c)}`\nEOF\nCMD",
+    "node - <<'EOF'\n$'x'\nEOF\nCMD\ncat <<EOF\nb\nEOF",
+    "cat <<<'EOF' # note\nCMD\nEOF",
   ])('what the user ruled holds in %j', shape => {
     const decide = (command: string, rules: PermissionRules) =>
       bashToolHasPermission(
@@ -445,9 +447,10 @@ describe('bashToolHasPermission', () => {
   )
 
   test.each([
-    ['a heredoc body set apart is text', "cat > a.ts <<'EOF'\n`${b.map(c => c)}`\nrm -rf x\nEOF"],
-    ['after a cd the path is another one', "S=a; cd /tmp && cat > package.json <<'EOF'\n$'x' `${b.map(c => c)}`\nEOF"],
-  ])('%s, and no deny rule is about it', async (_, command) => {
+    ['a script being written', "cat > d.sh <<'EOF'\nIFS=$'\\n'\nrm -f \"$f\"\nEOF"],
+    ['a commit message', "git commit -F - <<'EOF'\nfix: split on $'\\n'\n\nrm of the cache is gone\nEOF"],
+    ['the path after a cd, another file', 'cd /tmp && echo x > package.json # note'],
+  ])('no deny rule is about %s', async (_, command) => {
     const result = await bashToolHasPermission(
       { command },
       makeToolUseContext(makePermissionContext({ deny: ['Bash(rm:*)', 'Edit(package.json)'] })),
