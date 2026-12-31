@@ -11,6 +11,11 @@ since 2026-07-08.
 test file must put back": what a file must restore, and why a plain local `bun test` cannot
 reproduce an ordering leak. This memory keeps what that section does not.
 
+**Since 2026-12-31 every file runs isolated** (`bun run test` is `bun test --isolate`, on Bun 1.5.0),
+in the PR, in the release and locally. A leak from one file into another, as in steps 2 and 4 and in
+most of the list below, now needs a bare `bun test a b`. What still crosses files is the disk: a
+`test:parallel` worker's config dir. Timing, PATH and toolchain causes hold as before.
+
 **How to apply:** triage, cheapest first:
 1. Compare the failure names with main's latest run (`gh run list --branch main`). The same
    names mean the failures are pre-existing (09-02: main and the PR had the same 16). If main is
@@ -111,8 +116,8 @@ reproduce an ordering leak. This memory keeps what that section does not.
   spawns it for real only in CI. Cold start took 3.9 s in PR Checks and >5 s in the release
   `validate` job of the same SHA (45f3ed94, 12-09), past bun's 5 s default
   (`runners.cover.test.ts`, 30 s since #397). Give any pwsh-spawning test a long timeout.
-- **The release run is a second full suite.** `Release (native binaries)` re-runs `bun test` in
-  its `validate` job and can go red on timing alone while PR Checks on the same SHA was green
+- **The release run is a second full suite.** `Release (native binaries)` runs `pr-checks.yml` again
+  (a serial `bun test` until 2026-12-31) in its `validate` job and can go red on timing alone while PR Checks on the same SHA was green
   (12-09: pwsh above + the useInput race in `.claudin/rules/ink-tui.md` §14). On 12-18 it went
   red on a cross-worker leak instead: 8 tests failed while PR Checks was green on `49f2ebba`.
   `resetGlobalConfigForTests` did not notify the config listeners, so activeProvider kept the
