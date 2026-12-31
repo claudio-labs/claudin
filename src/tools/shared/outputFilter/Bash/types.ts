@@ -40,6 +40,10 @@ export interface FilterSpec {
   headLines?: number;
   tailLines?: number;
   maxLines?: number;
+  /** Neither a `maxLines` nor a head/tail cut touches a body of up to this
+   * many chars, however many lines it is. Only the generic floor's one cut
+   * sets it (`ONE_CUT_ABOVE_CHARS`, floor.ts). */
+  cutAboveChars?: number;
   /** Lines a `maxLines` cut leaves where they stand instead of dropping them.
    * Only the generic floor sets it (`CLAUDIN_CAP_KEEP_PATHS`, floor.ts), and
    * being a function it is not expressible in the user-filter JSON. */

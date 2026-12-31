@@ -173,7 +173,7 @@ describe("structural (Phase 1)", () => {
     // floor's digit collapse (gone since 2026-12-01) from folding the lines
     // before the cap saw them.
     const wide = `${Array.from(
-      { length: 200 },
+      { length: 800 },
       (_, i) =>
         `line ${String.fromCharCode(97 + (i % 26)).repeat(1 + (i % 7))} of plain output`,
     ).join("\n")}\n`;

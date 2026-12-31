@@ -5,10 +5,10 @@
  * prevents idle sleep. This keeps the Mac awake during API requests and
  * tool execution so long-running operations don't get interrupted.
  *
- * One process holds the assertion from the first start to the last stop. Do
- * not restart it while work runs: an idle Mac can sleep in the instant between
- * two (10 of 14 times, 2026-12-20..24). `-w` ends it with this process, even
- * on a SIGKILL, when no cleanup handler runs.
+ * One process holds the assertion from the first start to a while after the
+ * last stop. Do not restart it while work runs: an idle Mac can sleep in the
+ * instant between two (10 of 14 times, 2026-12-20..24). `-w` ends it with this
+ * process, even on a SIGKILL, when no cleanup handler runs.
  *
  * Only runs on macOS - no-op on other platforms.
  */
@@ -19,12 +19,21 @@ import { logForDebugging } from 'src/shared/debug.js'
 let caffeinateProcess: ChildProcess | null = null
 let refCount = 0
 let cleanupRegistered = false
+let release: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * How long the hold outlives the last piece of work. The next one often comes
+ * of it: an agent ends, and the turn that reads its report starts 2.5 s later,
+ * 13 at most (64 agents, 2026-12-25..31).
+ */
+export const RELEASE_DELAY_MS = 30_000
 
 /**
  * Increment the reference count and start preventing sleep if needed.
  * Call this when starting work that should keep the Mac awake.
  */
 export function startPreventSleep(): void {
+  clearTimeout(release)
   refCount++
 
   if (refCount === 1) {
@@ -33,8 +42,8 @@ export function startPreventSleep(): void {
 }
 
 /**
- * Decrement the reference count and allow sleep if no more work is pending.
- * Call this when work completes.
+ * Decrement the reference count and, if no more work comes, allow sleep
+ * RELEASE_DELAY_MS later. Call this when work completes.
  */
 export function stopPreventSleep(): void {
   if (refCount > 0) {
@@ -42,7 +51,9 @@ export function stopPreventSleep(): void {
   }
 
   if (refCount === 0) {
-    killCaffeinate()
+    clearTimeout(release)
+    release = setTimeout(killCaffeinate, RELEASE_DELAY_MS)
+    release.unref()
   }
 }
 
@@ -61,6 +72,7 @@ export function resumePreventSleep(): void {
  * Use this for cleanup on exit.
  */
 export function forceStopPreventSleep(): void {
+  clearTimeout(release)
   refCount = 0
   killCaffeinate()
 }

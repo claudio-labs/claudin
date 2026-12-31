@@ -50,12 +50,12 @@
  * CLAUDIN_CAP_KEEP_BOUNDED of plan .claudin/plans/foamy-crafting-elephant.md).
  * big.ts has 300 distinct lines.
  *
- *  11. lane on  — the default: `sed -n 1,140p` (past the summarizer's 8k),
- *      `grep -n … | head -90`, `sed -n 1,200p` and `cat big.ts` all come back whole
+ *  11. lane on  — the default: `sed -n 1,230p` (past the cut's 15,000 chars),
+ *      `grep -n … | head -90`, `sed -n 1,260p` and `cat big.ts` all come back whole
  *      in <bash-output-read> (the lane bounds a read by chars, not lines); a Patch
  *      after the sed read applies only because every hunk matches — the lane is no
  *      read credit
- *  12. lane off — CLAUDIN_BASH_READ_LANE=0: the same `sed -n 1,140p` is cut
+ *  12. lane off — CLAUDIN_BASH_READ_LANE=0: the same `sed -n 1,230p` is cut
  *
  * Scenarios 13-18 are the three levers of perf/bash-read-lane (plan
  * .claudin/plans/foamy-twirling-turtle.md), each against its control:
@@ -230,9 +230,9 @@ const BIG_FILES: Readonly<Record<string, string>> = {
   'big.ts': `${Array.from({ length: 300 }, (_, i) => bigLine(i + 1)).join('\n')}\n`,
 }
 const bash = (command: string): Step => ({ tool: 'Bash', input: { command, description: 'Print part of big.ts' } })
-const BOUNDED_SED = bash('sed -n 1,140p big.ts')
+const BOUNDED_SED = bash('sed -n 1,230p big.ts')
 const BOUNDED_GREP = bash('grep -n "export const" big.ts | head -90')
-const PAST_CEILING = bash('sed -n 1,200p big.ts')
+const PAST_CEILING = bash('sed -n 1,260p big.ts')
 const WHOLE_CAT = bash('cat big.ts')
 const PATCH_BIG = patchStep('big.ts', bigLine(70), bigLine(70).replace('export const', 'export let'))
 const CUT_TEXT = 'lines omitted'
@@ -242,7 +242,7 @@ const holdsLines = (text: string, from: number, to: number): boolean =>
   text.includes(Array.from({ length: to - from + 1 }, (_, i) => bigLine(from + i)).join('\n'))
 
 // Scenarios 13-18: the read lane, the one cut, own writes.
-const MIXED_READ = bash('cat a.ts b.ts; sed -n 1,140p big.ts; echo ----; head -c 200 big.ts')
+const MIXED_READ = bash('cat a.ts b.ts; sed -n 1,230p big.ts; echo ----; head -c 200 big.ts')
 /** 300 lines that are no read (sed without -n), with an error on line 150. */
 const ERROR_LOG = bash("sed '150s/$/ error: boom/' big.ts")
 const ERROR_TEXT = 'error: boom'
@@ -590,14 +590,14 @@ const SCENARIOS: Scenario[] = [
       },
     ],
     expect: run => [
-      onResult(run, 0, 0, 'p1 `sed -n 1,140p` (over 8k chars) comes back whole, in <bash-output-read>, not summarized', r =>
-        !r.isError && r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 140) && !r.text.includes(CUT_TEXT) && !r.text.includes('<tool-result-summary'),
+      onResult(run, 0, 0, 'p1 `sed -n 1,230p` (over the 15,000 chars the cut starts at) comes back whole, in <bash-output-read>, not summarized', r =>
+        !r.isError && r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 230) && !r.text.includes(CUT_TEXT) && !r.text.includes('<tool-result-summary'),
       ),
       onResult(run, 0, 1, 'p1 `grep -n … | head -90` comes back whole, in <bash-output-read>', r =>
         !r.isError && r.text.includes(READ_WRAPPER) && r.text.includes(`90:${bigLine(90)}`) && r.text.includes(`45:${bigLine(45)}`) && !r.text.includes(CUT_TEXT),
       ),
-      onResult(run, 0, 2, 'p1 `sed -n 1,200p` comes back whole: the lane bounds a read by chars', r =>
-        r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 200) && !r.text.includes(CUT_TEXT),
+      onResult(run, 0, 2, 'p1 `sed -n 1,260p` comes back whole: the lane bounds a read by chars', r =>
+        r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 260) && !r.text.includes(CUT_TEXT),
       ),
       onResult(run, 0, 3, 'p1 `cat big.ts`, a whole file, comes back whole', r =>
         r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 300) && !r.text.includes(CUT_TEXT),
@@ -612,9 +612,9 @@ const SCENARIOS: Scenario[] = [
     title: 'read lane off (the control for 11)',
     env: { CLAUDIN_BASH_READ_LANE: '0' },
     files: BIG_FILES,
-    script: () => [{ prompt: 'Show the first 140 lines of big.ts.', steps: [BOUNDED_SED, DONE] }],
+    script: () => [{ prompt: 'Show the first 230 lines of big.ts.', steps: [BOUNDED_SED, DONE] }],
     expect: run => [
-      onResult(run, 0, 0, 'p1 `sed -n 1,140p` is cut, as before the rule', r =>
+      onResult(run, 0, 0, 'p1 `sed -n 1,230p` is cut, as before the rule', r =>
         r.text.includes(CUT_TEXT) && !r.text.includes(READ_WRAPPER) && !r.text.includes(bigLine(70)),
       ),
     ],
@@ -628,7 +628,7 @@ const SCENARIOS: Scenario[] = [
     script: () => [{ prompt: 'Show a.ts, b.ts and the start of big.ts.', steps: [MIXED_READ, DONE] }],
     expect: run => [
       onResult(run, 0, 0, 'p1 the mixed read comes back whole, in <bash-output-read>, not summarized', r =>
-        !r.isError && r.text.includes(READ_WRAPPER) && r.text.includes(A_BEFORE) && holdsLines(r.text, 1, 140) &&
+        !r.isError && r.text.includes(READ_WRAPPER) && r.text.includes(A_BEFORE) && holdsLines(r.text, 1, 230) &&
         !r.text.includes(CUT_TEXT) && !r.text.includes('<tool-result-summary'),
       ),
     ],

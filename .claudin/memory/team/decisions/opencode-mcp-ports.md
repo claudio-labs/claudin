@@ -4,6 +4,7 @@ description: "The 2026-11-26/27 opencode MCP round (#372): four ports and bug fi
 type: project
 scope: mcp
 impact: functional
+verified: 2026-12-31
 paths:
   - "src/mcp/client/listValidation.ts"
   - "src/mcp/client/serverOptions.ts"

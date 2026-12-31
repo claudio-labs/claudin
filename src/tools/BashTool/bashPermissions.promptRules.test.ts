@@ -161,6 +161,17 @@ describe('Bash prompt rules', () => {
     )
   })
 
+  test('a rule answers for the command as sent, not for the path its variable stands for', async () => {
+    verdicts = { ask: command => (command.includes('$S') ? MATCH : NO_MATCH) }
+    const result = await decide('S=src/tools; cat $S/tools.ts', {
+      ask: ['Bash(prompt: reading the tools)'],
+    })
+    expect(result.behavior).toBe('ask')
+    expect(reasonOf(result)).toBe(
+      'Required by Bash prompt rule: "reading the tools"',
+    )
+  })
+
   test('a deny match wins over an ask match', async () => {
     verdicts = { deny: MATCH, ask: MATCH }
     const result = await decide('git push origin main', {

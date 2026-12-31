@@ -15,6 +15,7 @@ import {
   splitCommand_DEPRECATED,
 } from 'src/platform/bash/commands.js'
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
+import { writeOutShortVariables } from 'src/platform/bash/shortVariables.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
@@ -36,7 +37,7 @@ import type {
 import { extractRules } from 'src/permissions/PermissionUpdate.js'
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js'
 import { permissionRuleValueToString } from 'src/permissions/permissionRuleParser.js'
-import { createPermissionRequestMessage } from 'src/permissions/permissions.js'
+import { createPermissionRequestMessage, getRuleByContentsForTool } from 'src/permissions/permissions.js'
 import { getPlatform } from 'src/shared/proc/platform.js'
 import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
@@ -108,11 +109,46 @@ export const MAX_SUGGESTED_RULES_FOR_COMPOUND = 5
 
 /**
  * The main implementation to check if we need to ask for user permission to call BashTool with a given input
+ *
+ * A read that names its directory in a variable (`S=/tmp/x; cat $S/a`) is
+ * judged by the path it reads. `decide` takes a command one step at a time,
+ * and there `$S` could be anything. Written out, it is allowed where the plain
+ * path is, and what the user denied for that path holds. With a rule that may
+ * be about the command as sent, that judgement stands. What runs is always the
+ * command as sent.
  */
 export async function bashToolHasPermission(
   input: z.infer<typeof BashTool.inputSchema>,
   context: ToolUseContext,
   getCommandSubcommandPrefixFn = getCommandSubcommandPrefix,
+): Promise<PermissionResult> {
+  const asSent = await decide(input, context, getCommandSubcommandPrefixFn)
+  if (asSent.behavior === 'allow' || asSent.behavior === 'deny') return asSent
+  const command = writeOutShortVariables(input.command)
+  if (command === input.command || !BashTool.isReadOnly({ command })) return asSent
+  if (hasRuleAboutTheText(context.getAppState().toolPermissionContext)) return asSent
+  const byPath = await decide({ ...input, command }, context, getCommandSubcommandPrefixFn)
+  return byPath.behavior === 'allow' ? { ...byPath, updatedInput: input } : byPath
+}
+
+/** Shell syntax, or a description for a classifier to match (`prompt:`), in the content of a rule. */
+const ABOUT_THE_TEXT_RE = /^\s*prompt:|[$=;&|<>{}]/
+
+/**
+ * Whether a deny or ask rule could match the command as sent and miss its
+ * written-out text: `Bash(cat $S/*)`, `Bash(S=*)`, `Bash(* | sh)`. A rule that
+ * only names programs and paths matches the second as well.
+ */
+function hasRuleAboutTheText(toolPermissionContext: ToolPermissionContext): boolean {
+  return (['deny', 'ask'] as const).some(behavior =>
+    [...getRuleByContentsForTool(toolPermissionContext, BashTool, behavior).keys()].some(content => ABOUT_THE_TEXT_RE.test(content)),
+  )
+}
+
+async function decide(
+  input: z.infer<typeof BashTool.inputSchema>,
+  context: ToolUseContext,
+  getCommandSubcommandPrefixFn: typeof getCommandSubcommandPrefix,
 ): Promise<PermissionResult> {
   let appState = context.getAppState()
 
@@ -319,7 +355,7 @@ export async function bashToolHasPermission(
   const commandOperatorResult = await checkCommandOperatorPermissions(
     input,
     (i: z.infer<typeof BashTool.inputSchema>) =>
-      bashToolHasPermission(i, context, getCommandSubcommandPrefixFn),
+      decide(i, context, getCommandSubcommandPrefixFn),
     { isNormalizedCdCommand, isNormalizedGitCommand },
   )
   if (commandOperatorResult.behavior !== 'passthrough') {

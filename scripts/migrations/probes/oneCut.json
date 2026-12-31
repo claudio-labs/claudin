@@ -34,14 +34,13 @@
     {
       "name": "one cut: diagnostics are never cut",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "  const cuttable = !diagnostics || (isOneCutEnabled() && rawStdout.length >= ONE_CUT_DIAGNOSTICS_CHARS);\n",
-      "replace": "  const cuttable = !diagnostics;\n"
+      "find": "  const cuttable = isOneCutEnabled() || !looksLikeDiagnostics(rawStdout);\n",
+      "replace": "  const cuttable = !looksLikeDiagnostics(rawStdout);\n"
     },
     {
-      "name": "one cut: diagnostics are cut at any length",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "  const cuttable = !diagnostics || (isOneCutEnabled() && rawStdout.length >= ONE_CUT_DIAGNOSTICS_CHARS);\n",
-      "replace": "  const cuttable = !diagnostics || isOneCutEnabled();\n"
+      "name": "one cut: diagnostics are cut at any size",
+      "find": "          cutAboveChars: ONE_CUT_ABOVE_CHARS,\n",
+      "replace": "\n"
     }
   ]
 }

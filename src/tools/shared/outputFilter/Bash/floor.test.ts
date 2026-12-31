@@ -22,7 +22,7 @@ import {
   looksLikeDiagnostics,
   looksLikeLocationList,
   MAX_KEPT_PATH_LINES,
-  ONE_CUT_DIAGNOSTICS_CHARS,
+  ONE_CUT_ABOVE_CHARS,
   ONE_CUT_HEAD_LINES,
   ONE_CUT_TAIL_LINES,
   withFloorCap,
@@ -1064,9 +1064,9 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
 
   const filter = (body: string): string =>
     applyBashFilterToStdout(body, false, planBashFilter(COMMAND, { allowRewrite: false }));
-  /** `count` log lines, adjacent ones differing by a word, with the given ones replaced. */
+  /** `count` log lines, adjacent ones differing by a word, with the given ones replaced. Wide, so no test here is spared for its size. */
   const log = (count: number, at: Record<number, string> = {}): string =>
-    `${Array.from({ length: count }, (_, i) => at[i] ?? `step ${WORDS[i % WORDS.length]} ${"·".repeat(20)} ${i}`).join("\n")}\n`;
+    `${Array.from({ length: count }, (_, i) => at[i] ?? `step ${WORDS[i % WORDS.length]} ${"·".repeat(150)} ${i}`).join("\n")}\n`;
 
   beforeEach(() => {
     savedFlag = process.env[FLAG];
@@ -1120,12 +1120,12 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
     const diagnostic = (i: number, text: string) => `src/f${i}.ts(${i},5): error TS2322: ${text}`;
     const page = (count: number, text = "Type 'string' is not assignable to type 'number'.") =>
       `${Array.from({ length: count }, (_, i) => diagnostic(i, text)).join("\n")}\n`;
-    // Past the trigger in lines, under the summarizer's threshold in chars.
+    // Over the 100 lines a cut keeps, under the chars it starts at.
     const short = page(ONE_CUT_KEPT_LINES + 50, "x");
-    expect(short.length).toBeLessThan(ONE_CUT_DIAGNOSTICS_CHARS);
+    expect(short.length).toBeLessThan(ONE_CUT_ABOVE_CHARS);
     expect(filter(short)).not.toContain("lines omitted");
     const long = page(400);
-    expect(long.length).toBeGreaterThan(ONE_CUT_DIAGNOSTICS_CHARS);
+    expect(long.length).toBeGreaterThan(ONE_CUT_ABOVE_CHARS);
     expect(filter(long)).toContain("lines omitted");
     process.env[FLAG] = "0";
     expect(filter(long)).not.toContain("lines omitted");

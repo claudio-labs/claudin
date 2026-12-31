@@ -33,7 +33,6 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [stream-json prints each assistant event twice](bugs/stream-json-duplicate-assistant-events.md) — benches dedupe by uuid
 - [Team path tests miss symlinks and case variants](bugs/team-path-symlink-case-gap.md) — they get the private carve-out
 - [Incremental bun install misses nested deps](bugs/incremental-bun-install-misses-nested-deps.md) — `bun install --force`
-- [teamMemoryShellWrites fails in any linked worktree](bugs/team-memory-shell-writes-test-fails-in-worktree.md) — team dir is the canonical checkout's; expected there
 - Pinned, not fixed: [foreign config 12-07](bugs/foreign-config-latent-bugs-pinned-2026-12-07.md) — own symlinks twice, watcher scope, /skill-doctor
 
 ## Docs
