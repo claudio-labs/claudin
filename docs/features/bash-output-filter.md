@@ -1051,7 +1051,7 @@ Most Bash output is piped, chained or from a tool with no filter above. It still
 
 - ANSI escapes stripped and runs of identical lines collapsed to one line with `(×N)`.
 - Grep-shaped output (`src/a.ts:12:…`) grouped under each file once; nothing is dropped. A line whose "path" is a bare number or a piece of JSON is not grouped.
-- Past 100 lines, the first 40 and the last 60 are kept and the middle is cut, sparing lines around errors and lines that name a file — a bare path, a `wc -l` count, an `ls -l` row, a `dir:` header. A cut that would remove fewer than 10 lines does not happen. Compiler diagnostics under 8k chars and JSON are never cut.
+- Up to 15,000 characters a result comes back whole, however many lines it is. Past that, the first 40 lines and the last 60 are kept and the middle is cut, sparing lines around errors and lines that name a file — a bare path, a `wc -l` count, an `ls -l` row, a `dir:` header. A cut that would remove fewer than 10 lines does not happen. JSON is never cut.
 
 Lines that differ only in their numbers (timestamps, rows of a listing) are **not** folded into one: they are kept as they came. A user filter can still ask for that with `collapseDigitTemplates`.
 
@@ -1059,7 +1059,7 @@ A chain mixes programs: `source .venv/bin/activate && pytest`, `du -sh src; pyth
 
 ### Reads come back whole
 
-A command that only shows what was asked to read — `cat`, `sed -n 10,80p`, `head -40 f`, `grep -n X a.ts`, `cat f | head -150`, with `echo`, `cd`, `pwd`, `test`, `ls`, `ls -la d | head -40` or the short git state between them, `2>&1` or `2>/dev/null` on any of them, and a `| head -c N` after a slice — comes back exactly as printed, in `<bash-output-read>`, up to 28k chars. `CLAUDIN_BASH_READ_LANE=0` turns that off.
+A command that only shows what was asked to read — `cat`, `sed -n 10,80p`, `head -40 f`, `grep -n X a.ts`, `cat f | head -150`, with `echo`, `cd`, `pwd`, `test`, `ls`, `ls -la d | head -40` or the short git state between them, `2>&1` or `2>/dev/null` on any of them, and a `| head -c N` after a slice — comes back exactly as printed, in `<bash-output-read>`, up to 28k chars. The directory may sit in a variable the command opens with, as in `S=/tmp/x; cat $S/a.log`, when its name has one or two letters and its value is one plain word. `CLAUDIN_BASH_READ_LANE=0` turns that off.
 
 ### The marker
 

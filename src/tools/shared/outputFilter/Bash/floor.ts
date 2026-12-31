@@ -211,9 +211,9 @@ export const KEEP_PATH_LINES: KeepLines = { test: isPathLine, max: MAX_KEPT_PATH
  * steps in one command, so in the week of 12-25 it cut 636 of 6,607 results,
  * half of them under 9k chars, and the model asked for the cut lines again
  * after 171. Replayed over the same week, 15,000 chars leaves 109 of the cuts
- * and 42 of the re-asks, for $0.70 more of output. Diagnostics, where every
- * line names another failure, had a size of their own (8,000) and share this
- * one now. The switch is read per call, so a test can set it.
+ * and 42 of the re-asks, for some $0.70 more. Diagnostics, where every line
+ * names another failure, had a size of their own (8,000) and share this one
+ * now. The switch is read per call, so a test can set it.
  */
 export function isOneCutEnabled(): boolean {
   return !isEnvDefinedFalsy(process.env.CLAUDIN_BASH_ONE_CUT);

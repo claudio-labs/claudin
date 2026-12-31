@@ -847,8 +847,8 @@ When you write a new filter (built-in or PR):
 
 v1 ran a pipeline only when a spec matched. Two layers now run around the registry, each documented at the top of its module:
 
-- **The generic floor** (`floor.ts`) — what every result gets when no spec matched: ANSI strip, identical-run collapse, one head/tail cut (40 + 60 lines, error windows spared, path lines spared up to 200) and, on what the cut left, `path:` grouping of the matches of a search with `-n` (`groupMatchLines.ts`). The cut is fenced off structured bodies, diagnostics under 8k chars, and callers that budget the result themselves.
-- **The read lane** (`readLane.ts`) — a command that only shows what the model asked to read (whole files, slices it bounded, searches of named files, glue) comes back whole in `<bash-output-read>`, up to 28k chars. A file's text is byte for byte. The matches of a search that numbers its lines are grouped by file; without `-n` a `path:12:` in the output is the file's own text.
+- **The generic floor** (`floor.ts`) — what every result gets when no spec matched: ANSI strip, identical-run collapse, one head/tail cut (40 + 60 lines, error windows spared, path lines spared up to 200) and, on what the cut left, `path:` grouping of the matches of a search with `-n` (`groupMatchLines.ts`). The cut starts past 15,000 chars (`ONE_CUT_ABOVE_CHARS`), whatever printed them, and is fenced off structured bodies and callers that budget the result themselves.
+- **The read lane** (`readLane.ts`) — a command that only shows what the model asked to read (whole files, slices it bounded, searches of named files, glue) comes back whole in `<bash-output-read>`, up to 28k chars. It reads the command with its short variables written out (`writeOutShortVariables`, `src/platform/bash/shortVariables.ts`). A file's text is byte for byte. The matches of a search that numbers its lines are grouped by file; without `-n` a `path:12:` in the output is the file's own text.
 
 The 2026-11-29..12-01 census found both cutting what they should not, and the model fetching the same thing again afterwards. What changed (`census1201.test.ts` holds one red-on-main case per item):
 
@@ -873,3 +873,10 @@ The 2026-12-07..25 census (one Mac, 8,083 Bash and 1,219 Git calls, 22.8M chars)
 | Searches in the read lane | Whole, with the path on every line | Grouped, when the command prints no file and its searches number their lines |
 
 None of it reaches a failing command, whose output still gets `ERROR_FLOOR` alone. `noise.ts` runs ahead of the pipeline and leaves no marker, and since Git and TaskOutput call the same `applyBashFilterToStdout`, it covers them too.
+
+The 2026-12-25..31 census found the cut on 9.6% of the Bash results, against 1.6% two weeks before. Opus 5.6 puts some 25 steps in one command, and one step that is no read sends the whole output to the floor. The model asked for the cut lines again after 171 of the 636 cuts. What changed (`census1231.test.ts`, `shortVariables.test.ts`), with the cuts a replay of that week leaves:
+
+| | Before | Now |
+|---|---|---|
+| What starts the cut | The 101st line, or 8,000 chars for diagnostics | 15,000 chars, for any output: 109 cuts. Half of the 636 were under 9,000 chars, where a cut saves less than asking again costs |
+| A directory in a variable | `S=/tmp/x; cat $S/a.log` was no read: `$S` could be anything | Judged as `cat /tmp/x/a.log`: 77 cuts with both. The read-only check and the permission decision take the same reading; what runs is the command as sent |
