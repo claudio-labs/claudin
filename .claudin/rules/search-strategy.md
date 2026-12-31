@@ -203,7 +203,9 @@ src/
 │                                  includeFiles, postCreationSetup, sessionLifecycle); beside
 │                                  them followWorktree (does a `cd` move the session?),
 │                                  listWorktrees and ui/ (/worktree). The moves themselves are
-│                                  sessions/enterWorktree.ts over sessions/rerootSession.ts
+│                                  sessions/enterWorktree.ts over sessions/rerootSession.ts.
+│                                  git/checkouts.ts says which checkout a path is in and its
+│                                  place in the main one: ask it, never join a root by hand
 ├── plugins/ (54)                ← plugin discovery, install, marketplace, dxt/, hooks/ (4)
 ├── memory/ (114)                ← auto-memory: memdir/ (project-local <repo>/.claudin/memory/),
 │                                  extract/, autoDream/, ui/, and instructions/ —

@@ -1,0 +1,448 @@
+{
+  "test": [
+    "src/vcs/git/checkouts.test.ts",
+    "src/agent/attachments/memory.checkouts.test.ts",
+    "src/agent/attachments/memory.worktreeCopies.test.ts",
+    "src/agent/attachments/memory.directories.test.ts",
+    "src/memory/instructions/worktreeConfig.test.ts",
+    "src/skills/loadSkillsDir.worktree.test.ts",
+    "src/skills/skillChangeDetector.test.ts",
+    "src/platform/useSkillsChange.test.tsx",
+    "src/tools/SkillTool/SkillTool.worktree.test.ts",
+    "src/tools/AgentTool/agentMemory.test.ts",
+    "src/tools/AgentTool/runAgent.test.ts",
+    "src/memory/memdir/teamMemSecretGuard.test.ts",
+    "src/memory/memdir/teamMemPrompts.test.ts",
+    "src/memory/memdir/memoryWriteNotes.test.ts",
+    "src/vcs/git/ignoredPaths.test.ts"
+  ],
+  "source": "src/vcs/git/checkouts.ts",
+  "probes": [
+    {
+      "name": "a worktree is taken for the main checkout",
+      "source": "src/vcs/git/checkouts.ts",
+      "find": "  return root === null || findCanonicalGitRoot(root) === root ? null : root\n",
+      "replace": "  return null\n"
+    },
+    {
+      "name": "a repository inside the worktree is not part of it",
+      "source": "src/vcs/git/checkouts.ts",
+      "find": "  return above === root ? null : worktreeAround(above)\n",
+      "replace": "  return null\n"
+    },
+    {
+      "name": "another repository is taken for a checkout of this one",
+      "source": "src/vcs/git/checkouts.ts",
+      "find": "const isSame = base !== null && (base === repository || findCanonicalGitRoot(base) === repository)",
+      "replace": "const isSame = base !== null"
+    },
+    {
+      "name": "a bare repository is taken for a checkout",
+      "source": "src/vcs/git/checkouts.ts",
+      "find": " || findGitRoot(main) !== main ? path",
+      "replace": " ? path"
+    },
+    {
+      "name": "a bare repository's memory matches nothing",
+      "source": "src/vcs/git/checkouts.ts",
+      "find": "const base = from === repository ? from : checkoutOf(from)",
+      "replace": "const base = checkoutOf(from)"
+    },
+    {
+      "name": "a worktree with relative links is a repository of its own",
+      "source": "src/vcs/git/git.ts",
+      "find": "        resolve(\n          worktreeGitDir,\n          readFileSync(join(worktreeGitDir, 'gitdir'), 'utf-8').trim(),\n        ),\n",
+      "replace": "        readFileSync(join(worktreeGitDir, 'gitdir'), 'utf-8').trim(),\n"
+    },
+    {
+      "name": "a path asked about before it was a worktree never is one",
+      "source": "src/vcs/git/git.ts",
+      "find": "  if (!isCheckout) resolveCanonicalRoot.cache.delete(root)\n",
+      "replace": ""
+    },
+    {
+      "name": "another checkout's rules apply to a file",
+      "source": "src/agent/attachments/memory.ts",
+      "find": "const applies = (dir: string) => !inAnotherCheckout(dir, targetDir)",
+      "replace": "const applies = (_dir: string) => true"
+    },
+    {
+      "name": "a worktree the session is not in brings no rules of its own",
+      "source": "src/agent/attachments/memory.ts",
+      "find": "(otherWorktree !== null && isWithin(dir, otherWorktree))",
+      "replace": "(otherWorktree !== null && false)"
+    },
+    {
+      "name": "the same rule attaches again from another checkout",
+      "source": "src/agent/attachments/memory.ts",
+      "find": "      if (isNew(file) && (await hasCopyAmong(inContext, file))) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "a copy that was attached does not count",
+      "source": "src/agent/attachments/memory.ts",
+      "find": "      ...(toolUseContext.loadedNestedMemoryPaths ?? []),\n",
+      "replace": ""
+    },
+    {
+      "name": "a copy that was read does not count",
+      "source": "src/agent/attachments/memory.ts",
+      "find": "      ...cacheKeys(toolUseContext.readFileState),\n",
+      "replace": ""
+    },
+    {
+      "name": "a rule the branch changed is taken for a copy",
+      "source": "src/agent/attachments/memory.ts",
+      "find": "    if (await hasSameBytesOnDisk(file, path)) return true\n",
+      "replace": "    return true\n"
+    },
+    {
+      "name": "the user's own rules stop at the session's checkout",
+      "source": "src/memory/instructions/claudemd/nestedDirectories.ts",
+      "find": "relativeAcrossCheckouts(baseDir, targetPath)",
+      "replace": "(targetPath.startsWith(baseDir + '/') ? targetPath.slice(baseDir.length + 1) : '..')"
+    },
+    {
+      "name": "a memory's paths: match in the main checkout alone",
+      "source": "src/memory/memdir/pathScopedMemories.ts",
+      "find": "relativeAcrossCheckouts(baseDir, targetPath)",
+      "replace": "(targetPath.startsWith(baseDir + '/') ? targetPath.slice(baseDir.length + 1) : '..')"
+    },
+    {
+      "name": "rules git ignores are not read in a worktree",
+      "source": "src/memory/instructions/claudemd/foreignRules.ts",
+      "find": "const sharedRulesDir = sharedConfigDir(dir, 'rules')",
+      "replace": "const sharedRulesDir: string | null = null"
+    },
+    {
+      "name": "a rule in another agent's directory comes back beside ours",
+      "source": "src/memory/instructions/claudemd/foreignRules.ts",
+      "find": "[foreign.path, ours] as const",
+      "replace": "[foreign.path, [ownRulesDir]] as const"
+    },
+    {
+      "name": "a rule in another agent's format comes back beside ours",
+      "source": "src/memory/instructions/claudemd/foreignRules.ts",
+      "find": "const own = ours.map(",
+      "replace": "const own = [ownRulesDir].map("
+    },
+    {
+      "name": "a rule from the main checkout loses what it includes",
+      "source": "src/memory/instructions/claudemd/parsing.ts",
+      "find": "  return isParentInMain && pathInWorkingPath(path, inMainCheckout(cwd))\n",
+      "replace": "  return false\n"
+    },
+    {
+      "name": "one file in the worktree hides all the main checkout has",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "  return isDirIgnored(worktree, own) || isLeftOut(worktree, join(own, ANY_FILE)) ? shared : null\n",
+      "replace": "  if (existsSync(own)) return null\n  return isDirIgnored(worktree, own) || isLeftOut(worktree, join(own, ANY_FILE)) ? shared : null\n"
+    },
+    {
+      "name": "a tracked directory brings the main checkout's too",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "  return isDirIgnored(worktree, own) || isLeftOut(worktree, join(own, ANY_FILE)) ? shared : null\n",
+      "replace": "  return shared\n"
+    },
+    {
+      "name": "what a sparse checkout left out is not read",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "  return isDirIgnored(worktree, own) || isLeftOut(worktree, join(own, ANY_FILE)) ? shared : null\n",
+      "replace": "  return isDirIgnored(worktree, own) ? shared : null\n"
+    },
+    {
+      "name": "git is asked about the directory, not a file in it",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "return isIgnored(worktree, join(dir, ANY_FILE))",
+      "replace": "return isIgnored(worktree, dir)"
+    },
+    {
+      "name": "a package is judged by the worktree's root when read",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "  const own = join(level, '.claudin', subdir)\n  const shared",
+      "replace": "  const own = join(worktree, '.claudin', subdir)\n  const shared"
+    },
+    {
+      "name": "a package is judged by the worktree's root when written",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "  const own = join(level, '.claudin', subdir)\n  return",
+      "replace": "  const own = join(worktree ?? level, '.claudin', subdir)\n  return"
+    },
+    {
+      "name": "a new agent git ignores stays in the worktree",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "isDirIgnored(worktree, own) ? inMainCheckout(own) : own",
+      "replace": "isDirIgnored(worktree, own) ? own : own"
+    },
+    {
+      "name": "a file that is in the worktree cannot be changed",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "subdir === undefined || existsSync(path)) return null",
+      "replace": "subdir === undefined) return null"
+    },
+    {
+      "name": "a file git tracks is refused with its directory",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "inMain === path || !isIgnored(worktree, path)) return null",
+      "replace": "inMain === path) return null"
+    },
+    {
+      "name": "a package's skill is sent where no session finds it",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "  if (subdir !== 'rules' && level !== worktree) return null\n",
+      "replace": ""
+    },
+    {
+      "name": "both copies of a skill are offered",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": ": files.filter(file => !isShadowed(file.filePath, path, shadowedBy))",
+      "replace": ": files"
+    },
+    {
+      "name": "the session moves and its skills do not",
+      "source": "src/sessions/rerootSession.ts",
+      "find": "  skillChangeDetector.followSession()\n",
+      "replace": ""
+    },
+    {
+      "name": "the skills found below the checkout it left stay",
+      "source": "src/sessions/rerootSession.ts",
+      "find": "  clearDynamicSkills()\n  clearRerootedCaches()\n",
+      "replace": "  clearRerootedCaches()\n"
+    },
+    {
+      "name": "the skills are not read again on the way back",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  clearSkillCaches()\n  clearCommandMemoizationCaches()\n",
+      "replace": "  clearCommandMemoizationCaches()\n"
+    },
+    {
+      "name": "the commands made of them are not either",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  clearSkillCaches()\n  clearCommandMemoizationCaches()\n",
+      "replace": "  clearSkillCaches()\n"
+    },
+    {
+      "name": "the REPL is not told",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  queueMicrotask(() => skillsChanged.emit())\n",
+      "replace": ""
+    },
+    {
+      "name": "the REPL is told in the middle of the move",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  queueMicrotask(() => skillsChanged.emit())\n",
+      "replace": "  skillsChanged.emit()\n"
+    },
+    {
+      "name": "the watcher stays on the directory it left",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  rewatch().catch(logError)\n",
+      "replace": ""
+    },
+    {
+      "name": "the main checkout's shared skills are not watched",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "    if (shared !== null) paths.push(shared)\n",
+      "replace": ""
+    },
+    {
+      "name": "the names already announced are sent again",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "function followSession(): void {\n",
+      "replace": "function followSession(): void {\n  resetSentSkillNames()\n"
+    },
+    {
+      "name": "a session resumed in its worktree offers the start directory's",
+      "source": "src/platform/useSkillsChange.ts",
+      "find": "    if (getOriginalCwd() !== getProjectRoot()) void handleChange()\n",
+      "replace": ""
+    },
+    {
+      "name": "the commands of a directory it has left are offered",
+      "source": "src/platform/useSkillsChange.ts",
+      "find": "if (cwd === getOriginalCwd()) onCommandsChange(commands)",
+      "replace": "onCommandsChange(commands)"
+    },
+    {
+      "name": "a package's skill is named from the wrong directory",
+      "source": "src/skills/loadSkillsDir.ts",
+      "find": "root: string = getOriginalCwd(),",
+      "replace": "root: string = dirname(getOriginalCwd()),"
+    },
+    {
+      "name": "an isolated agent's memory is deleted with its worktree",
+      "source": "src/tools/AgentTool/agentMemory.ts",
+      "find": "return join(inMainCheckout(getCwd()), '.claudin', dir)",
+      "replace": "return join(getCwd(), '.claudin', dir)"
+    },
+    {
+      "name": "an isolated agent may not read its own worktree",
+      "source": "src/tools/AgentTool/runAgent.ts",
+      "find": "      worktreePath !== undefined &&\n",
+      "replace": "      worktreePath === null &&\n"
+    },
+    {
+      "name": "every isolated agent gets a state of its own",
+      "source": "src/tools/AgentTool/runAgent.ts",
+      "find": "      !pathInAllowedWorkingPath(worktreePath, toolPermissionContext)\n",
+      "replace": "      true\n"
+    },
+    {
+      "name": "a secret passes into the worktree's copy of team memory",
+      "source": "src/memory/memdir/teamMemPaths.ts",
+      "find": " || inMainCheckout(resolvedPath).startsWith(teamDir)",
+      "replace": ""
+    },
+    {
+      "name": "the prompt says this git status lists a team memory",
+      "source": "src/memory/memdir/teamMemPrompts.ts",
+      "find": "fromWorktree: gitRoot !== null && inAnotherCheckout(teamDir, getOriginalCwd()) && !isTeamMemLikelyGitIgnored(gitRoot)",
+      "replace": "fromWorktree: false"
+    },
+    {
+      "name": "the prompt speaks of the main checkout for a team dir outside it",
+      "source": "src/memory/memdir/teamMemPrompts.ts",
+      "find": "fromWorktree: gitRoot !== null && inAnotherCheckout(teamDir, getOriginalCwd()) && !isTeamMemLikelyGitIgnored(gitRoot)",
+      "replace": "fromWorktree: getOriginalCwd() !== gitRoot && gitRoot !== null && !isTeamMemLikelyGitIgnored(gitRoot)"
+    },
+    {
+      "name": "a team memory is written without saying where it is",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "...hygiene, ...(place ? [place] : [])]",
+      "replace": "...hygiene]"
+    },
+    {
+      "name": "it is said of one git ignores",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "  if (isTeamMemLikelyGitIgnored(main)) return null\n",
+      "replace": ""
+    },
+    {
+      "name": "it is said of a private memory",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "team?.scope !== 'team' || main",
+      "replace": "team === null || main"
+    },
+    {
+      "name": "it is said in the main checkout, or of a team dir outside it",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": " || !inAnotherCheckout(abs, getSessionRootCwd())",
+      "replace": ""
+    },
+    {
+      "name": "Write creates a skill the worktree takes with it",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+      "find": "const placeError = newConfigFileError(fullFilePath)",
+      "replace": "const placeError = null as string | null"
+    },
+    {
+      "name": "Edit creates a skill the worktree takes with it",
+      "source": "src/tools/FileEditTool/FileEditTool.ts",
+      "find": "const placeError = newConfigFileError(fullFilePath)",
+      "replace": "const placeError = null as string | null"
+    },
+    {
+      "name": "Patch creates a skill the worktree takes with it",
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "find": "const placeError = newConfigFileError(absPath)",
+      "replace": "const placeError = null as string | null"
+    },
+    {
+      "name": "Patch moves one there",
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "find": "const placeError = newConfigFileError(movePath)",
+      "replace": "const placeError = null as string | null"
+    },
+    {
+      "name": "the /agents wizard shows a path that climbs out of the worktree",
+      "source": "src/agent/ui/agents/agentFileUtils.ts",
+      "find": "location !== 'projectSettings' || fromCwd.startsWith('..') ? path : fromCwd",
+      "replace": "location !== 'projectSettings' ? path : fromCwd"
+    },
+    {
+      "name": "/agents deletes the copy of the other checkout",
+      "source": "src/agent/ui/agents/agentFileUtils.ts",
+      "find": "    ? agent.baseDir\n",
+      "replace": "    ? getAgentDirectoryPath(agent.source)\n"
+    },
+    {
+      "name": "a file git ignores by its own name is sent where no worktree reads it",
+      "source": "src/memory/instructions/worktreeConfig.ts",
+      "find": "  if (!isDirIgnored(worktree, join(level, '.claudin', subdir))) return null\n",
+      "replace": ""
+    },
+    {
+      "name": "a file of another checkout is included without asking",
+      "source": "src/memory/instructions/claudemd/parsing.ts",
+      "find": "  return isParentInMain && ",
+      "replace": "  return "
+    },
+    {
+      "name": "the main checkout's agent runs instead of the worktree's",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": "const lastWins = subdir === 'agents' || subdir === 'output-styles'",
+      "replace": "const lastWins = false"
+    },
+    {
+      "name": "/cd drops the skills found below the directory it leaves",
+      "source": "src/sessions/rerootSession.ts",
+      "find": "  clearRerootedCaches()\n  // Re-read hooks",
+      "replace": "  clearCheckoutCaches()\n  // Re-read hooks"
+    },
+    {
+      "name": "the prompt says how to commit what git ignores",
+      "source": "src/memory/memdir/teamMemPrompts.ts",
+      "find": " && !isTeamMemLikelyGitIgnored(gitRoot)",
+      "replace": ""
+    },
+    {
+      "name": "the main checkout's command runs instead of the worktree's",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": "const lastWins = subdir === 'agents' || subdir === 'output-styles'",
+      "replace": "const lastWins = true"
+    },
+    {
+      "name": "an agent's worktree includes a file of the main checkout without asking",
+      "source": "src/memory/instructions/claudemd/parsing.ts",
+      "find": "worktreeAround(parent) === null && inAnotherCheckout",
+      "replace": "inAnotherCheckout"
+    },
+    {
+      "name": "a package's list is read as if it were the root's",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": ".map(line => atRoot(dir, line))",
+      "replace": ".map(line => line)"
+    },
+    {
+      "name": "a package's list does not reach below its own directory",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": "/\\/./.test(pattern) ? '' : '**/'",
+      "replace": "''"
+    },
+    {
+      "name": "the repository's own list is not read",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": "    .add(textOf(join(gitDirsOf(worktree).common, 'info', 'exclude')))\n",
+      "replace": ""
+    },
+    {
+      "name": "the user's list is only looked for in one place",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": "everywhere === null ? getGlobalGitignorePath() : expandPath(everywhere, worktree)",
+      "replace": "getGlobalGitignorePath()"
+    },
+    {
+      "name": "a sparse checkout that was turned off still counts",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": "  if (coreSetting(worktree, 'sparseCheckout') !== 'true') return false\n",
+      "replace": ""
+    },
+    {
+      "name": "the first line decides what a sparse checkout has",
+      "source": "src/vcs/git/ignoredPaths.ts",
+      "find": ".findLast(",
+      "replace": ".find("
+    }
+  ]
+}

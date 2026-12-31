@@ -28,6 +28,31 @@ before stays as it is.
 `CLAUDIN_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` puts the shell back in the
 project directory after every command, so no `cd` enters a worktree.
 
+## What a worktree reads and writes
+
+| | Read from | A new one goes to |
+|---|---|---|
+| rules, skills, commands, subagents, `AGENTS.md` | the worktree, as its branch has them | the worktree, and the branch's pull request |
+| rules, skills, commands and subagents whose directory git ignores | the main checkout, and the worktree for what it adds | the main checkout |
+| memory, team memory and subagents' own memory included | the main checkout | the main checkout |
+
+- A skill you edit on a branch is the one that runs there, as soon as the
+  session enters the worktree. Subagents (`.claudin/agents/`) are the
+  exception: a session keeps the ones it started with.
+- What a sparse checkout leaves out is read from the main checkout too. When a
+  branch has no commands or no subagents at all, so are those.
+- An `AGENTS.md` that git ignores is not read in a worktree.
+- A file follows the checkout it is in: a rule or a memory with
+  `paths: src/**` applies to `src/` in every worktree.
+- Write, Edit and Patch refuse to create a rule or a skill in a worktree when
+  git ignores its directory, and name the path in the main checkout. In the
+  worktree it would be deleted with it.
+- A team memory written from a worktree is in the main checkout's
+  `git status`. To send it with the branch, ask for it: it is brought to the
+  same path in the worktree, and the main checkout goes back to what git has.
+  A change left there blocks the pull that brings the merge. Until then other
+  sessions do not have a new memory, and have an edited one as it was.
+
 ## /worktree
 
 Lists the repository's worktrees with their branch, uncommitted files, distance
