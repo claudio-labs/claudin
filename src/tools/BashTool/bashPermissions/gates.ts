@@ -111,25 +111,23 @@ export async function checkCommandAndSuggestRules(
 }
 
 /**
- * Checks if a command should be auto-allowed when sandboxed.
- * Returns early if there are explicit deny/ask rules that should be respected.
- *
- * NOTE: This function should only be called when sandboxing and auto-allow are enabled.
- *
- * @param input - The bash tool input
- * @param toolPermissionContext - The permission context
- * @returns PermissionResult with:
- *   - deny/ask if explicit rule exists (exact or prefix)
- *   - allow if no explicit rules (sandbox auto-allow applies)
- *   - passthrough should not occur since we're in auto-allow mode
+ * What the user's deny and ask rules say of a command, whole or in one of its
+ * steps, or null when none speaks of it.
  */
-export function checkSandboxAutoAllow(
+export function explicitRuleDecision(
   input: z.infer<typeof BashTool.inputSchema>,
   toolPermissionContext: ToolPermissionContext,
-): PermissionResult {
+): PermissionResult | null {
   const command = input.command.trim()
 
-  // Check for explicit deny/ask rules on the full command (exact + prefix)
+  // Check for explicit deny/ask rules on the full command (exact + prefix).
+  // The exact ones apart: the prefix match rebuilds the command without its
+  // redirections, which changes the text of a compound one.
+  const exactMatch = bashToolCheckExactMatchPermission(
+    input,
+    toolPermissionContext,
+  )
+  if (exactMatch.behavior === 'deny') return exactMatch
   const { matchingDenyRules, matchingAskRules } = matchingRulesForInput(
     input,
     toolPermissionContext,
@@ -192,6 +190,7 @@ export function checkSandboxAutoAllow(
   }
 
   // Full-command ask check (after all deny sources have been exhausted)
+  if (exactMatch.behavior === 'ask') return exactMatch
   if (matchingAskRules[0] !== undefined) {
     return {
       behavior: 'ask',
@@ -202,6 +201,29 @@ export function checkSandboxAutoAllow(
       },
     }
   }
+
+  return null
+}
+
+/**
+ * Checks if a command should be auto-allowed when sandboxed.
+ * Returns early if there are explicit deny/ask rules that should be respected.
+ *
+ * NOTE: This function should only be called when sandboxing and auto-allow are enabled.
+ *
+ * @param input - The bash tool input
+ * @param toolPermissionContext - The permission context
+ * @returns PermissionResult with:
+ *   - deny/ask if explicit rule exists (exact or prefix)
+ *   - allow if no explicit rules (sandbox auto-allow applies)
+ *   - passthrough should not occur since we're in auto-allow mode
+ */
+export function checkSandboxAutoAllow(
+  input: z.infer<typeof BashTool.inputSchema>,
+  toolPermissionContext: ToolPermissionContext,
+): PermissionResult {
+  const decision = explicitRuleDecision(input, toolPermissionContext)
+  if (decision !== null) return decision
   // No explicit rules, so auto-allow with sandbox
 
   return {

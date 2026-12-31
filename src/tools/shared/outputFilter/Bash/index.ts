@@ -1,6 +1,7 @@
 import { ClaudeError } from "src/shared/errors.js";
 import { isEnvDefinedFalsy } from "src/shared/envUtils.js";
 import { logError } from "src/shared/log.js";
+import { writeOutShortVariables } from "src/platform/bash/shortVariables.js";
 import {
   ALREADY_WRAPPED_RE,
   keepLastLines,
@@ -90,8 +91,9 @@ function uncutRead(rawStdout: string, plan: PreExecPlan): ReadKind | null {
   if (plan.rewrite !== null || plan.callerBudgets === true) return null;
   // A matched spec keeps its say over a mixed read, as it had over a
   // bounded one; a pure print of files was never a spec's to cut.
-  if (plan.filter !== null && parsePureFileRead(plan.effectiveCommand) === null) return null;
-  return modelDirectedRead(plan.effectiveCommand);
+  const command = writeOutShortVariables(plan.effectiveCommand);
+  if (plan.filter !== null && parsePureFileRead(command) === null) return null;
+  return modelDirectedRead(command);
 }
 
 /**
@@ -117,7 +119,7 @@ export function overBudgetFileRead(
     () => {
       if (!READ_LANE || plan.rewrite !== null) return null;
       if (!spilled && rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS) return null;
-      const read = parsePureFileRead(plan.effectiveCommand);
+      const read = parsePureFileRead(writeOutShortVariables(plan.effectiveCommand));
       return read && !read.lists ? read.reads : null;
     },
     null,

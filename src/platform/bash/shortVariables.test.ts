@@ -14,7 +14,12 @@ describe('the short variables a command opens with, written out', () => {
     ['S=a; echo $Sx $S_x $S.txt', 'echo $Sx $S_x a.txt'],
     ['S=/tmp/x; S=/tmp/y; cat $S/a', 'cat /tmp/y/a'],
     // What it cannot take stays, with everything after it.
-    ['S=/tmp/x; T=$(date); cat $S/a', 'T=$(date); cat /tmp/x/a'],
+    ['S=/tmp/x; T="a b"; cat $S/a $T', 'T="a b"; cat /tmp/x/a $T'],
+    // A brace in quotes, or around another name, expands nothing.
+    ["S=/tmp/x; awk '{print $1}' $S/${f}.log", "awk '{print $1}' /tmp/x/${f}.log"],
+    // A no-break space is no blank to the shell: it stays, for the check to see.
+    ['S=src;\u00a0cat $S/a', '\u00a0cat src/a'],
+    ['S=/tmp/x && ls $S 2>&1 && cat $S/a &>/dev/null', 'ls /tmp/x 2>&1 && cat /tmp/x/a &>/dev/null'],
   ])('%j', (command, written) => {
     expect(writeOutShortVariables(command)).toBe(written)
   })
@@ -34,8 +39,21 @@ describe('the short variables a command opens with, written out', () => {
     ['escaped', 'S=/tmp/x; echo \\$S'],
     ['a zsh modifier', 'S=/tmp/x; echo $S:h'],
     ['a zsh subscript', 'S=/tmp/x; echo $S[1]'],
+    ['a longer name to zsh', 'S=src; cat $Sé/etc/hosts'],
+    ['the process id and a letter', 'S=/tmp/x; ls /proc/$$S'],
+    ['a value that would join another name', 'S=1; echo $x$S'],
+    ['after a tilde', 'S=/x; echo ~$S'],
     ['a default or a cut', 'S=/tmp/x; echo ${S%/*}'],
     ['a heredoc', "S=/tmp/x; cat <<'EOF'\n$S\nEOF"],
+    // bash expands it before the variables: `$Sa $Sb`.
+    ['a brace to expand', 'S=/tmp/x; echo $S{a,b}'],
+    // Quotes start over in there, so the `$S` is literal.
+    ['a command inside', `S=/tmp/x; echo "$(grep '$S' a)"`],
+    ['one in backticks', 'S=/tmp/x; echo `cat $S/a`'],
+    // `S=src && ls` goes to a shell of its own, and the `cat` finds no `S`.
+    ['a chain sent to the background', 'S=src && ls & cat $S/etc/hosts'],
+    // No blank to the shell: `\u00a0S=src` is a command, and `$S` is empty.
+    ['a blank only Unicode knows, in front', '\u00a0S=src; cat $S/etc/hosts'],
   ])('as sent: %s', (_, command) => {
     expect(writeOutShortVariables(command)).toBe(command)
   })
@@ -44,10 +62,12 @@ describe('the short variables a command opens with, written out', () => {
 describe('written out, a command prints what it printed', () => {
   const NAMES = ['S', 'W', 'SP', 'd']
   const VALUES = ['/tmp/x', 'a/b', '.', 'v1.2', 'x@y+z', 'a:b', 'k=v', '-n', 'a b', '$HOME', '*', '~/z', '']
-  const SEPARATORS = ['; ', ' && ', '\n', ';', '&&', ' ;\n ']
+  const SEPARATORS = ['; ', ' && ', '\n', ';', '&&', ' ;\n ', ' & ']
   const uses = (n: string): string[] => [
     `$${n}`, `\${${n}}`, `$${n}/f.ts`, `"$${n}/f g.ts"`, `'$${n}/lit'`, `\\$${n}`, `$${n}:h`, `$${n}[1]`, `\${${n}}x`, `$${n}x`,
     `$${n}_x`, `$${n}.txt`, `"$${n}"/a`, `a$${n}b`, `"it's $${n}"`, `$${n}-$${n}`, `\${${n}%/*}`, `"$${n}"'$${n}'"$${n}"`,
+    `\${${n}}[1]`, `$${n}{a,b}`, `{$${n},b}`, `{1\${${n}}3}`, `"{$${n}}"`, `"$(echo '$${n}')"`, `\`echo $${n}\``, `"$${n}\u00a0b"`, `$${n}é`,
+    `~$${n}`, `$?${n}`, `$1$${n}`, `$x\${${n}}`, `$#$${n}`, `$'$${n}'`, `\${${n}:-x}`, `"\\\\$${n}"`, `$${n}\\ b`,
   ]
   const { random, pick, times } = seededDraws(20261231)
 
@@ -61,10 +81,10 @@ describe('written out, a command prints what it printed', () => {
       return `${name}=${quote}${value}${quote}${pick(SEPARATORS)}`
     }).join('')
     const body = times(3, () => (random() < 0.08 ? `${pick(seen)}=again` : `printf '<%s>' ${times(3, () => pick(uses(pick(seen)))).join(' ')}`))
-    return opening + body.join('; ')
+    return pick(['', '', '', ' ', '\n', '\u00a0']) + opening + pick(['', '', '', ' ', '\u00a0']) + body.join('; ')
   }
 
-  const pairs = Array.from({ length: 2_000 }, command)
+  const pairs = Array.from({ length: 12_000 }, command)
     .map(sent => ({ sent, written: writeOutShortVariables(sent) }))
     .filter(({ sent, written }) => sent !== written)
 

@@ -5,6 +5,7 @@ import {
   splitCommand_DEPRECATED,
 } from 'src/platform/bash/commands.js'
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
+import { writeOutShortVariables } from 'src/platform/bash/shortVariables.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { isCurrentDirectoryBareGitRepo } from 'src/vcs/git/git.js'
@@ -1902,7 +1903,8 @@ export function checkReadOnlyConstraints(
   input: z.infer<typeof BashTool.inputSchema>,
   compoundCommandHasCd: boolean,
 ): PermissionResult {
-  const { command } = input
+  // `S=/tmp/x; cat $S/a` is read-only when `cat /tmp/x/a` is.
+  const command = writeOutShortVariables(input.command)
 
   // Detect if the command is not parseable and return early
   const result = tryParseShellCommand(command, env => `$${env}`)

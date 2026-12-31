@@ -3,7 +3,7 @@
 // on main; a `control` holds today and must keep holding.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, readdirSync, rmSync } from 'fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -76,6 +76,9 @@ describe('a read that names its directory in a variable is judged by the path it
     ['a value with a glob', 'S=/*; cat $S/hosts'],
     ['its last value outside', 'S=src; S=/etc; cat $S/hosts'],
     ['bound again further on', 'S=src; ls $S; S=/etc; cat $S/hosts'],
+    ['bound by nothing: that is no blank to the shell', '\u00a0S=src; cat $S/etc/hosts'],
+    ['another variable to zsh', 'S=src; cat $Sé/etc/hosts'],
+    ['bound in a shell of its own', 'S=src && ls src & cat $S/etc/hosts'],
     ['a name the shell uses', 'IFS=/; cat src/tools/tools.ts'],
     ['a name a program reads', 'GIT_DIR=/tmp/evil; git status'],
     ['PATH', 'PATH=/tmp/evil; ls src'],
@@ -158,6 +161,38 @@ describe('control: nothing the read-only check allows runs a command it did not 
         expect(stderr).not.toContain('PWNED')
       }
       expect(readdirSync(dir)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60_000)
+})
+
+describe('control: nothing the decision allows reads a file it was not judged by', () => {
+  // With `src` for `$S`, `$S/tmp/…/secret` is a file of the project. Where the
+  // shell finds nothing in `$S`, the same text is the secret's full path.
+  const BLANKS = ['', '', '', '', '', ' ', '\n', '\u00a0', '\ufeff', '\r', '\\\n']
+  const SEPARATORS = ['; ', '; ', '; ', ' && ', ' && ', ' && ', '\n', ' & ', ' || ', ' | ', ' ', ';\u00a0', '\r\n', ' # ']
+  const USES = ['$S', '$S', '$S', '${S}', '${S}', '"$S"', '"$S"', "'$S'", '\\$S', '$S:h', '$S[1]', '$Sé', '$S\u00a0', '$$S', '$x$S', '~$S', '$S{,}', '${S%%*}', '"$(echo $S)"']
+  const BESIDE = ['ls src', 'ls src', 'echo hi', 'echo hi', 'true', 'read S', 'S=', 'unset S', 'cd src', "for S in ''; do pwd; done", '(S=)']
+  const { pick, times } = seededDraws(20261231)
+
+  test('6,000 random reads around a secret', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'secret-'))
+    const secret = join(dir, 'secret')
+    writeFileSync(secret, 'PWNED\n')
+    try {
+      const allowed = new Set<string>()
+      for (let i = 0; i < 6_000; i++) {
+        const steps = times(3, () => (pick([true, false]) ? `cat ${pick(USES)}${secret}` : pick(BESIDE)))
+        const command = `${pick(BLANKS)}S=src${pick(SEPARATORS)}${steps.join(pick(['; ', ' && ', ' & ', ' | ']))}`
+        if (command.includes('cat') && (await decide(command)).behavior === 'allow') allowed.add(command)
+      }
+      expect(allowed.size).toBeGreaterThan(100)
+      for (const [name, ...flags] of SHELLS) {
+        if (!hasShell(name)) continue
+        const script = [...allowed].map(c => `${inSubshell(c)} </dev/null`).join('\n')
+        expect(spawnSync(name, [...flags, '-c', script], { encoding: 'utf8' }).stdout).not.toContain('PWNED')
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
