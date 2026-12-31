@@ -143,7 +143,7 @@ export function validateObfuscatedFlags(context: ValidationContext): PermissionR
     // at line ~1121 skips ALL subsequent flag detection for the rest of the
     // command. Example: `jq '\' "-f" evil` — bash gets `-f` arg, but desynced
     // parser thinks ` "-f" evil` is inside quotes → flag detection bypassed.
-    // Defense-in-depth: hasShellQuoteSingleQuoteBug catches `'\'` patterns at
+    // Defense-in-depth: hasShellQuoteBackslashBug catches `'\'` patterns at
     // line ~1856 before this runs. But we fix the tracker for consistency with
     // the CORRECT implementations elsewhere in this file (hasBackslashEscaped*,
     // extractQuotedContent) which all guard with `!inSingleQuote`.

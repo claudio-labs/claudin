@@ -8,6 +8,7 @@ import type { PermissionResult } from 'src/permissions/PermissionResult.js'
 import { BASH_SECURITY_CHECK_IDS } from 'src/tools/BashTool/bashSecurity/checkIds.js'
 import type { ValidationContext } from 'src/tools/BashTool/bashSecurity/context.js'
 import {
+  blankQuotedBrackets,
   hasMalformedTokens,
   tryParseShellCommand,
 } from 'src/platform/bash/shellQuote.js'
@@ -237,7 +238,7 @@ export function validateProcEnvironAccess(
 export function validateMalformedTokenInjection(
   context: ValidationContext,
 ): PermissionResult {
-  const { originalCommand } = context
+  const originalCommand = blankQuotedBrackets(context.originalCommand)
 
   const parseResult = tryParseShellCommand(originalCommand)
   if (!parseResult.success) {

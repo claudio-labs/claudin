@@ -21,7 +21,7 @@
   "probes": [
     {
       "name": "filter: a pure read goes through the floor again instead of passing through",
-      "find": "  return modelDirectedRead(plan.effectiveCommand);\n",
+      "find": "  return modelDirectedRead(command);\n",
       "replace": "  return null;\n"
     },
     {
@@ -31,8 +31,8 @@
     },
     {
       "name": "filter: the read lane takes pure reads only",
-      "find": "  return modelDirectedRead(plan.effectiveCommand);\n",
-      "replace": "  return parsePureFileRead(plan.effectiveCommand) === null ? null : \"files\";\n"
+      "find": "  return modelDirectedRead(command);\n",
+      "replace": "  return parsePureFileRead(command) === null ? null : \"files\";\n"
     },
     {
       "name": "filter: a caller that budgets its result gets a lane read",
@@ -909,7 +909,7 @@
     },
     {
       "name": "filter: a matched spec is overruled by a mixed read",
-      "find": "  if (plan.filter !== null && parsePureFileRead(plan.effectiveCommand) === null) return null;\n",
+      "find": "  if (plan.filter !== null && parsePureFileRead(command) === null) return null;\n",
       "replace": "\n"
     },
     {

@@ -203,19 +203,17 @@ export const KEEP_PATH_LINES: KeepLines = { test: isPathLine, max: MAX_KEPT_PATH
  * lost half its lines, and a read that slipped past the cap was cut again
  * downstream. Now the cap is the only cut — later, gentler, with
  * the summarizer's error windows; the summarizer itself no longer cuts at all
- * (2026-10-10). Diagnostics, which the cap never touched, take it past
- * ONE_CUT_DIAGNOSTICS_CHARS, where the summarizer used to cut them.
+ * (2026-10-10).
  *
- * The cut keeps the summarizer's 40 head and 60 tail lines and takes only what
- * lies between, so there is no trigger of its own. Sized on the recorded
- * corpus (`scripts/bench/tokens/measure-bash-cap-sizing.test.ts`, "one cut",
- * 2026-10-09): over 60 days it cuts 60 non-read results where the cap cut 180,
- * and removes 0.6% of their chars where the cap removed 2.9% — a fifth of the
- * cap's saving, on output the model re-read or re-ran after 20% of the cuts
- * (`cut-refetch-census.ts`). In the session A/B on top of the read lane
- * (2026-10-09, N=5) it cost −4% on Sonnet 5.5 and +1% on Opus 5.5, both
- * inside the noise, with tool-result chars +5%. Read per call, so a test can
- * set it.
+ * It keeps the summarizer's 40 head and 60 tail lines and takes what lies
+ * between, past ONE_CUT_ABOVE_CHARS and only there. Until 2026-12-31 the 101st
+ * line was the trigger, and it fell on the wrong output: Opus 5.6 puts some 25
+ * steps in one command, so in the week of 12-25 it cut 636 of 6,607 results,
+ * half of them under 9k chars, and the model asked for the cut lines again
+ * after 171. Replayed over the same week, 15,000 chars leaves 109 of the cuts
+ * and 42 of the re-asks, for some $0.70 more. Diagnostics, where every line
+ * names another failure, had a size of their own (8,000) and share this one
+ * now. The switch is read per call, so a test can set it.
  */
 export function isOneCutEnabled(): boolean {
   return !isEnvDefinedFalsy(process.env.CLAUDIN_BASH_ONE_CUT);
@@ -223,8 +221,8 @@ export function isOneCutEnabled(): boolean {
 
 export const ONE_CUT_HEAD_LINES = 40;
 export const ONE_CUT_TAIL_LINES = 60;
-/** The summarizer's Bash threshold, which diagnostics were cut at before the one cut took its place. */
-export const ONE_CUT_DIAGNOSTICS_CHARS = 8_000;
+/** Up to this many chars a result comes back whole, whatever printed it. */
+export const ONE_CUT_ABOVE_CHARS = 15_000;
 
 /**
  * The most lines a bounded read could declare, and print, and still come back
@@ -304,10 +302,10 @@ export function looksLikeLocationList(text: string): boolean {
 /**
  * Whether the body reads as compiler or linter diagnostics.
  *
- * The only body-level veto the CAP has: a diagnostic list is precisely the
- * output where the line that mattered is as likely to be the 40th as the 1st
- * or the 98th, and where the model cannot recover what was cut without
- * re-running the build.
+ * The only body-level veto the old CAP has, where the one cut goes by size: a
+ * diagnostic list is precisely the output where the line that mattered is as
+ * likely to be the 40th as the 1st or the 98th, and where the model cannot
+ * recover what was cut without re-running the build.
  */
 export function looksLikeDiagnostics(text: string): boolean {
   return majorityOfLines(text, DIAGNOSTIC_RE);
@@ -384,12 +382,13 @@ export function withGenericFloor(
   };
 }
 
-/** The floor's cut as spec fields: the one cut's 40+60 with its error windows, or the 60-line cap it replaced, and the path spare. */
-function floorCut(): Pick<FilterSpec, "maxLines" | "headLines" | "tailLines" | "spareErrors" | "keepLines"> {
+/** The floor's cut as spec fields: the one cut's size, its 40+60 and its error windows, or the 60-line cap it replaced, and the path spare. */
+function floorCut(): Pick<FilterSpec, "maxLines" | "cutAboveChars" | "headLines" | "tailLines" | "spareErrors" | "keepLines"> {
   return {
     ...(isOneCutEnabled()
       ? {
           maxLines: ONE_CUT_HEAD_LINES + ONE_CUT_TAIL_LINES,
+          cutAboveChars: ONE_CUT_ABOVE_CHARS,
           headLines: ONE_CUT_HEAD_LINES,
           tailLines: ONE_CUT_TAIL_LINES,
           spareErrors: true,

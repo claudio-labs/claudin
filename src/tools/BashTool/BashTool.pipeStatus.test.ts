@@ -137,3 +137,24 @@ describe('controls', () => {
     await expect(BashTool.call({ command: 'false | true; exit 3' }, context())).rejects.toMatchObject({ code: 3 })
   }, T)
 })
+
+describe('census 12-31: a `| tail` on the last step of a chain', () => {
+  test('runs as sent: what the step before it prints is kept, and a failure in front of the tail is still told', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tail-chain-'))
+    try {
+      const log = join(dir, 'run.log')
+      writeFileSync(log, 'DONE 3 failed\n97%\n98%\n')
+      const found = await call(`grep '^DONE' ${log}; grep '%' ${log} | tail -1`)
+      expect(found.stdout.trim()).toBe('DONE 3 failed\n98%')
+      expect(found.hiddenExit).toBeUndefined()
+
+      const failing = `grep '%' ${join(dir, 'missing.log')} | tail -1`
+      const [alone, chained] = [await call(failing), await call(`grep '^DONE' ${log}; ${failing}`)]
+      expect(alone.hiddenExit?.code).toBe(2)
+      expect(chained.hiddenExit).toEqual(alone.hiddenExit)
+      expect(chained.stdout).toContain('DONE 3 failed')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, T)
+})

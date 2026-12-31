@@ -135,13 +135,15 @@ describe("F4 the path keep does not keep `ls -l` rows or directory headers", () 
   // agent-ae3946f9#644, 2026-12-01: cut mid-listing, then listed again twice.
   const cmd =
     "cd /home/viudes/projects/onekey; ls -la .claudin; echo ---; ls -la app-monorepo | tail -n +40; echo ---; ls -la app-modules firmware-pro firmware-classic1s; echo ---; ls -la firmware-updater-web/.github; echo ---; ls -la app-monorepo/.github app-monorepo/.husky app-monorepo/.agents app-monorepo/.claude app-monorepo/.codex app-monorepo/.cursor app-monorepo/.skillshare app-monorepo/.yarn";
+  // Long names, so that neither listing is spared for its size.
+  const LONG = "-of-a-long-name".repeat(6);
   const row = (name: string, i: number) =>
     `${i % 3 ? "-rw-r--r--" : "drwxr-xr-x"} 1 viudes viudes ${String(100 + i * 37).padStart(7)} Dec  1 17:21 ${name}`;
   const dir = (d: string, n: number) =>
     [
       `${d}:`,
       `total ${n * 4}`,
-      ...Array.from({ length: n }, (_, i) => row(`${d.split("/").pop()}-entry-${String.fromCharCode(97 + (i % 26))}${i}`, i)),
+      ...Array.from({ length: n }, (_, i) => row(`${d.split("/").pop()}-entry-${String.fromCharCode(97 + (i % 26))}${i}${LONG}`, i)),
     ].join("\n");
   const raw =
     [dir(".claudin", 4), "---", dir("app-modules", 40), "", dir("firmware-pro", 40), "", dir("firmware-classic1s", 40), "---", dir("app-monorepo/.github", 20)].join("\n") + "\n";
@@ -156,22 +158,25 @@ describe("F4 the path keep does not keep `ls -l` rows or directory headers", () 
   });
 
   test("F4 control: a listing of bare paths keeps every path", () => {
-    const paths = Array.from({ length: 160 }, (_, i) => `src/area${i}/module${String.fromCharCode(97 + (i % 26))}.ts`).join("\n") + "\n";
+    const paths = Array.from({ length: 160 }, (_, i) => `src/area${i}/module${String.fromCharCode(97 + (i % 26))}${LONG}.ts`).join("\n") + "\n";
     const out = run("git ls-files; echo ---; git status --short | head", paths);
-    expect(out).toContain("src/area80/modulec.ts");
+    expect(out).toContain("src/area80/modulec-of-a-long-name");
   });
 });
 
 describe("F5 the cap cuts whatever is over, with no slack", () => {
+  // Wide, so that neither is spared for its size.
+  const WIDE = "a row ".repeat(25);
+
   test("census 12-01 F5: 103 lines are not cut to 100 plus a notice", () => {
-    const raw = prose(103);
+    const raw = prose(103, WIDE);
     const out = run("python3 scripts/report.py", raw);
     expect(out).not.toContain("lines omitted");
     for (const line of linesOf(raw)) expect(out).toContain(line);
   });
 
   test("F5 control: 400 lines are still cut", () => {
-    expect(run("python3 scripts/report.py", prose(400))).toContain("lines omitted");
+    expect(run("python3 scripts/report.py", prose(400, WIDE))).toContain("lines omitted");
   });
 });
 

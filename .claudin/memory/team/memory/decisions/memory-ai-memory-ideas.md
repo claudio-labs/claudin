@@ -4,6 +4,7 @@ description: Six ai-memory ideas adopted 2026-10-16 (index fit, trust note, shel
 type: project
 scope: memory (memdir, instructions, autoDream, permissions)
 impact: functional
+verified: 2026-12-31
 paths:
   - "src/memory/memdir/memdir.ts"
   - "src/memory/memdir/memoryAudit.ts"

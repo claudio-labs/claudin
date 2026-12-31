@@ -1,0 +1,359 @@
+{
+  "test": [
+    "src/tools/shared/outputFilter/Bash/census1231.test.ts",
+    "src/tools/BashTool/readsByPath.test.ts",
+    "src/tools/BashTool/bashPermissions.promptRules.test.ts",
+    "src/platform/bash/shortVariables.test.ts",
+    "src/tools/GitTool/readOnly.test.ts",
+    "src/agent/repl/hooks/useReplLifecycle.test.tsx",
+    "src/platform/preventSleep.test.ts",
+    "src/tools/WaitForTool/WaitForTool.then.test.ts"
+  ],
+  "source": "src/platform/bash/shortVariables.ts",
+  "probes": [
+    {
+      "name": "cut: every size is cut",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "          cutAboveChars: ONE_CUT_ABOVE_CHARS,\n",
+      "replace": "\n"
+    },
+    {
+      "name": "cut: the limit is a char lower",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "lines.join(\"\\n\").length <= filter.cutAboveChars",
+      "replace": "lines.join(\"\\n\").length < filter.cutAboveChars"
+    },
+    {
+      "name": "cut: what fits still takes the head/tail cut",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "} else if (!fits && (filter.headLines || filter.tailLines)) {",
+      "replace": "} else if (filter.headLines || filter.tailLines) {"
+    },
+    {
+      "name": "cut: a line less at the head",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "          headLines: ONE_CUT_HEAD_LINES,\n",
+      "replace": "          headLines: ONE_CUT_HEAD_LINES - 1,\n"
+    },
+    {
+      "name": "cut: a line less at the tail",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "          tailLines: ONE_CUT_TAIL_LINES,\n",
+      "replace": "          tailLines: ONE_CUT_TAIL_LINES - 1,\n"
+    },
+    {
+      "name": "cut: the errors in the middle go",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "          spareErrors: true,\n",
+      "replace": "\n"
+    },
+    {
+      "name": "cut: du loses its own",
+      "source": "src/tools/shared/outputFilter/Bash/filters/system.ts",
+      "find": "  stripLinesMatching: [DU_DEEP_NOISE],\n  maxLines: 60,\n  headLines: 30,\n  tailLines: 30,\n",
+      "replace": "  stripLinesMatching: [DU_DEEP_NOISE],\n"
+    },
+    {
+      "name": "lane: a read is known by the command as sent",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "  const command = writeOutShortVariables(plan.effectiveCommand);\n",
+      "replace": "  const command = plan.effectiveCommand;\n"
+    },
+    {
+      "name": "lane: a long read is known by the command as sent",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "parsePureFileRead(writeOutShortVariables(plan.effectiveCommand))",
+      "replace": "parsePureFileRead(plan.effectiveCommand)"
+    },
+    {
+      "name": "lane: any command is a read",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "  return modelDirectedRead(command);\n",
+      "replace": "  return modelDirectedRead(command) ?? \"files\";\n"
+    },
+    {
+      "name": "names: any length",
+      "find": "/^[ \\t\\n]*([A-Za-z]{1,2})=(",
+      "replace": "/^[ \\t\\n]*([A-Za-z_]+)=("
+    },
+    {
+      "name": "names: a no-break space is a blank",
+      "find": "/^[ \\t\\n]*([A-Za-z]{1,2})=(",
+      "replace": "/^\\s*([A-Za-z]{1,2})=("
+    },
+    {
+      "name": "names: a flag is one",
+      "find": "/(?<![\\w-])[A-Za-z]{1,2}(?!\\w)/g",
+      "replace": "/(?<!\\w)[A-Za-z]{1,2}(?!\\w)/g"
+    },
+    {
+      "name": "names: one left over is ignored",
+      "find": "  for (const [name] of written.matchAll(BARE_NAME_RE)) if (values.has(name)) return command\n",
+      "replace": "\n"
+    },
+    {
+      "name": "values: any value",
+      "find": "    if (!opening || !value || !PLAIN_WORD_RE.test(value)) break\n",
+      "replace": "    if (!opening || !value) break\n"
+    },
+    {
+      "name": "uses: what zsh reads after the name is ignored",
+      "find": "(?![\\w:[\\u0080-\\uffff])",
+      "replace": "(?!\\w)"
+    },
+    {
+      "name": "uses: what comes before the `$` is ignored",
+      "find": "(?<!\\$[\\w#]*|~)",
+      "replace": ""
+    },
+    {
+      "name": "uses: an escaped `$` expands",
+      "find": "    if (char === '\\\\' && quote !== \"'\") {\n",
+      "replace": "    if (char === '\\\\' && quote !== \"'\" && text[i + 1] !== '$') {\n"
+    },
+    {
+      "name": "uses: single quotes expand",
+      "find": "    else if (char === '$' && quote !== \"'\") {\n",
+      "replace": "    else if (char === '$') {\n"
+    },
+    {
+      "name": "order: a command inside is read as text",
+      "find": "    else if (quote !== \"'\" && matchesAt(COMMAND_INSIDE_RE, text, i)) return null\n",
+      "replace": "\n"
+    },
+    {
+      "name": "order: a heredoc is written into",
+      "find": "/<<|(?<!\\$)\\{|",
+      "replace": "/(?<!\\$)\\{|"
+    },
+    {
+      "name": "order: a brace is written into",
+      "find": "/<<|(?<!\\$)\\{|",
+      "replace": "/<<|"
+    },
+    {
+      "name": "order: a chain in the background binds the names",
+      "find": "|(?<![&<>])&(?![&>])/y",
+      "replace": "/y"
+    },
+    {
+      "name": "order: `2>&1` and `&>` count as the background",
+      "find": "|(?<![&<>])&(?![&>])/y",
+      "replace": "|(?<!&)&(?!&)/y"
+    },
+    {
+      "name": "read-only: the command as sent",
+      "source": "src/tools/BashTool/readOnlyValidation.ts",
+      "find": "  const command = writeOutShortVariables(input.command)\n",
+      "replace": "  const command = input.command\n"
+    },
+    {
+      "name": "permission: an ask as sent is final",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "  if (asSent.behavior === 'allow' || asSent.behavior === 'deny') return asSent\n",
+      "replace": "  if (asSent.behavior !== undefined) return asSent\n"
+    },
+    {
+      "name": "permission: what does more than read is judged by its path",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": " || !BashTool.isReadOnly({ command })",
+      "replace": ""
+    },
+    {
+      "name": "permission: rules about the command as sent are overruled",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "  if (hasRuleAboutTheText(context.getAppState().toolPermissionContext)) return asSent\n",
+      "replace": "\n"
+    },
+    {
+      "name": "permission: a prompt rule is overruled",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "/^\\s*prompt:|[$=;&|<>{}]/",
+      "replace": "/[$=;&|<>{}]/"
+    },
+    {
+      "name": "permission: the path's own refusal is dropped",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "{ ...byPath, updatedInput: input } : byPath\n",
+      "replace": "{ ...byPath, updatedInput: input } : asSent\n"
+    },
+    {
+      "name": "permission: the written-out command is what runs",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "{ ...byPath, updatedInput: input } : byPath\n",
+      "replace": "byPath : byPath\n"
+    },
+    {
+      "name": "syntax: a word shell-quote splits passes for a plain one",
+      "source": "src/tools/BashTool/bashSecurity/validators/injection.ts",
+      "find": "  if (hasMalformedTokens(originalCommand, parsed)) {\n",
+      "replace": "  if (originalCommand === '' && hasMalformedTokens(originalCommand, parsed)) {\n"
+    },
+    {
+      "name": "syntax: a bracket in quotes counts again",
+      "source": "src/tools/BashTool/bashSecurity/validators/injection.ts",
+      "find": "  const originalCommand = blankQuotedBrackets(context.originalCommand)\n",
+      "replace": "  const originalCommand = context.originalCommand\n"
+    },
+    {
+      "name": "syntax: an escaped one in quotes counts again",
+      "source": "src/platform/bash/shellQuote.ts",
+      "find": "piece.replace(/[(){}[\\]]/g, '_')",
+      "replace": "piece.replace(/(?<!\\\\)[(){}[\\]]/g, '_')"
+    },
+    {
+      "name": "syntax: a bracket outside quotes stops counting",
+      "source": "src/platform/bash/shellQuote.ts",
+      "find": "command.replace(ESCAPE_OR_QUOTED_RE, piece =>",
+      "replace": "command.replace(/[\\s\\S]+/g, piece =>"
+    },
+    {
+      "name": "/dev/null: a name that starts like it is taken for it",
+      "source": "src/tools/BashTool/bashSecurity/context.ts",
+      "find": ".replace(/[012]?\\s*>\\s*\\/dev\\/null(?=[\\s;&|]|$)/g, '')",
+      "replace": ".replace(/[012]?\\s*>\\s*\\/dev\\/null/g, '')"
+    },
+    {
+      "name": "/dev/null: a `;` after it hides it again",
+      "source": "src/tools/BashTool/bashSecurity/context.ts",
+      "find": ".replace(/[012]?\\s*>\\s*\\/dev\\/null(?=[\\s;&|]|$)/g, '')",
+      "replace": ".replace(/[012]?\\s*>\\s*\\/dev\\/null(?=\\s|$)/g, '')"
+    },
+    {
+      "name": "/dev/null: a `;` after 2>&1 hides it again",
+      "source": "src/tools/BashTool/bashSecurity/context.ts",
+      "find": ".replace(/\\s+2\\s*>&\\s*1(?=[\\s;&|]|$)/g, '')",
+      "replace": ".replace(/\\s+2\\s*>&\\s*1(?=\\s|$)/g, '')"
+    },
+    {
+      "name": "cd: /dev/null counts as a file written after it",
+      "source": "src/tools/BashTool/pathValidation.ts",
+      "find": "  const redirections = allRedirections.filter(({ target }) => target !== '/dev/null')\n",
+      "replace": "  const redirections = allRedirections\n"
+    },
+    {
+      "name": "cd: a write after it is let through",
+      "source": "src/tools/BashTool/pathValidation.ts",
+      "find": "  if (compoundCommandHasCd && redirections.length > 0) {\n",
+      "replace": "  if (compoundCommandHasCd && redirections.length > 99) {\n"
+    },
+    {
+      "name": "$: one the shell expands is let through",
+      "source": "src/tools/BashTool/readOnlyValidation.ts",
+      "find": "    if (EXPANDABLE_DOLLAR_RE.test(token)) {\n",
+      "replace": "    if (token === '$') {\n"
+    },
+    {
+      "name": "$: the end of a pattern is a variable again",
+      "source": "src/tools/BashTool/readOnlyValidation.ts",
+      "find": "    if (EXPANDABLE_DOLLAR_RE.test(token)) {\n",
+      "replace": "    if (token.includes('$')) {\n"
+    },
+    {
+      "name": "canary: one read clears the whole command",
+      "source": "src/tools/BashTool/readOnlyValidation.ts",
+      "find": "  const allSubcommandsReadOnly = splitCommand_DEPRECATED(command).every(\n",
+      "replace": "  const allSubcommandsReadOnly = splitCommand_DEPRECATED(command).some(\n"
+    },
+    {
+      "name": "canary: the safety check is skipped",
+      "source": "src/tools/BashTool/readOnlyValidation.ts",
+      "find": "  if (bashCommandIsSafe_DEPRECATED(command).behavior !== 'passthrough') {\n",
+      "replace": "  if (command === '') {\n"
+    },
+    {
+      "name": "awake: an agent after the turn does not hold it",
+      "source": "src/agent/repl/hooks/useReplLifecycle.ts",
+      "find": "    if ((isLoading || agentsRunning) &&",
+      "replace": "    if (isLoading &&"
+    },
+    {
+      "name": "awake: a turn does not hold it",
+      "source": "src/agent/repl/hooks/useReplLifecycle.ts",
+      "find": "    if ((isLoading || agentsRunning) &&",
+      "replace": "    if (agentsRunning &&"
+    },
+    {
+      "name": "awake: a finished agent holds it",
+      "source": "src/agent/repl/hooks/useReplLifecycle.ts",
+      "find": "task.type === 'local_agent' && task.status === 'running'",
+      "replace": "task.type === 'local_agent'"
+    },
+    {
+      "name": "awake: a command in the background holds it",
+      "source": "src/agent/repl/hooks/useReplLifecycle.ts",
+      "find": "task.type === 'local_agent' && task.status === 'running'",
+      "replace": "task.status === 'running'"
+    },
+    {
+      "name": "awake: a question left for the user holds it",
+      "source": "src/agent/repl/hooks/useReplLifecycle.ts",
+      "find": "agentsRunning) && !isWaitingForApproval &&",
+      "replace": "agentsRunning) &&"
+    },
+    {
+      "name": "awake: it lets go with the last piece of work",
+      "source": "src/platform/preventSleep.ts",
+      "find": "    release = setTimeout(killCaffeinate, RELEASE_DELAY_MS)\n",
+      "replace": "    killCaffeinate()\n    release = setTimeout(killCaffeinate, RELEASE_DELAY_MS)\n"
+    },
+    {
+      "name": "awake: the next turn does not call off the release",
+      "source": "src/platform/preventSleep.ts",
+      "find": "  clearTimeout(release)\n  refCount++\n",
+      "replace": "  refCount++\n"
+    },
+    {
+      "name": "awake: it never lets go",
+      "source": "src/platform/preventSleep.ts",
+      "find": "    release = setTimeout(killCaffeinate, RELEASE_DELAY_MS)\n",
+      "replace": "    release = setTimeout(() => {}, RELEASE_DELAY_MS)\n"
+    },
+    {
+      "name": "tail: taken over whatever comes before it",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      if (reducer && onlyLastStepPrints(reducer.base)) {\n",
+      "replace": "      if (reducer) {\n"
+    },
+    {
+      "name": "tail: never taken over behind another step",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "  return steps !== null && steps.slice(0, -1).every((step) => SILENT_STEP_RE.test(step.trim()));\n",
+      "replace": "  return steps !== null && steps.length < 2;\n"
+    },
+    {
+      "name": "tail: an echo counts as silent",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "/^(?:(?:cd|export|set|source|\\.|mkdir)\\s|",
+      "replace": "/^(?:(?:cd|echo|export|set|source|\\.|mkdir)\\s|"
+    },
+    {
+      "name": "growth: a value may double without end",
+      "find": "        if (out.length > text.length + MAX_GROWTH_CHARS) return null\n",
+      "replace": "\n"
+    },
+    {
+      "name": "wait: no room for what the commands print",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  maxResultSizeChars: 50_000,\n",
+      "replace": "  maxResultSizeChars: 10_000,\n"
+    },
+    {
+      "name": "permission: a deny rule about the text is overruled",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "(['deny', 'ask'] as const)",
+      "replace": "(['ask'] as const)"
+    },
+    {
+      "name": "order: a line continuation is written into",
+      "find": "      if (text[i + 1] === '\\n') return null\n",
+      "replace": "\n"
+    },
+    {
+      "name": "syntax: an escaped backslash before a quote is no matter",
+      "source": "src/platform/bash/shellQuote.ts",
+      "find": "        command.includes(after, i + 3)\n",
+      "replace": "        command.length < 0\n"
+    }
+  ]
+}

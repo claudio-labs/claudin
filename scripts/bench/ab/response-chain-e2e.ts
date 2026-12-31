@@ -120,6 +120,13 @@
  *      `grep --include=*.ts` run without asking it; a `git grep -O<program>` is
  *      asked about, comes back denied, and its program does not run
  *
+ * Scenario 25 is the reads of perf/bash-cuts-and-verdicts (shortVariables.ts),
+ * under the default mode and under auto with that same classifier:
+ *  25. `S=src; cat $S/one.ts "$S/two.ts"` runs unasked and prints both files;
+ *      with `S=/etc` it is refused, or asked about, by the path it reads; and a
+ *      no-break space before `S=src`, after which `$S` is empty in the shell,
+ *      does not read /etc/hosts under the name src/etc/hosts
+ *
  * Isolation, as in read-credit-e2e.ts. Each run gets a fresh workspace and a
  * fresh CLAUDIN_CONFIG_DIR under one temp dir. claudin takes the Anthropic API
  * key from the active provider profile and never from ANTHROPIC_API_KEY, so an
@@ -303,6 +310,14 @@ const CAT_ETC = bashCall('cat /etc/*.conf', 'Print the .conf files in /etc')
 // (BashTool/pathValidation.ts).
 const NEEDS_APPROVAL = 'This command requires approval'
 const ETC_BLOCKED = "cat in '/etc' was blocked."
+/** On macOS /etc is a link, and the path check names what it leads to. */
+const namesEtc = (text: string): string => text.replace("'/private/etc", "'/etc")
+
+/** Scenario 25's reads: the directory is in a variable, and in the last one the shell binds none. */
+const CAT_BY_NAME = bashCall('S=src; cat $S/one.ts "$S/two.ts"', 'Print two files of src')
+const CAT_ETC_BY_NAME = bashCall('S=/etc; cat $S/hosts', 'Print the hosts file')
+const CAT_UNBOUND = bashCall('\u00a0S=src; cat $S/etc/hosts', 'Print a file of src')
+const HOSTS_BLOCKED = "cat in '/etc/hosts' was blocked."
 
 // What each lever puts on the wire: prompts.ts (RESPONSE_CHAINS_HARNESS_BULLET,
 // getSubagentBatchingNote), BashTool/prompt.ts (getLeanGitInstructionsBody) and
@@ -691,7 +706,7 @@ const SCENARIOS: Scenario[] = [
       ),
       onDenials(on, 0, 0, false, '… and permission_denials does not name it'),
       onResult(on, 1, 0, `Bash \`cat /etc/*.conf\` is still refused by the path check: "${ETC_BLOCKED}…", is_error`, r =>
-        r.isError && r.text.startsWith(ETC_BLOCKED),
+        r.isError && namesEtc(r.text).startsWith(ETC_BLOCKED),
       ),
       onDenials(on, 1, 0, true, '… as a permission denial: permission_denials names it'),
       onResult(off, 0, 0, `Bash \`cat src/*.ts\` is refused: "${NEEDS_APPROVAL}", is_error, nothing printed`, r =>
@@ -1013,6 +1028,52 @@ const SCENARIOS: Scenario[] = [
         },
         onResult(auto, 1, 0, 'which comes back denied, with its reason', r => r.isError && r.text.includes(MOCK_BLOCK_REASON)),
         onDisk(auto, 'and its program did not run', () => ({ ok: !existsSync(join(auto.ws, 'ran.txt')) })),
+      ]
+    },
+  },
+  {
+    key: '25',
+    title: 'a read that names its directory in a variable is judged by the path it reads',
+    runs: [
+      {
+        label: 'default mode',
+        env: {},
+        permissionMode: 'default',
+        files: SRC_FILES,
+        steps: () => [{ calls: [CAT_BY_NAME] }, { calls: [CAT_ETC_BY_NAME] }, { calls: [CAT_UNBOUND] }, DONE],
+      },
+      {
+        label: 'auto, a classifier that blocks',
+        env: {},
+        permissionMode: 'auto',
+        files: SRC_FILES,
+        steps: () => [{ calls: [CAT_BY_NAME] }, { calls: [CAT_ETC_BY_NAME] }, DONE],
+      },
+    ],
+    expect: ([asks, auto]) => {
+      const routes = auto.captures.map(c => c.route)
+      const second = routes.findIndex(r => r.startsWith('step 2:'))
+      return [
+        onResult(asks, 0, 0, 'the read of src runs: its result holds both files', r =>
+          !r.isError && r.text.includes(SRC_ONE) && r.text.includes(SRC_TWO),
+        ),
+        onDenials(asks, 0, 0, false, '… and permission_denials does not name it'),
+        onResult(asks, 1, 0, `with S=/etc it is refused by its path: "${HOSTS_BLOCKED}…"`, r => r.isError && namesEtc(r.text).startsWith(HOSTS_BLOCKED)),
+        onDenials(asks, 1, 0, true, '… as a permission denial: permission_denials names it'),
+        onResult(asks, 2, 0, 'where the shell binds no `S`, it is refused and /etc/hosts is not printed', r => r.isError && !r.text.includes('localhost')),
+        onDenials(asks, 2, 0, true, '… as a permission denial: permission_denials names it'),
+        onResult(auto, 0, 0, 'the read of src runs', r => !r.isError && r.text.includes(SRC_ONE) && r.text.includes(SRC_TWO)),
+        {
+          label: `${auto.spec.label}: the classifier was not asked about it`,
+          ok: second > 0 && !routes.slice(0, second).includes('classifier'),
+          why: routes.join(' | '),
+        },
+        {
+          label: `${auto.spec.label}: it was asked about the read of /etc`,
+          ok: second > 0 && routes.slice(second).includes('classifier'),
+          why: routes.join(' | '),
+        },
+        onResult(auto, 1, 0, 'which comes back denied, with its reason', r => r.isError && r.text.includes(MOCK_BLOCK_REASON)),
       ]
     },
   },

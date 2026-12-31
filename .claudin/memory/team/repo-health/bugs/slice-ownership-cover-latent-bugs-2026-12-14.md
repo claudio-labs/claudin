@@ -72,6 +72,6 @@ paths:
 
 **Repro:** each pinning suite named above runs the case.
 
-**Status:** 2026-12-15. Fixed on `refactor/arch-slice-ownership`, each with a red `test(…)` commit before its `fix(…)`, and so removed from this list: the IDE-save newline loss, the `onAllow` wrapper stacking, the credentials in the logged MCP URL, the PowerShell cwd `Set-Location`, the four AgentTool inline-path bugs (crash without a parent message, the wrong denial reason, a synthetic marker read as an abort, and a busy loop in the background wait that reproduced at 10,000 state reads in 13 ms), streaming's unmatched activity stop, its fallback after a user abort and its stale per-provider betas, the remote-environment picker's cursor, four Config-screen bugs, the Wait dialog that showed the poll but not the setup command it approves, Esc on the `/config` list closing without its revert, and Enter running a slash command matched only by its description. Everything above stays open for a follow-up PR after the reorg; an item comes off once its fix is committed.
+**Status:** open. What the reorg PR (#407) fixed came off this list, and an item comes off once its fix is committed. On 2026-12-31 items 7, 9, 10, 24 and 33 were still in the code; the others were not looked at again.
 
 **Why not fixed:** the cover phase only pinned current behavior, so the refactor can be proven to change nothing, and these items fall outside the three bug groups the user picked for the reorg PR.

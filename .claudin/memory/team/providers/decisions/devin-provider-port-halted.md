@@ -14,7 +14,7 @@ impact: rejected
 - Don't reopen this without a Ghidra/IDA budget and a willingness to maintain it across chisel releases.
 - The wire-format commits on `feat/devin-provider` are reusable if Cognition ever publishes a tier-gate alternative (e.g., a proper REST API key for Devin chat).
 - Plan B if someone insists: sidecar `devin` headless and lift f31 from its outbound request per call. Functional, no RE, but Cognition can kill headless mode in any release.
-- See `docs/tech/devin-provider/README.md` for the full writeup committed to main (the old `docs/tech/devin-provider-blocker.md` path this line carried until 2026-09-21 no longer exists).
+- See `docs/tech/devin-provider/README.md` for the full writeup committed to main.
 - The research notes stay as history: [[devin-shares-codeium-backend]] (operationally stale — the "planned /provider devin preset" is shelved), [[devin-oauth-quirks]], [[devin-port-works-quota-blocker]], [[devin-wire-ab-procedure]] and [[devin-f31-characterization]].
 
 **Rejected:** none recorded.

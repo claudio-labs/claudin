@@ -5,6 +5,7 @@ import {
   splitCommand_DEPRECATED,
 } from 'src/platform/bash/commands.js'
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
+import { writeOutShortVariables } from 'src/platform/bash/shortVariables.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { isCurrentDirectoryBareGitRepo } from 'src/vcs/git/git.js'
@@ -1173,6 +1174,9 @@ const SAFE_TARGET_COMMANDS_FOR_XARGS = [
   'tail', // Read-only (including -f follow), no dangerous flags
 ]
 
+/** A `$` before anything but what follows one that ends a pattern: `)`, `|`, `\` or the end of the token. */
+const EXPANDABLE_DOLLAR_RE = /\$(?![)|\\]|$)/
+
 /**
  * Unified command validation function that replaces individual validator functions.
  * Uses declarative configuration from COMMAND_ALLOWLIST to validate commands and their flags.
@@ -1286,8 +1290,9 @@ export function isCommandSafeViaFlagParsing(command: string): boolean {
   for (let i = commandTokens; i < tokens.length; i++) {
     const token = tokens[i]
     if (!token) continue
-    // Reject any token containing $ (variable expansion)
-    if (token.includes('$')) {
+    // Reject any token containing $ (variable expansion), but for one no
+    // shell expands: `foo$`, `^(a|b$)`, `a$\|b`
+    if (EXPANDABLE_DOLLAR_RE.test(token)) {
       return false
     }
     // Reject tokens with BOTH `{` and `,` (brace expansion obfuscation).
@@ -1570,7 +1575,7 @@ function containsUnquotedExpansion(
     // mode for the rest of the command, missing ALL subsequent expansions.
     // Example: `ls '\' *` — bash sees glob `*`, but desynced parser thinks
     // `*` is inside quotes → returns false (glob NOT detected).
-    // Defense-in-depth: hasShellQuoteSingleQuoteBug catches `'\'` patterns
+    // Defense-in-depth: hasShellQuoteBackslashBug catches `'\'` patterns
     // before this function is reached, but we fix the tracker anyway for
     // consistency with the correct implementations in bashSecurity.ts.
     if (currentChar === '\\' && !inSingleQuote) {
@@ -1902,7 +1907,8 @@ export function checkReadOnlyConstraints(
   input: z.infer<typeof BashTool.inputSchema>,
   compoundCommandHasCd: boolean,
 ): PermissionResult {
-  const { command } = input
+  // `S=/tmp/x; cat $S/a` is read-only when `cat /tmp/x/a` is.
+  const command = writeOutShortVariables(input.command)
 
   // Detect if the command is not parseable and return early
   const result = tryParseShellCommand(command, env => `$${env}`)

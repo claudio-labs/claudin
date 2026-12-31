@@ -17,7 +17,7 @@ paths:
   - It replaced the parked pure-read pass-through and the bounded keep of #252. Both switches are gone: `CLAUDIN_BASH_READ_LANE=0` brings back every cut.
 - **One cut**: the floor's cap becomes the only Bash cut.
   - Shape: 40 head + 60 tail + error windows (`cutShape.ts`) + path spare.
-  - Diagnostics past 8k chars take it too.
+  - It starts past 15,000 chars since 2026-12-31, diagnostics included; before, past 100 lines, or 8k chars of diagnostics.
   - `BashTool.skipsResultSummarizer` keeps the summarizer away from every result the filter ran on, below the 30k persist line.
   - `=0` brings back the 15+15 cap and the summarizer.
 - **Own writes** (ON since 2026-10-21, `CLAUDIN_OWN_WRITES=0` turns it off): after a Bash command, a read file it changed is brought up to date in `readFileState`, and the result names it. `refreshedFiles` lets `/resume` rebuild it.
@@ -68,5 +68,12 @@ module) ([[census-2026-11-26-cache-clean-explore-caps]]).
 `status`) and a listing bounded by `head`/`tail` are reads. Not a reopening of #252: `ls` alone was
 already glue. The same branch took the digit collapse out of the floor and made every marker obey
 one size rule ([[census-2026-12-01-bashfilter-collapse-noexit]]).
+
+**Changed (user, 2026-12-31, `perf/bash-cuts-and-verdicts`):** the cut goes by size, and the lane reads
+`S=/tmp/x; cat $S/a` by its path ([[reads-judged-by-their-path]]). Lines were the wrong trigger for Opus 5.6,
+which puts some 25 steps in a command: 636 of a week's 6,607 results were cut, half of them under 9k chars,
+and the model asked again after 171. Below 12k chars a cut saved less than the asking cost. The user capped the
+size at 15k; replayed, 15k with the variables leaves 77 cuts and 17 re-asks for about $1 a week, and 12k
+leaves 138 and 33 ([[census-2026-12-31-opus-5-6-bash-cuts]]).
 
 **Supersedes:** [[cap-keeps-model-bounded-reads]] (#252's bounded keep) and [[bash-read-passthrough-not-promoted]] (cat credit, off).

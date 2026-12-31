@@ -1,6 +1,6 @@
 ---
 name: context-audit-2026-10-22-open-findings
-description: "Context audit 2026-10-22, left open: dead snip/collapse code, edits unseen until compaction"
+description: "Context audit 2026-10-22, left open: dead snip/collapse code, outside edits unseen until compaction"
 type: project
 paths:
   - "src/agent/context.ts"
@@ -22,12 +22,13 @@ and session-memory items were fixed in #315 ([[context-counts-share-one-sum]]).
 - The `querySource === 'session_memory'` guards in `autoCompact.ts`, `query.ts` and
   `pipeline.ts` no longer guard anything.
 
-**2. Instruction edits mid-session reach the model only after compaction.** `getUserContext`
-(`agent/context.ts`) is memoized for the conversation and cleared only by compaction. No watcher
-covers CLAUDE.md or AGENTS.md, in the REPL or headless. `/memory` calls
-`clearMemoryFileCaches`, which clears only the inner `getMemoryFiles` cache, so an edit made
-through `/memory` waits too. Before compaction, an edit surfaces only when the model Reads the
-file or a file it already read changes (`edited_text_file`).
+**2. An instruction file edited outside Claudin mid-session waits for a compaction.** No watcher
+covers CLAUDE.md or AGENTS.md, in the REPL or headless, and `getMemoryFiles` is memoized. The other
+half was fixed on 2026-11-11: `claude_md_delta` reads that memo, no longer the body
+`getUserContext` (`agent/context.ts`) kept from the start, so whatever clears it (`/memory`, `/cd`,
+a worktree, a restore) reaches the model on the next turn. An edit from another editor clears
+nothing. Before a compaction it surfaces only when the model Reads the file or a file it already
+read changes (`edited_text_file`).
 
 **3. Server-side `clear_tool_uses` is off on purpose.** `cli.tsx` defaults
 `CLAUDIN_DISABLE_EXPERIMENTAL_BETAS=true`. First-party still sends `clear_thinking` with
@@ -38,7 +39,7 @@ under "retain" with server clear as the backstop, which cannot fire there:
 **Repro:** none recorded.
 
 **Status:** These were confirmed by reading the code, not reproduced,
-and left open.
+and left open. Read again on 2026-12-31: items 1 and 3 stand, and so does the half of item 2 above.
 
 **Why not fixed:** each was checked against the code with file:line evidence. Recording them saves the
 next audit from re-deriving them, and says they were seen and left on purpose.

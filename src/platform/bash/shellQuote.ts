@@ -94,6 +94,21 @@ export function tryQuoteShellArgs(args: unknown[]): ShellQuoteResult {
   }
 }
 
+/** An escape, or a quoted string, up to the end when nothing closes it. */
+const ESCAPE_OR_QUOTED_RE = /\\[\s\S]|'[^']*'?|"[^"\\]*(?:\\[\s\S][^"\\]*)*"?/g
+
+/**
+ * `command` with the brackets inside its quotes blanked, for
+ * `hasMalformedTokens`: there they are text (`grep "foo("`), and an odd one
+ * says nothing of how the command splits. The quotes themselves stay, and so
+ * does every bracket outside them.
+ */
+export function blankQuotedBrackets(command: string): string {
+  return command.replace(ESCAPE_OR_QUOTED_RE, piece =>
+    piece.startsWith('\\') ? piece : piece.replace(/[(){}[\]]/g, '_'),
+  )
+}
+
 /**
  * Checks if parsed tokens contain malformed entries that suggest shell-quote
  * misinterpreted the command. This happens when input contains ambiguous
@@ -176,8 +191,12 @@ export function hasMalformedTokens(
 }
 
 /**
- * Detects commands containing '\' patterns that exploit the shell-quote library's
- * incorrect handling of backslashes inside single quotes.
+ * Whether a backslash makes shell-quote end or begin a string elsewhere than
+ * the shell does, so that what follows is not the words it says.
+ *
+ * Outside single quotes `\\` is a backslash, and a quote right after it opens
+ * or closes a string. shell-quote takes the `\"` of `\\"` for an escaped quote,
+ * and reads the later quotes the other way round.
  *
  * In bash, single quotes preserve ALL characters literally - backslash has no
  * special meaning. So '\' is just the string \ (the quote opens, contains \,
@@ -187,7 +206,7 @@ export function hasMalformedTokens(
  * This means the pattern '\' <payload> '\' hides <payload> from security checks
  * because shell-quote thinks it's all one single-quoted string.
  */
-export function hasShellQuoteSingleQuoteBug(command: string): boolean {
+export function hasShellQuoteBackslashBug(command: string): boolean {
   // Walk the command with correct bash single-quote semantics
   let inSingleQuote = false
   let inDoubleQuote = false
@@ -197,6 +216,14 @@ export function hasShellQuoteSingleQuoteBug(command: string): boolean {
 
     // Handle backslash escaping outside of single quotes
     if (char === '\\' && !inSingleQuote) {
+      const after = command[i + 2]
+      if (
+        command[i + 1] === '\\' &&
+        (after === '"' || (after === "'" && !inDoubleQuote)) &&
+        command.includes(after, i + 3)
+      ) {
+        return true
+      }
       // Skip the next character (it's escaped)
       i++
       continue

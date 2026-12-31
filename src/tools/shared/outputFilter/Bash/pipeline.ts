@@ -531,10 +531,9 @@ function reducerLineCap(segment: string): number | null {
  * the kind of change this file invites (`head` has been proposed for it more than once), so
  * the invariant stays local rather than borrowed from a function three screens away.
  *
- * One fidelity note, deliberately accepted: the returned `lines` cap is applied by the caller
- * to the output of the WHOLE chain, where the shell applied it to the last command alone. For
- * the `cd X &&` shape that dominates real traffic the prefix prints nothing, so the two agree;
- * for `echo hi && cmd | tail -3` they do not.
+ * The caller applies the returned `lines` cap to the output of the WHOLE chain, where the shell
+ * applies it to the last command alone. The two agree while the steps before it print nothing,
+ * as in `cd X &&`; `onlyLastStepPrints` tells, and `planBashFilter` asks it.
  *
  * `base` and `reducer` are sliced out of the ORIGINAL string rather than rebuilt from the
  * scanner's buffer: the buffer drops the backslash of an escaped character, so a rebuilt
@@ -635,6 +634,19 @@ export function splitTrailingReducerPipe(
   if (base === "" || reducer === "") return null;
   if (!isPureReducer(reducer)) return null;
   return { base, reducer: { text: reducer, lines: reducerLineCap(reducer) } };
+}
+
+/** A step that prints nothing: a move, a setting, an assignment. */
+const SILENT_STEP_RE = /^(?:(?:cd|export|set|source|\.|mkdir)\s|[A-Za-z_]\w*=\S*$)/;
+
+/**
+ * Whether all the output of a chain is its last step's. Until 2026-12-31 a stripped `| tail -N`
+ * cut the output of every step: `grep '^DONE' log; grep -o '[0-9]*%' log | tail -1` came back
+ * without its DONE line, and nothing said so.
+ */
+export function onlyLastStepPrints(command: string): boolean {
+  const steps = splitTopLevelSegments(command);
+  return steps !== null && steps.slice(0, -1).every((step) => SILENT_STEP_RE.test(step.trim()));
 }
 
 // ---------------------------------------------------------------------------
@@ -930,8 +942,10 @@ export function applyPipeline(
       if (changed) applied.push("truncateLineAt");
     }
 
-    // 10. maxLines (takes priority over headLines+tailLines)
-    if (filter.maxLines && lines.length > filter.maxLines) {
+    // 10. maxLines (takes priority over headLines+tailLines). Neither cuts a
+    // body that fits in `cutAboveChars`.
+    const fits = filter.cutAboveChars !== undefined && lines.join("\n").length <= filter.cutAboveChars;
+    if (!fits && filter.maxLines && lines.length > filter.maxLines) {
       const head = filter.headLines ?? DEFAULT_HEAD_LINES;
       const tail = filter.tailLines ?? DEFAULT_TAIL_LINES;
       const omitted = lines.length - head - tail;
@@ -956,7 +970,7 @@ export function applyPipeline(
           applied.push("maxLines", "keepLines");
         }
       }
-    } else if (filter.headLines || filter.tailLines) {
+    } else if (!fits && (filter.headLines || filter.tailLines)) {
       // 11. headLines + tailLines (when no maxLines or within maxLines)
       const head = filter.headLines ?? 0;
       const tail = filter.tailLines ?? 0;

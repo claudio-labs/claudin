@@ -10,7 +10,7 @@
  */
 
 import { extractHeredocs } from 'src/platform/bash/heredoc.js'
-import { hasShellQuoteSingleQuoteBug } from 'src/platform/bash/shellQuote.js'
+import { hasShellQuoteBackslashBug } from 'src/platform/bash/shellQuote.js'
 import type { PermissionResult } from 'src/permissions/PermissionResult.js'
 import { BASH_SECURITY_CHECK_IDS } from 'src/tools/BashTool/bashSecurity/checkIds.js'
 import {
@@ -132,11 +132,11 @@ export function bashCommandIsSafe_DEPRECATED(
 
   // SECURITY: Detect '\' patterns that exploit shell-quote's incorrect handling
   // of backslashes inside single quotes. Must run before shell-quote parsing.
-  if (hasShellQuoteSingleQuoteBug(command)) {
+  if (hasShellQuoteBackslashBug(command)) {
     return {
       behavior: 'ask',
       message:
-        'Command contains single-quoted backslash pattern that could bypass security checks',
+        'Command contains a backslash before a quote that could bypass security checks',
       isBashSecurityCheckForMisparsing: true,
     }
   }
