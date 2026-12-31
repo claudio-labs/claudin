@@ -8,14 +8,16 @@ import * as React from 'react'
 import { PassThrough } from 'stream'
 
 import { useReplLifecycle } from 'src/agent/repl/hooks/useReplLifecycle.js'
-import { forceStopPreventSleep } from 'src/platform/preventSleep.js'
+import { forceStopPreventSleep, RELEASE_DELAY_MS } from 'src/platform/preventSleep.js'
 import { render } from 'src/terminal/ink.js'
 import { type AppState, AppStateProvider, useAppStateStore } from 'src/terminal/state/AppState.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
 
 const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
 const realPath = process.env.PATH
+const realSetTimeout = globalThis.setTimeout
 let dir: string
+let ui: { unmount: () => void } | undefined
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'repl-awake-'))
@@ -24,9 +26,14 @@ beforeEach(() => {
   chmodSync(fake, 0o755)
   process.env.PATH = `${dir}${delimiter}${realPath}`
   Object.defineProperty(process, 'platform', { ...realPlatform, value: 'darwin' })
+  // The wait before it lets go, cut short.
+  globalThis.setTimeout = ((run: () => void, ms?: number) =>
+    realSetTimeout(run, ms === RELEASE_DELAY_MS ? 200 : ms)) as typeof setTimeout
 })
 afterEach(() => {
+  ui?.unmount()
   forceStopPreventSleep()
+  globalThis.setTimeout = realSetTimeout
   process.env.PATH = realPath
   Object.defineProperty(process, 'platform', realPlatform)
   rmSync(dir, { recursive: true, force: true })
@@ -52,8 +59,9 @@ async function settles(expected: boolean): Promise<boolean> {
   return isAwake()
 }
 
-const agent = (status: string): AppState['tasks'] =>
-  ({ a1: { id: 'a1', type: 'local_agent', status, agentType: 'Code', isBackgrounded: true } }) as unknown as AppState['tasks']
+/** One background task: an agent at work, unless `fields` say otherwise. */
+const task = (fields: Record<string, unknown> = {}): AppState['tasks'] =>
+  ({ t1: { id: 't1', type: 'local_agent', status: 'running', agentType: 'Code', isBackgrounded: true, ...fields } }) as unknown as AppState['tasks']
 
 type Store = ReturnType<typeof useAppStateStore>
 let store: Store
@@ -71,10 +79,10 @@ function Harness({ isLoading, asking }: { isLoading: boolean; asking: boolean })
   return null
 }
 
-async function mount(tasks: AppState['tasks'], { isLoading = false, asking = false } = {}): Promise<{ unmount: () => void }> {
+async function mount(tasks: AppState['tasks'], { isLoading = false, asking = false } = {}): Promise<void> {
   const stream = new PassThrough()
   stream.on('data', () => {})
-  return render(
+  ui = await render(
     <AppStateProvider initialState={{ ...getDefaultAppState(), tasks }}>
       <Harness isLoading={isLoading} asking={asking} />
     </AppStateProvider>,
@@ -84,25 +92,30 @@ async function mount(tasks: AppState['tasks'], { isLoading = false, asking = fal
 
 describe('the Mac stays awake while something works', () => {
   test('census 12-31: an agent still running after the turn holds it, until it ends', async () => {
-    const ui = await mount(agent('running'))
+    await mount(task())
     expect(await settles(true)).toBe(true)
-    store.setState(prev => ({ ...prev, tasks: agent('completed') }))
+    store.setState(prev => ({ ...prev, tasks: task({ status: 'completed' }) }))
     expect(await settles(false)).toBe(false)
-    ui.unmount()
+  })
+
+  test('census 12-31: so does a turn kept running from another session', async () => {
+    await mount(task({ agentType: 'main-session' }))
+    expect(await settles(true)).toBe(true)
   })
 
   test('control: a turn holds it', async () => {
-    const ui = await mount({}, { isLoading: true })
+    await mount({}, { isLoading: true })
     expect(await settles(true)).toBe(true)
-    ui.unmount()
   })
 
-  test('control: nothing running lets it sleep, and so does a question left for the user', async () => {
-    const idle = await mount(agent('completed'))
+  // A server or a wait for CI may never end: one held a Mac for 21 hours.
+  test('control: a command in the background lets it sleep', async () => {
+    await mount(task({ type: 'local_bash', agentType: undefined }))
     expect(await settles(false)).toBe(false)
-    idle.unmount()
-    const asking = await mount(agent('running'), { isLoading: true, asking: true })
+  })
+
+  test('control: so does a question left for the user, whatever runs', async () => {
+    await mount(task(), { isLoading: true, asking: true })
     expect(await settles(false)).toBe(false)
-    asking.unmount()
   })
 })

@@ -9,6 +9,7 @@ import { delimiter, join } from 'node:path'
 import {
   forceStopPreventSleep,
   pausePreventSleep,
+  RELEASE_DELAY_MS,
   resumePreventSleep,
   startPreventSleep,
   stopPreventSleep,
@@ -17,6 +18,7 @@ import {
 const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
 const realPath = process.env.PATH
 const realSetInterval = globalThis.setInterval
+const realSetTimeout = globalThis.setTimeout
 
 let dir: string
 let log: string
@@ -66,11 +68,15 @@ beforeEach(() => {
     ticks.push(callback)
     return { unref() {} }
   }) as unknown as typeof setInterval
+  // The wait before it lets go, cut short.
+  globalThis.setTimeout = ((run: () => void, ms?: number) =>
+    realSetTimeout(run, ms === RELEASE_DELAY_MS ? 200 : ms)) as typeof setTimeout
 })
 
 afterEach(() => {
   forceStopPreventSleep()
   globalThis.setInterval = realSetInterval
+  globalThis.setTimeout = realSetTimeout
   process.env.PATH = realPath
   Object.defineProperty(process, 'platform', realPlatform)
   rmSync(dir, { recursive: true, force: true })
@@ -124,10 +130,25 @@ test('a CLI suspended with ctrl+z lets the Mac sleep, and holds it again on resu
   expect(launches()).toHaveLength(2)
 })
 
-test('the next turn starts its own', async () => {
+// An agent ends, and its report starts a turn 2.5 s later, 13 at most (64 of
+// the week of 12-25). A Mac long idle sleeps in that instant if nothing holds it.
+test('census 12-31: the turn an ended agent starts takes over the one that is there', async () => {
   startPreventSleep()
   await until('the first launch', () => launches().length === 1)
   stopPreventSleep()
+  await Bun.sleep(50)
+  startPreventSleep()
+  await Bun.sleep(400)
+  expect(launches()).toHaveLength(1)
+  expect(isAlive(launches()[0]!.pid)).toBe(true)
+  expect(RELEASE_DELAY_MS).toBeGreaterThan(13_000)
+})
+
+test('work that comes after it let go starts another', async () => {
+  startPreventSleep()
+  await until('the first launch', () => launches().length === 1)
+  stopPreventSleep()
+  await until('caffeinate to end', () => !isAlive(launches()[0]!.pid))
   startPreventSleep()
   await until('the second launch', () => launches().length === 2)
   expect(isAlive(launches()[1]!.pid)).toBe(true)
