@@ -71,6 +71,7 @@
     "profile:startup-phases": "bun run scripts/bench/perf/startup-phases-bench.ts",
     "profile:memory": "bun run scripts/bench/perf/memory-bench.ts",
     "profile:transcript": "bun run scripts/bench/perf/transcript-bench.ts --with-code",
+    "profile:frame": "NODE_ENV=production bun --preload ./src/stubs/test-preload.ts scripts/bench/perf/transcript-frame-bench.tsx",
     "profile:long-session": "bun --expose-gc run scripts/bench/perf/long-session-bench.ts",
     "profile:query-engine-mem": "bun --expose-gc run scripts/bench/perf/query-engine-mem-bench.ts",
     "profile:streaming-shim": "bun --expose-gc run scripts/bench/perf/streaming-shim-bench.ts",
