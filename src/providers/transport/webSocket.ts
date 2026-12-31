@@ -135,6 +135,9 @@ export function openWebSocket(
     : openNode(url, options, () => handlers, h => { handlers = h }, deliver, deps.loadWs ?? loadNodeWs)
 }
 
+/** What Bun says of a server whose answer is no WebSocket: another status, a wrong header, a frame the protocol forbids. */
+const NO_WEBSOCKET_RE = /failed: (?:Expected 101 status|Invalid response|Protocol error|(?:Missing|Invalid|Mismatch) (?:upgrade|connection|websocket|client) )/
+
 function openBun(
   url: string,
   options: WebSocketOpenOptions,
@@ -154,18 +157,18 @@ function openBun(
   ws.binaryType = 'arraybuffer'
   const onOpen = (): void => current().onOpen?.()
   const onMessage = (event: MessageEvent): void => deliver(event.data, typeof event.data !== 'string')
-  // From 1.4.4 on Bun ends a socket with the codes browsers give: 1006 when
-  // the server refuses the upgrade, 1005 when a Close frame has no code. The
-  // callers know the ones it gave before: 1002 tells a refusal, which is for
+  // From 1.4.4 on Bun ends a socket with the codes browsers give: 1006 whenever
+  // the client gives up, 1005 when a Close frame has no code. The callers know
+  // the ones it gave before: 1002 tells a server that will not do, which is for
   // good, from a lost connection, and 1000 is a clean end.
-  let refused = false
+  let isNoWebSocket = false
   const onError = (event: Event): void => {
     const message = (event as ErrorEvent).message
-    refused = message?.includes('Expected 101 status code')
+    isNoWebSocket = NO_WEBSOCKET_RE.test(message)
     current().onError?.(new Error(message || 'WebSocket error'))
   }
   const onClose = (event: CloseEvent): void => {
-    const code = refused ? 1002 : event.code === 1005 ? 1000 : event.code
+    const code = isNoWebSocket ? 1002 : event.code === 1005 ? 1000 : event.code
     current().onClose?.(code, event.reason)
   }
   const onPong = (): void => current().onPong?.()

@@ -7,7 +7,7 @@
   "probes": [
     {
       "name": "a refused upgrade reads as a lost connection",
-      "find": "refused ? 1002 : event.code === 1005",
+      "find": "isNoWebSocket ? 1002 : event.code === 1005",
       "replace": "event.code === 1005"
     },
     {
@@ -22,8 +22,13 @@
     },
     {
       "name": "every failure to connect reads as a refusal",
-      "find": "refused = message?.includes('Expected 101 status code')",
-      "replace": "refused = true"
+      "find": "isNoWebSocket = NO_WEBSOCKET_RE.test(message)",
+      "replace": "isNoWebSocket = true"
+    },
+    {
+      "name": "an answer that is no WebSocket reads as a lost connection",
+      "find": "|Invalid response|Protocol error|(?:Missing|Invalid|Mismatch) (?:upgrade|connection|websocket|client) )/",
+      "replace": ")/"
     }
   ]
 }

@@ -23,8 +23,11 @@ yet. Same branch as [[long-conversation-rendering]].
 - Work here needs Bun 1.5.0. An older one ignores `--isolate` without saying so, and tests then fail on each other.
 - Mocks no longer cross files, so `bun run test` isolates every file. A bare `bun test` on many files fails about 130.
 - `@types/bun` goes up with `.bun-version`, by hand. A test holds the two together, and Dependabot skips it.
-- WebSocket codes changed in 1.4.4: 1006 for a refused upgrade (was 1002), 1005 for a close with no code (was 1000).
-  `openWebSocket` gives callers the old ones, so open every socket through it.
+- WebSocket codes changed in 1.4.4: 1006 when the server's answer is no WebSocket (was 1002), 1005 for a close with no
+  code (was 1000). `openWebSocket` gives callers the old ones, so open every socket through it.
+- Two changes are left as they come, because Node's `ws` already did the same. A server's own 1001 arrives as 1001
+  (1.3.11 said 1000). A server that does not send back the subprotocol asked for is refused, and Claudin asks an MCP
+  server over `ws` for `mcp`.
 - What `trim` left out throws `ERR_FEATURE_REMOVED`, and only the executable shows it: `bun run smoke:binary`.
 
 **Rejected:**

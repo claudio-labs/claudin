@@ -251,6 +251,21 @@ describe('openWebSocket (bun branch), the code a socket ends with', () => {
     expect(await closeCode(`ws://127.0.0.1:${server.port}/refuse`)).toBe(1002)
   })
 
+  test('1002 when what it answers is no WebSocket', async () => {
+    const answers = ['hello there', 'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade', 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: bm9wZQ==']
+    for (const answer of answers) {
+      const raw = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: socket => void socket.write(`${answer}\r\n\r\n`) } })
+      expect(await closeCode(`ws://127.0.0.1:${raw.port}/`)).toBe(1002)
+      raw.stop(true)
+    }
+  })
+
+  test('1006 when it hangs up before it answers', async () => {
+    const raw = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: socket => void socket.end() } })
+    expect(await closeCode(`ws://127.0.0.1:${raw.port}/`)).toBe(1006)
+    raw.stop(true)
+  })
+
   test('1006 when nobody listens', async () => {
     const free = Bun.serve({ port: 0, fetch: () => new Response() })
     await free.stop(true)
