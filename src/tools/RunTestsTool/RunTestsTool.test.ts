@@ -167,9 +167,15 @@ describe('detectTestRunner — other language environments', () => {
     test('and keeps the options the script gives the runner', () => {
       const withScript = (test: string) => ({ 'bun.lock': '', 'package.json': pkgJson({ scripts: { test } }) })
       expectDetected(withScript('bun test --isolate'), 'bun', 'bun test --isolate')
-      expectDetected(withScript('bun test --preload ./setup.ts src'), 'bun', 'bun test --preload ./setup.ts src')
-      // Not one call: a reporter would land on the last command of the chain.
-      expectDetected(withScript('bun test --coverage && bun run report'), 'bun', 'bun test')
+      expectDetected(withScript('bun test --timeout 30000 --preload ./setup.ts'), 'bun', 'bun test --timeout 30000 --preload ./setup.ts')
+    })
+
+    test('and nothing else of the script', () => {
+      // The path would run beside the one asked for, and the last three would take the reporter.
+      const scripts = ['bun test src', 'bun test --isolate src', 'bun test --coverage && bun run report', 'bun test --isolate # all', 'bun test --env-file .env.test']
+      for (const test of scripts) {
+        expectDetected({ 'bun.lock': '', 'package.json': pkgJson({ scripts: { test } }) }, 'bun', 'bun test')
+      }
     })
 
     test('the other package managers still run their script', () => {

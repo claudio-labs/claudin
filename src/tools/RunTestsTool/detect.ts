@@ -81,8 +81,19 @@ function detectPackageManager(cwd: string): 'bun' | 'pnpm' | 'yarn' | 'npm' {
   return 'npm'
 }
 
-/** A script that is one call of Bun's runner, with nothing chained to it. */
-const BUN_TEST_CALL_RE = /^bun test(?=\s|$)[^&|;<>()$`\n]*$/
+/** What a shell reads as more than a word: a chain, a comment, quotes. */
+const SHELL_SYNTAX_RE = /[&|;<>()$`#'"\\\n]/
+
+/**
+ * `bun test` with the options its script gives it: a suite that needs --isolate
+ * or --preload fails without them. Any other bare word may be a path, which would
+ * run beside the one asked for, so a script that has one is left out whole.
+ */
+function bunTestCommand(script: string): string {
+  const [bun, test, ...rest] = script.trim().split(/\s+/)
+  const onlyOptions = rest.every((word, i) => word.startsWith('-') || ['--preload', '--timeout'].includes(rest[i - 1]!))
+  return bun === 'bun' && test === 'test' && onlyOptions && !SHELL_SYNTAX_RE.test(script) ? script : 'bun test'
+}
 
 function detectNode(cwd: string): DetectedRunner | null {
   const pkg = readJsonSafe(path.join(cwd, 'package.json'))
@@ -109,10 +120,8 @@ function detectNode(cwd: string): DetectedRunner | null {
     // former for a project whose script is ava/uvu/`node --test` either finds
     // no test files or — worse — picks up `*.test.ts` and runs them under the
     // wrong runner, reporting failures that belong to nobody. When the script
-    // IS Bun's runner, keep the direct form so a reporter can still be injected,
-    // with the options the script gives it: without its `--isolate` or
-    // `--preload` the suite fails on its own.
-    const bunCommand = fw !== 'bun' ? 'bun run test' : BUN_TEST_CALL_RE.test(scripts.test) ? scripts.test : 'bun test'
+    // IS Bun's runner, keep the direct form so a reporter can still be injected.
+    const bunCommand = fw === 'bun' ? bunTestCommand(scripts.test) : 'bun run test'
     const command = pm === 'bun' ? bunCommand : `${pm} test`
     return { framework: fw, command }
   }

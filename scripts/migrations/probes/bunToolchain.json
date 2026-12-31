@@ -73,14 +73,26 @@
     {
       "name": "RunTests drops the options of the script",
       "source": "src/tools/RunTestsTool/detect.ts",
-      "find": "BUN_TEST_CALL_RE.test(scripts.test) ? scripts.test : 'bun test'",
-      "replace": "'bun test'"
+      "find": "bunTestCommand(scripts.test) : 'bun run test'",
+      "replace": "'bun test' : 'bun run test'"
     },
     {
       "name": "RunTests takes a chain for one call",
       "source": "src/tools/RunTestsTool/detect.ts",
-      "find": "BUN_TEST_CALL_RE.test(scripts.test) ? scripts.test",
-      "replace": "scripts.test.startsWith('bun test') ? scripts.test"
+      "find": " && !SHELL_SYNTAX_RE.test(script)",
+      "replace": ""
+    },
+    {
+      "name": "a path of the script runs beside the one asked for",
+      "source": "src/tools/RunTestsTool/detect.ts",
+      "find": " && onlyOptions",
+      "replace": ""
+    },
+    {
+      "name": "an option loses the word that is its value",
+      "source": "src/tools/RunTestsTool/detect.ts",
+      "find": " || ['--preload', '--timeout'].includes(rest[i - 1]!)",
+      "replace": ""
     }
   ]
 }
