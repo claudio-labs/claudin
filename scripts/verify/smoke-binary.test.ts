@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { REPO_ROOT } from '../repoRoot'
 import { EventStreamCodec } from '@smithy/eventstream-codec'
 import { bedrockStream, converseStream, smokeBinary } from './smoke-binary'
@@ -10,9 +10,11 @@ const fakes = mkdtempSync(join(tmpdir(), 'smoke-binary-test-'))
 afterAll(() => rmSync(fakes, { recursive: true, force: true }))
 
 // A "binary" is a bun script behind a shebang, so it runs the way the copy does.
+// The shebang holds bun's path: the smoke drops from PATH every directory with
+// an `rg`, and Homebrew's has both.
 function fakeBinary(name: string, body: string): string {
   const path = join(fakes, name)
-  writeFileSync(path, `#!/usr/bin/env bun\n${body}\n`)
+  writeFileSync(path, `#!${process.execPath}\n${body}\n`)
   chmodSync(path, 0o755)
   return path
 }
@@ -129,6 +131,27 @@ describe.skipIf(process.platform === 'win32')('smokeBinary, the vendored lane', 
     const result = await run('no-sharp', 'onDisk', 'word')
     expect(result.ok).toBe(false)
     expect(result.detail).toContain('sharp: the image came back as it is on disk')
+  })
+
+  test('fails one that sends no image back', async () => {
+    const result = await run('no-image', 'undefined', 'word')
+    expect(result.ok).toBe(false)
+    expect(result.detail).toContain('sharp: no image came back for the Read')
+  })
+
+  test('leaves no rg on PATH to answer for the vendored one', async () => {
+    const system = join(fakes, 'system')
+    mkdirSync(system)
+    writeFileSync(join(system, 'rg'), '#!/bin/sh\n')
+    chmodSync(join(system, 'rg'), 0o755)
+    const path = process.env.PATH
+    process.env.PATH = `${system}${delimiter}${path}`
+    try {
+      const looks = `if (Bun.which('rg')) process.exit(6)\n${answerFromMock}`
+      expect((await smokeBinary(fakeBinary('looks-for-rg', looks), 20_000)).detail).toBe('answered (1 request(s) to the mock)')
+    } finally {
+      process.env.PATH = path
+    }
   })
 
   test('fails one whose ripgrep did not run, and shows what the search said', async () => {

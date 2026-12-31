@@ -1,0 +1,86 @@
+{
+  "test": [
+    "scripts/verify/toolchain-pins.test.ts",
+    "scripts/verify/smoke-binary.test.ts",
+    "src/tools/RunTestsTool/RunTestsTool.test.ts"
+  ],
+  "source": "package.json",
+  "probes": [
+    {
+      "name": "the types run ahead of the runtime",
+      "find": "\"@types/bun\": \"",
+      "replace": "\"@types/bun\": \"^"
+    },
+    {
+      "name": "the suite runs without isolation",
+      "find": "\"test\": \"bun test --isolate\"",
+      "replace": "\"test\": \"bun test\""
+    },
+    {
+      "name": "the Bun pin is not a release",
+      "source": ".bun-version",
+      "find": "\n",
+      "replace": "-canary\n"
+    },
+    {
+      "name": "the Docker image names its own Bun",
+      "source": "Dockerfile",
+      "find": "bun@$(cat .bun-version)",
+      "replace": "bun@1.5.0"
+    },
+    {
+      "name": "the musl builds name their own Bun",
+      "source": ".github/workflows/build-binaries.yml",
+      "find": "oven/bun:$(cat .bun-version)-alpine",
+      "replace": "oven/bun:1.5.0-alpine"
+    },
+    {
+      "name": "a job names its own Bun",
+      "source": ".github/workflows/build-binaries.yml",
+      "find": "bun-version-file: .bun-version",
+      "replace": "bun-version: 1.5.0"
+    },
+    {
+      "name": "an image sent as it is on disk passes for a sharp that works",
+      "source": "scripts/verify/smoke-binary.ts",
+      "find": "  if (sent === image) return 'sharp: the image came back as it is on disk'\n",
+      "replace": ""
+    },
+    {
+      "name": "no image at all passes for a sharp that works",
+      "source": "scripts/verify/smoke-binary.ts",
+      "find": "  if (sent === undefined) return `sharp: no image came back for the Read: ${answered('read')}`\n",
+      "replace": ""
+    },
+    {
+      "name": "a search that found nothing passes for a ripgrep that works",
+      "source": "scripts/verify/smoke-binary.ts",
+      "find": "if (!answered('search').includes(word)) return",
+      "replace": "if (blocks.length === 0) return"
+    },
+    {
+      "name": "the rg of the system answers for the vendored one",
+      "source": "scripts/verify/smoke-binary.ts",
+      "find": "v.split(delimiter).filter(path => !hasRipgrep(path)).join(delimiter)",
+      "replace": "v"
+    },
+    {
+      "name": "a binary with nothing beside it is not asked for its tools",
+      "source": "scripts/verify/smoke-binary.ts",
+      "find": "lane === 'vendored' && !existsSync(vendor)",
+      "replace": "false"
+    },
+    {
+      "name": "RunTests drops the options of the script",
+      "source": "src/tools/RunTestsTool/detect.ts",
+      "find": "BUN_TEST_CALL_RE.test(scripts.test) ? scripts.test : 'bun test'",
+      "replace": "'bun test'"
+    },
+    {
+      "name": "RunTests takes a chain for one call",
+      "source": "src/tools/RunTestsTool/detect.ts",
+      "find": "BUN_TEST_CALL_RE.test(scripts.test) ? scripts.test",
+      "replace": "scripts.test.startsWith('bun test') ? scripts.test"
+    }
+  ]
+}
