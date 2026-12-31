@@ -171,8 +171,8 @@ describe('detectTestRunner — other language environments', () => {
     })
 
     test('and nothing else of the script', () => {
-      // The path would run beside the one asked for, and the last three would take the reporter.
-      const scripts = ['bun test src', 'bun test --isolate src', 'bun test --coverage && bun run report', 'bun test --isolate # all', 'bun test --env-file .env.test']
+      // A path would run beside the one asked for, and the others would take the reporter.
+      const scripts = ['bun test src', 'bun test --isolate src', 'bun test --coverage && bun run report', 'bun test --coverage|cat', 'bun test --isolate # all', 'bun test --env-file .env.test']
       for (const test of scripts) {
         expectDetected({ 'bun.lock': '', 'package.json': pkgJson({ scripts: { test } }) }, 'bun', 'bun test')
       }

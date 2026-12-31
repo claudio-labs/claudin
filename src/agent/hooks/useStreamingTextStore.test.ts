@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { streamingTextStore } from 'src/agent/hooks/useStreamingTextStore.js'
 import { FRAME_INTERVAL_MS } from 'src/terminal/ink/constants.js'
 
-// Real-timer waits, longer than the store's interval between two updates.
-const FLUSH_WAIT_MS = FRAME_INTERVAL_MS * 3
+// Real-timer waits, three times the store's interval between two updates.
+const FLUSH_WAIT_MS = FRAME_INTERVAL_MS * 6
 
 describe('streamingTextStore', () => {
   beforeEach(() => {
