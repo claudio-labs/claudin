@@ -2,6 +2,7 @@
   "test": [
     "src/native-ts/yoga-layout/index.round.test.ts",
     "src/terminal/ink/render-node-to-output.overlay.test.tsx",
+    "src/terminal/ink/screen.test.ts",
     "src/terminal/spinner/utils.test.ts",
     "src/terminal/spinner/useStalledAnimation.test.tsx",
     "src/agent/hooks/useStreamingTextStore.test.ts"
@@ -29,6 +30,54 @@
       "source": "src/terminal/ink/render-node-to-output.ts",
       "find": "    if (nested.length > 0) (out ??= []).push(...nested)\n",
       "replace": ""
+    },
+    {
+      "name": "the row inside a block that differs is found, not the block",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "    while (same(prev, next, y, y, 1)) y++\n",
+      "replace": ""
+    },
+    {
+      "name": "the scan from below finds the row, not the block",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "    while (sameRows(prev, next, y - 1)) y--\n",
+      "replace": ""
+    },
+    {
+      "name": "the scan from below keeps to its range",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "Math.max(y - COMPARE_BLOCK_ROWS, from)",
+      "replace": "Math.max(y - COMPARE_BLOCK_ROWS, 0)"
+    },
+    {
+      "name": "the scan from above keeps to its range",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "Math.min(COMPARE_BLOCK_ROWS, to - y)",
+      "replace": "COMPARE_BLOCK_ROWS"
+    },
+    {
+      "name": "a soft-wrap mark makes a row differ",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "sameBytes(prev.softWrap, next.softWrap, prevY, nextY, count, 4)",
+      "replace": "true"
+    },
+    {
+      "name": "a no-select mark makes a row differ",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "sameBytes(prev.noSelect, next.noSelect, prevY, nextY, count, prev.width)",
+      "replace": "true"
+    },
+    {
+      "name": "screens of two widths have no row alike",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "    prev.width === next.width &&\n    sameCells",
+      "replace": "    sameCells"
+    },
+    {
+      "name": "the rows only one screen has are visited",
+      "source": "src/terminal/ink/screen.ts",
+      "find": "let y = Math.max(startY, sharedEndY); y < endY; y++",
+      "replace": "let y = endY; y < endY; y++"
     },
     {
       "name": "the counter steps by the time that passed, not by the frame",

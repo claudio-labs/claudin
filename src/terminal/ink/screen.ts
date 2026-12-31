@@ -1107,12 +1107,96 @@ export function diffEach(
     //      the vacated rows fall entirely outside the damaged Y-range, so the
     //      diff never visits them and trailing glyphs like "S … →" from the
     //      old navigation bar stay painted on the terminal.
-    // Widen both axes to the full screen at constant width; findNextDiff
-    // skips equal cells with integer compares, so this stays cheap and only
-    // emits the removals that need clearing.
+    // Widen both axes to the full screen at constant width; equal rows are
+    // skipped by the block, so this stays cheap and only emits the removals
+    // that need clearing.
     return diffSameWidth(prev, next, 0, maxWidth, 0, maxHeight, cb)
   }
   return diffDifferentWidth(prev, next, region.x, endX, region.y, endY, cb)
+}
+
+// Rows compared per native call. A block that differs is walked row by row, so
+// the size only trades one long compare for a few short ones.
+const COMPARE_BLOCK_ROWS = 32
+
+// The bytes behind each typed array. Two rows are alike exactly when their
+// bytes are, and compare() is a memcmp: walking every cell of the transcript in
+// JS, up to three times a frame, was most of what a frame cost inline.
+const byteViews = new WeakMap<Int32Array | Uint8Array, Buffer>()
+
+function bytesOf(array: Int32Array | Uint8Array): Buffer {
+  let bytes = byteViews.get(array)
+  if (!bytes) {
+    bytes = Buffer.from(array.buffer, array.byteOffset, array.byteLength)
+    byteViews.set(array, bytes)
+  }
+  return bytes
+}
+
+/** Whether `count` items of `size` bytes are alike, from `prevAt` of one array and `nextAt` of the other. */
+function sameBytes(
+  prev: Int32Array | Uint8Array,
+  next: Int32Array | Uint8Array,
+  prevAt: number,
+  nextAt: number,
+  count: number,
+  size: number,
+): boolean {
+  return (
+    bytesOf(prev).compare(
+      bytesOf(next),
+      nextAt * size,
+      (nextAt + count) * size,
+      prevAt * size,
+      (prevAt + count) * size,
+    ) === 0
+  )
+}
+
+type SameRows = (prev: Screen, next: Screen, prevY: number, nextY: number, count: number) => boolean
+
+/** Whether `count` rows hold the same cells. For screens of one width. */
+const sameCells: SameRows = (prev, next, prevY, nextY, count) =>
+  sameBytes(prev.cells, next.cells, prevY, nextY, count, prev.width * 8)
+
+/**
+ * Whether `count` rows are alike in all a screen keeps per row: the cells, and
+ * the marks for soft wrap and for no-select.
+ */
+export function sameRows(prev: Screen, next: Screen, prevY: number, nextY = prevY, count = 1): boolean {
+  return (
+    prev.width === next.width &&
+    sameCells(prev, next, prevY, nextY, count) &&
+    sameBytes(prev.noSelect, next.noSelect, prevY, nextY, count, prev.width) &&
+    sameBytes(prev.softWrap, next.softWrap, prevY, nextY, count, 4)
+  )
+}
+
+/** The first row of [from, to) that differs between two screens, or `to`. */
+export function firstDifferentRow(
+  prev: Screen,
+  next: Screen,
+  from: number,
+  to: number,
+  same: SameRows = sameRows,
+): number {
+  for (let y = from; y < to; y += COMPARE_BLOCK_ROWS) {
+    if (same(prev, next, y, y, Math.min(COMPARE_BLOCK_ROWS, to - y))) continue
+    while (same(prev, next, y, y, 1)) y++
+    return y
+  }
+  return to
+}
+
+/** The row under the last one of [from, to) that differs between two screens, or `from`. */
+export function rowAfterLastDifferent(prev: Screen, next: Screen, from: number, to: number): number {
+  for (let y = to; y > from; y -= COMPARE_BLOCK_ROWS) {
+    const start = Math.max(y - COMPARE_BLOCK_ROWS, from)
+    if (sameRows(prev, next, start, start, y - start)) continue
+    while (sameRows(prev, next, y - 1)) y--
+    return y
+  }
+  return from
 }
 
 /**
@@ -1226,7 +1310,6 @@ function diffSameWidth(
   const width = prev.width
   const prevHeight = prev.height
   const nextHeight = next.height
-  const stride = width << 1
 
   const prevCell: Cell = {
     char: ' ',
@@ -1242,40 +1325,23 @@ function diffSameWidth(
   }
 
   const rowEndX = Math.min(endX, width)
-  let rowCI = (startY * width + startX) << 1
+  const cellAtRow = (y: number): number => (y * width + startX) << 1
 
-  for (let y = startY; y < endY; y++) {
-    const prevIn = y < prevHeight
-    const nextIn = y < nextHeight
-
-    if (prevIn && nextIn) {
-      if (
-        diffRowBoth(
-          prevCells,
-          nextCells,
-          prev,
-          next,
-          rowCI,
-          y,
-          startX,
-          rowEndX,
-          prevCell,
-          nextCell,
-          cb,
-        )
-      )
-        return true
-    } else if (prevIn) {
-      if (diffRowRemoved(prev, rowCI, y, startX, rowEndX, prevCell, cb))
-        return true
-    } else if (nextIn) {
-      if (
-        diffRowAdded(nextCells, next, rowCI, y, startX, rowEndX, nextCell, cb)
-      )
-        return true
+  const sharedEndY = Math.min(endY, prevHeight, nextHeight)
+  const nextDifferent = (y: number): number => firstDifferentRow(prev, next, y, sharedEndY, sameCells)
+  for (let y = nextDifferent(startY); y < sharedEndY; y = nextDifferent(y + 1)) {
+    if (diffRowBoth(prevCells, nextCells, prev, next, cellAtRow(y), y, startX, rowEndX, prevCell, nextCell, cb)) {
+      return true
     }
+  }
 
-    rowCI += stride
+  // The rows only one of them has.
+  for (let y = Math.max(startY, sharedEndY); y < endY; y++) {
+    if (y < prevHeight) {
+      if (diffRowRemoved(prev, cellAtRow(y), y, startX, rowEndX, prevCell, cb)) return true
+    } else if (y < nextHeight) {
+      if (diffRowAdded(nextCells, next, cellAtRow(y), y, startX, rowEndX, nextCell, cb)) return true
+    }
   }
 
   return false
