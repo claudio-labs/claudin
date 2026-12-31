@@ -69,10 +69,10 @@
       "replace": "\n"
     },
     {
-      "name": "semantics: the placeholder pattern no longer matches the tokenizer's",
+      "name": "semantics: the leftover newline pattern no longer matches the tokenizer's",
       "source": "src/platform/bash/commands.ts",
-      "find": "export const LEFTOVER_NEW_LINE_RE = /^__NEW_LINE_[0-9a-f]{16}__(?: |$)/\n",
-      "replace": "export const LEFTOVER_NEW_LINE_RE = /^__NEW_LINE_[0-9a-f]{8}__(?: |$)/\n"
+      "find": "export const LEFTOVER_NEW_LINE_RE = /^\\n ?/\n",
+      "replace": "export const LEFTOVER_NEW_LINE_RE = /^\\n\\n ?/\n"
     },
     {
       "name": "ownWrites: a look per vanished read again",

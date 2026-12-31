@@ -380,8 +380,7 @@ describe('main validators', () => {
     )
   })
 
-  // shell-quote reads a mid-word `#` as comment-start; bash reads it as a
-  // literal character.
+  // Literal to bash; a comment to shell-quote until 1.12.1.
   test('a mid-word hash is asked about', () => {
     expect(askMessage(bashCommandIsSafe_DEPRECATED('ls foo#bar'))).toContain(
       'mid-word #',

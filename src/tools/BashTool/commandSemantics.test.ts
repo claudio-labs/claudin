@@ -197,6 +197,8 @@ describe('the last segment decides', () => {
     // The comment ends at its newline: what follows is the next command.
     expect(read('grep x f # look for x\nrm y', 1)).toStrictEqual(failed(1))
     expect(read('# one\n# two\ngrep x f && echo found', 1)).toStrictEqual(noMatch)
+    // Nor does it end the line in the grep's place.
+    expect(read('grep x f\n# no match is fine', 1)).toStrictEqual(noMatch)
   })
 
   test('a newline separates commands, and a redirect target is not one', () => {
