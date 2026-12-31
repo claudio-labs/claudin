@@ -24,6 +24,7 @@ function generatePlaceholders(): {
   NEW_LINE: string
   ESCAPED_OPEN_PAREN: string
   ESCAPED_CLOSE_PAREN: string
+  ESCAPED_BACKTICK: string
 } {
   // Generate 8 random bytes as hex (16 characters) for salt
   const salt = randomBytes(8).toString('hex')
@@ -34,16 +35,17 @@ function generatePlaceholders(): {
     NEW_LINE: `__NEW_LINE_${salt}__`,
     ESCAPED_OPEN_PAREN: `__ESCAPED_OPEN_PAREN_${salt}__`,
     ESCAPED_CLOSE_PAREN: `__ESCAPED_CLOSE_PAREN_${salt}__`,
+    ESCAPED_BACKTICK: `__ESCAPED_BACKTICK_${salt}__`,
   }
 }
 
 /**
- * The newline placeholder `splitCommandWithOperators` leaves on the word after
- * an operator on a new line (`a &&\nb`, `x=$(date)\ngrep y f`): only a newline
- * after a word is turned back into a split, so this one stays as the word's
- * head.
+ * The newline `splitCommandWithOperators` leaves at the head of the word after
+ * an operator, a comment or another newline (`a &&\nb`, `# note\nb`,
+ * `x=$(date)\ngrep y f`): only a newline after a word is turned into a split.
+ * No other word starts with one.
  */
-export const LEFTOVER_NEW_LINE_RE = /^__NEW_LINE_[0-9a-f]{16}__(?: |$)/
+export const LEFTOVER_NEW_LINE_RE = /^\n ?/
 
 // File descriptors for standard input/output/error
 // https://en.wikipedia.org/wiki/File_descriptor#Standard_streams
@@ -161,7 +163,8 @@ export function splitCommandWithOperators(command: string): string[] {
       .replaceAll("'", `'${placeholders.SINGLE_QUOTE}`) // parse() strips out quotes :P
       .replaceAll('\n', `\n${placeholders.NEW_LINE}\n`) // parse() strips out new lines :P
       .replaceAll('\\(', placeholders.ESCAPED_OPEN_PAREN) // parse() converts \( to ( :P
-      .replaceAll('\\)', placeholders.ESCAPED_CLOSE_PAREN), // parse() converts \) to ) :P
+      .replaceAll('\\)', placeholders.ESCAPED_CLOSE_PAREN) // parse() converts \) to ) :P
+      .replaceAll('\\`', placeholders.ESCAPED_BACKTICK), // parse() converts \` to ` :P
     varName => `$${varName}`, // Preserve shell variables
   )
 
@@ -251,8 +254,10 @@ export function splitCommandWithOperators(command: string): string[] {
         .replaceAll(`${placeholders.DOUBLE_QUOTE}`, '"')
         .replaceAll(placeholders.ANSI_C_DOLLAR, '$')
         .replaceAll(`\n${placeholders.NEW_LINE}\n`, '\n')
+        .replaceAll(placeholders.NEW_LINE, '\n')
         .replaceAll(placeholders.ESCAPED_OPEN_PAREN, '\\(')
         .replaceAll(placeholders.ESCAPED_CLOSE_PAREN, '\\)')
+        .replaceAll(placeholders.ESCAPED_BACKTICK, '\\`')
     })
 
     // Restore heredocs that were extracted before parsing
@@ -296,7 +301,8 @@ export function splitCommand_DEPRECATED(command: string): string[] {
       const prevPart = parts[i - 1]?.trim()
       const nextPart = parts[i + 1]?.trim()
       const afterNextPart = parts[i + 2]?.trim()
-      if (nextPart === undefined) {
+      // A redirection cannot take its target from the next line.
+      if (nextPart === undefined || LEFTOVER_NEW_LINE_RE.test(parts[i + 1]!)) {
         continue
       }
 
@@ -379,10 +385,11 @@ export function splitCommand_DEPRECATED(command: string): string[] {
       }
     }
   }
-  // Remove undefined parts and empty strings (from stripped file descriptors)
-  const stringParts = parts.filter(
-    (part): part is string => part !== undefined && part !== '',
-  )
+  // Remove undefined parts and empty strings (from stripped file descriptors).
+  // SECURITY: a rule on `rm` matches `rm -rf x`, not a newline and `rm -rf x`.
+  const stringParts = parts
+    .map(part => part?.replace(LEFTOVER_NEW_LINE_RE, ''))
+    .filter((part): part is string => part !== undefined && part !== '')
   return filterControlOperators(stringParts)
 }
 
@@ -706,7 +713,11 @@ export function extractOutputRedirections(cmd: string): {
   })
 
   // Try to parse the heredoc-extracted command
-  const parseResult = tryParseShellCommand(processedCommand, env => `$${env}`)
+  const { ESCAPED_BACKTICK } = generatePlaceholders()
+  const parseResult = tryParseShellCommand(
+    processedCommand.replaceAll('\\`', ESCAPED_BACKTICK), // parse() converts \` to ` :P
+    env => `$${env}`,
+  )
 
   // SECURITY: FAIL-CLOSED on parse failure. Previously returned
   // {redirections:[], hasDangerousRedirection:false} — a silent bypass.
@@ -721,7 +732,12 @@ export function extractOutputRedirections(cmd: string): {
     }
   }
 
-  const parsed = parseResult.tokens
+  const parsed = parseResult.tokens.map((token): ParseEntry => {
+    if (typeof token === 'string') return token.replaceAll(ESCAPED_BACKTICK, '\\`')
+    return 'pattern' in token
+      ? { ...token, pattern: token.pattern.replaceAll(ESCAPED_BACKTICK, '\\`') }
+      : token
+  })
 
   // Find redirected subshells (e.g., "(cmd) > file")
   const redirectedSubshells = new Set<number>()

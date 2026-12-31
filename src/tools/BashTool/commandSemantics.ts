@@ -309,17 +309,12 @@ type ChainedCommand = {
 const NEWLINE = '\n'
 
 /**
- * The line's tokens without its `#` comments. The tokenizer reads a comment
- * to the end of the whole input, so whatever follows the comment's own
- * newline is tokenized again. A newline after an operator comes back as
- * `NEWLINE` instead of the placeholder it was left as.
+ * The line's tokens without its `#` comments. A newline left at the head of a
+ * word comes as a `NEWLINE` of its own.
  */
 function commandTokens(command: string): string[] {
   return splitCommandWithOperators(command).flatMap(token => {
-    if (token.startsWith('#')) {
-      const newline = token.indexOf('\n')
-      return newline === -1 ? [] : commandTokens(token.slice(newline + 1))
-    }
+    if (token.startsWith('#')) return []
     const leftover = LEFTOVER_NEW_LINE_RE.exec(token)
     if (leftover === null) return [token]
     const word = token.slice(leftover[0].length)

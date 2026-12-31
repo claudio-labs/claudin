@@ -360,6 +360,16 @@ describe('matchingRuleForInput', () => {
       expect(matchingRuleForInput(file, ctx, 'read', 'deny')).toBeNull()
     })
   })
+
+  // `ls ..`: the ignore library throws on a bare `..`, and a check that throws
+  // takes the Bash deny rules beside it down as well.
+  test('the directory above the rule root is outside it', () => {
+    const ctx = contextWith({
+      alwaysDenyRules: { cliArg: ['Read(package.json)'] },
+    })
+    const above = join(getOriginalCwd(), '..')
+    expect(matchingRuleForInput(above, ctx, 'read', 'deny')).toBeNull()
+  })
 })
 
 describe('getFileReadIgnorePatterns', () => {

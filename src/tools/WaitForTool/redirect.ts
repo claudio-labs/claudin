@@ -1,4 +1,4 @@
-import { LEFTOVER_NEW_LINE_RE, splitCommandWithOperators } from 'src/platform/bash/commands.js'
+import { splitCommandWithOperators } from 'src/platform/bash/commands.js'
 import { createOneShotMemo, MEMO_LIMIT } from 'src/tools/shared/redirect.js'
 import { STATED_MAX_TIMEOUT_S } from 'src/tools/WaitForTool/limits.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
@@ -68,9 +68,7 @@ const BLOCK_LINKS: ReadonlySet<string> = new Set(['do', 'then', 'else', '!', 'ti
 function closesOuterBlock(parts: readonly string[]): boolean {
   let open = 0
   for (const part of parts) {
-    // The tokenizer takes a comment to the end of the input, other lines and all.
-    if (part.startsWith('#') && part.includes('\n')) return true
-    for (const word of part.replace(LEFTOVER_NEW_LINE_RE, '').trim().split(WHITESPACE_RE)) {
+    for (const word of part.trim().split(WHITESPACE_RE)) {
       if (BLOCK_OPENERS.has(word)) open++
       else if (BLOCK_CLOSERS.has(word)) {
         if (--open < 0) return true

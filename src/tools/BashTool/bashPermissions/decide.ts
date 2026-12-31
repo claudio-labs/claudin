@@ -124,11 +124,48 @@ export async function bashToolHasPermission(
 ): Promise<PermissionResult> {
   const asSent = await decide(input, context, getCommandSubcommandPrefixFn)
   if (asSent.behavior === 'allow' || asSent.behavior === 'deny') return asSent
+  const ruled = ruledBehindTheAsk(input, asSent, context.getAppState().toolPermissionContext)
+  if (ruled !== undefined) return ruled
   const command = writeOutShortVariables(input.command)
   if (command === input.command || !BashTool.isReadOnly({ command })) return asSent
   if (hasRuleAboutTheText(context.getAppState().toolPermissionContext)) return asSent
   const byPath = await decide({ ...input, command }, context, getCommandSubcommandPrefixFn)
   return byPath.behavior === 'allow' ? { ...byPath, updatedInput: input } : byPath
+}
+
+/**
+ * A heredoc whose word is quoted (`<<'EOF'`), to the line that is only the
+ * word: the shell hands it over as it stands. `$3` is what else is on the line
+ * that opens it.
+ */
+const LITERAL_HEREDOC_RE = /(?<!<)<<-?[ \t]*(['"\\])([\w.-]+)['"]?([^\n]*)\n(?:[^\n]*\n)*?[ \t]*\2(?=\n|$)/g
+
+/**
+ * What a rule or a protected path says of one of the subcommands, when `decide`
+ * asked without getting to it. Its gates (a comment, a subshell, a quote the
+ * splitter cannot trust) come first, and their ask is not the last word:
+ * bypassPermissions and a tool-wide Bash allow run it. So a deny holds behind
+ * any ask, and an ask those two respect behind one they do not.
+ */
+function ruledBehindTheAsk(
+  { command }: z.infer<typeof BashTool.inputSchema>,
+  asked: PermissionResult,
+  toolPermissionContext: ToolPermissionContext,
+): PermissionResult | undefined {
+  // The splitter leaves the heredocs in when it finds a `$'` anywhere, and then
+  // takes the lines of a script being written for commands, or cannot parse it.
+  const text = command.replace(LITERAL_HEREDOC_RE, '$3')
+  const hasCd = commandHasAnyCd(text)
+  const results = [
+    ...splitCommand(text).map(each => bashToolCheckPermission({ command: each }, toolPermissionContext, hasCd)),
+    checkPathConstraints({ command: text }, getCwd(), toolPermissionContext, hasCd),
+  ]
+  const denied = results.find(result => result.behavior === 'deny')
+  if (denied !== undefined || asked.decisionReason?.type !== 'other') return denied
+  return results.find(
+    ({ behavior, decisionReason: reason }) =>
+      behavior === 'ask' && (reason?.type === 'rule' || reason?.type === 'safetyCheck'),
+  )
 }
 
 /** Shell syntax, or a description for a classifier to match (`prompt:`), in the content of a rule. */
