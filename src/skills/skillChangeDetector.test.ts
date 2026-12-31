@@ -31,6 +31,11 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 
 import {
+  _getSkillLatchSnapshotForTests,
+  _seedSentSkillNamesForTests,
+  resetSentSkillNames,
+} from 'src/agent/attachments/skill-bash-gates.js'
+import {
   getAdditionalDirectoriesForClaudeMd,
   setAdditionalDirectoriesForClaudeMd,
 } from 'src/platform/bootstrap/state.js'
@@ -39,6 +44,7 @@ import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
 import { getProjectDir } from 'src/sessions/pure/paths.js'
 import { addSkillDirectories, clearDynamicSkills } from 'src/skills/loadSkillsDir.js'
 import { skillChangeDetector } from 'src/skills/skillChangeDetector.js'
+import { makeCheckouts, writeFiles } from 'src/vcs/git/__testutils__/checkouts.js'
 
 const FAST = {
   stabilityThreshold: 40,
@@ -187,6 +193,27 @@ describe('watched paths', () => {
 
     // The walk does not go up: only the cwd's own .claudin is watched.
     expect(watchCall().paths).toEqual([join(nested, '.claudin', 'commands')])
+  })
+
+  test('in a worktree of a project that keeps .claudin out of git, the main checkout’s are watched', async () => {
+    const repo = makeCheckouts({ '.gitignore': '/.claudin\n' })
+    try {
+      writeFiles(repo.main, { '.claudin/skills/a/SKILL.md': 'A\n', '.claudin/commands/b.md': 'B\n' })
+      const worktree = repo.addWorktree('feature')
+      writeFiles(worktree, { '.claudin/skills/c/SKILL.md': 'C\n' })
+      process.chdir(worktree)
+
+      await skillChangeDetector.initialize()
+
+      expect(watchCall().paths).toEqual([
+        join(worktree, '.claudin', 'skills'),
+        join(repo.main, '.claudin', 'skills'),
+        join(repo.main, '.claudin', 'commands'),
+      ])
+    } finally {
+      process.chdir(projectDir)
+      repo.remove()
+    }
   })
 
   test('a missing dir is skipped, never watched for later creation', async () => {
@@ -528,5 +555,25 @@ describe('rewatch and reloadSkillsNow', () => {
     const emits = countEmits()
     skillChangeDetector.reloadSkillsNow()
     expect(emits.count).toBe(1)
+  })
+
+  test('followSession watches where the session went and keeps the names already announced', async () => {
+    mk(projectDir, '.claudin', 'skills')
+    await skillChangeDetector.initialize()
+    const emits = countEmits()
+    _seedSentSkillNamesForTests('', ['announced'])
+    const there = mk(root, 'there', '.claudin', 'skills')
+    process.chdir(join(root, 'there'))
+
+    skillChangeDetector.followSession()
+    // Not in the middle of the move, which has more to change (cd.ts).
+    expect(emits.count).toBe(0)
+    // Rewatches take turns: after this one, the one it started is done.
+    await skillChangeDetector.rewatch()
+    expect(emits.count).toBe(1)
+
+    expect(watchSpy.mock.calls.slice(1).map(([paths]) => paths)).toEqual([[there], [there]])
+    expect(_getSkillLatchSnapshotForTests().sentByAgent).toEqual({ '': ['announced'] })
+    resetSentSkillNames()
   })
 })

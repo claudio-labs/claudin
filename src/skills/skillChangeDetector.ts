@@ -2,6 +2,7 @@ import chokidar, { type FSWatcher } from 'chokidar'
 import { realpath } from 'fs/promises'
 import * as platformPath from 'path'
 import { getAdditionalDirectoriesForClaudeMd } from 'src/platform/bootstrap/state.js'
+import { sharedConfigDir } from 'src/memory/instructions/worktreeConfig.js'
 import {
   clearCommandMemoizationCaches,
   clearCommandsCache,
@@ -14,6 +15,7 @@ import {
 import { resetSentSkillNames } from 'src/agent/attachments/attachments.js'
 import { registerCleanup } from 'src/shared/cleanupRegistry.js'
 import { logForDebugging } from 'src/shared/debug.js'
+import { logError } from 'src/shared/log.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { executeConfigChangeHooks, hasBlockingResult } from 'src/platform/lifecycleHooks/hooks.js'
 import { foreignSkillSourceDirsAt } from 'src/platform/foreignConfig/inPlace.js'
@@ -208,6 +210,20 @@ function reloadSkillsNow(): void {
   skillsChanged.emit()
 }
 
+/**
+ * Takes up the skills of the directory the session moved to
+ * (rerootSession.ts). The names the model was given stay given, so only what
+ * is new there is announced.
+ */
+function followSession(): void {
+  clearSkillCaches()
+  clearCommandMemoizationCaches()
+  // Told once the move is over: /cd adds the directory it left after it, and
+  // /resume goes from one worktree to another through the main checkout.
+  queueMicrotask(() => skillsChanged.emit())
+  rewatch().catch(logError)
+}
+
 async function getWatchablePaths(): Promise<string[]> {
   const fs = getFsImplementation()
   const paths: string[] = []
@@ -258,6 +274,12 @@ async function getWatchablePaths(): Promise<string[]> {
     } catch {
       // Path doesn't exist, skip it
     }
+  }
+
+  // The main checkout's, which a linked worktree reads when git ignores them
+  for (const subdir of ['skills', 'commands']) {
+    const shared = sharedConfigDir(platformPath.resolve('.'), subdir)
+    if (shared !== null) paths.push(shared)
   }
 
   // The skill and command directories other agents keep at the project root,
@@ -356,5 +378,6 @@ export const skillChangeDetector = {
   subscribe,
   rewatch,
   reloadSkillsNow,
+  followSession,
   resetForTesting,
 }

@@ -11,7 +11,7 @@ import {
 } from 'path'
 import {
   getAdditionalDirectoriesForClaudeMd,
-  getProjectRoot,
+  getOriginalCwd,
   getSessionId,
 } from 'src/platform/bootstrap/state.js'
 import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
@@ -1274,7 +1274,7 @@ export async function addSkillDirectories(dirs: string[]): Promise<void> {
  */
 export function getDynamicSkills(
   taken: ReadonlySet<string> = new Set(),
-  root: string = getProjectRoot(),
+  root: string = getOriginalCwd(),
 ): Command[] {
   return nameScopedSkills([...dynamicSkills.values()], taken, root, bareNameGrants)
 }
@@ -1364,9 +1364,7 @@ export function activateConditionalSkillsForPaths(
 }
 
 
-/**
- * Clears dynamic skill state (for testing).
- */
+/** Clears dynamic skill state: what was found from the files touched so far. */
 export function clearDynamicSkills(): void {
   dynamicSkillDirs.clear()
   dynamicSkills.clear()

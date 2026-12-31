@@ -30,9 +30,11 @@ import { resetCostState } from 'src/agent/cost-tracker.js'
 import {
   getCwdState,
   getOriginalCwd,
+  getProjectRoot,
   resetModelStringsForTestingOnly,
   setCwdState,
   setOriginalCwd,
+  setProjectRoot,
 } from 'src/platform/bootstrap/state.js'
 import type { Tool } from 'src/tools/Tool.js'
 import type { Props as REPLProps } from 'src/agent/repl/REPL.js'
@@ -79,6 +81,7 @@ let nerdFontEnvWasSet = false
 // clear's setCwd does, points the cwd at a real directory first.
 const REPL_SNAPSHOT_CWD = join(homedir(), 'projects', 'claudin')
 let savedOriginalCwd: string | undefined
+let savedProjectRoot: string | undefined
 let savedCwdState: string | undefined
 let savedProcessCwd: (() => string) | undefined
 
@@ -179,8 +182,10 @@ export function setupReplMocks(): void {
   // Pin the working directory so the footer/banner render a machine-independent
   // `~/projects/claudin` (see REPL_SNAPSHOT_CWD above).
   savedOriginalCwd = getOriginalCwd()
+  savedProjectRoot = getProjectRoot()
   savedCwdState = getCwdState()
   setOriginalCwd(REPL_SNAPSHOT_CWD)
+  setProjectRoot(REPL_SNAPSHOT_CWD)
   setCwdState(REPL_SNAPSHOT_CWD)
   // The startup logo (StartupScreen.ts) reads process.cwd() directly rather
   // than the STATE cwd, so pinning STATE alone leaves the banner path
@@ -457,6 +462,10 @@ export function teardownReplMocks(): void {
   if (savedOriginalCwd !== undefined) {
     setOriginalCwd(savedOriginalCwd)
     savedOriginalCwd = undefined
+  }
+  if (savedProjectRoot !== undefined) {
+    setProjectRoot(savedProjectRoot)
+    savedProjectRoot = undefined
   }
   if (savedCwdState !== undefined) {
     setCwdState(savedCwdState)

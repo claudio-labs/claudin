@@ -308,7 +308,7 @@ export function restoreWorktreeForResume(
     // projectRoot is intentionally NOT moved. The transcript doesn't record
     // whether the worktree was entered via --worktree (which sets projectRoot)
     // or EnterWorktreeTool (which doesn't). Leaving projectRoot stable matches
-    // EnterWorktreeTool's behavior — skills/history stay anchored to the
+    // EnterWorktreeTool's behavior — history stays anchored to the
     // original project.
     enterWorktreeRoot(worktreeSession)
   } catch {

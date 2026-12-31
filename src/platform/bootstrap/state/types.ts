@@ -37,7 +37,7 @@ export type State = {
   originalCwd: string
   // Stable project root - set once at startup (including by --worktree flag),
   // never updated by mid-session EnterWorktreeTool.
-  // Use for project identity (history, skills, sessions) not file operations.
+  // Use for project identity (history, sessions, hooks) not file operations.
   projectRoot: string
   totalCostUSD: number
   totalAPIDuration: number

@@ -43,7 +43,7 @@ import { useTerminalNotification } from 'src/terminal/ink/useTerminalNotificatio
 import { hasCursorUpViewportYankBug } from 'src/terminal/ink/terminal.js';
 import instances from 'src/terminal/ink/instances.js';
 import { createFileStateCacheWithSizeLimit, mergeReplacingLiveCache, READ_FILE_STATE_CACHE_SIZE } from 'src/shared/fs/fileStateCache.js';
-import { updateLastInteractionTime, getLastInteractionTime, getOriginalCwd, getProjectRoot, switchSession, setCostStateForRestore, isTurnActive, getTurnHookDurationMs, getTurnHookCount, getTurnToolDurationMs, getTurnToolCount, getTurnClassifierDurationMs, getTurnClassifierCount } from 'src/platform/bootstrap/state.js';
+import { updateLastInteractionTime, getLastInteractionTime, getOriginalCwd, switchSession, setCostStateForRestore, isTurnActive, getTurnHookDurationMs, getTurnHookCount, getTurnToolDurationMs, getTurnToolCount, getTurnClassifierDurationMs, getTurnClassifierCount } from 'src/platform/bootstrap/state.js';
 import { asSessionId, asAgentId } from 'src/shared/types/ids.js';
 import { logForDebugging } from 'src/shared/debug.js';
 import { QueryGuard } from 'src/agent/QueryGuard.js';
@@ -434,8 +434,8 @@ export function REPL({
   // Local state for commands (hot-reloadable when skill files change)
   const [localCommands, setLocalCommands] = useState(initialCommands);
 
-  // Watch for skill file changes and reload all commands
-  useSkillsChange(getProjectRoot(), setLocalCommands);
+  // Reload all commands when a skill file changes or the session moves
+  useSkillsChange(setLocalCommands);
 
   // BriefTool.isEnabled() reads getUserMsgOptIn() from bootstrap state, which
   // /brief flips mid-session alongside isBriefOnly. The memo below needs a

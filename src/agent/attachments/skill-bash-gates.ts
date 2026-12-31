@@ -23,7 +23,7 @@ import {
 } from 'src/commands/commands.js'
 import type { Command } from 'src/shared/types/command.js'
 import uniqBy from 'lodash-es/uniqBy.js'
-import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { formatCommandsWithinBudget } from 'src/tools/SkillTool/prompt.js'
 import { getContextWindowForModel } from 'src/agent/context/context.js'
 import { getSdkBetas } from 'src/platform/bootstrap/state.js'
@@ -131,8 +131,7 @@ export async function getSkillListingAttachments(
     return []
   }
 
-  const cwd = getProjectRoot()
-  const localCommands = await getSkillToolCommands(cwd)
+  const localCommands = await getSkillToolCommands(getOriginalCwd())
   const mcpSkills = getMcpSkillCommands(
     toolUseContext.getAppState().mcp.commands,
   )

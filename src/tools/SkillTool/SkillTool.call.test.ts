@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getCommands } from 'src/commands/commands.js'
-import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd, setOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { addSkillDirectories, clearDynamicSkills, clearSkillCaches } from 'src/skills/loadSkillsDir.js'
 import type { AppState } from 'src/terminal/state/AppStateStore.js'
@@ -13,13 +13,13 @@ import { SkillTool } from 'src/tools/SkillTool/SkillTool.js'
 
 // Drives validateInput, checkPermissions and the inline call path against
 // skills loaded the way a session discovers nested ones, so the lookup is the
-// real getCommands one. The config dir, the project root and the cwd are all
+// real getCommands one. The config dir, the session directory and the cwd are all
 // temporary, so neither ~/.claudin's skills nor this checkout's git status
 // reach the tests.
 
 const ENV_KEYS = ['CLAUDIN_CONFIG_DIR', 'CLAUDIN_DISABLE_POLICY_SKILLS'] as const
 const savedEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
-const savedProjectRoot = getProjectRoot()
+const savedOriginalCwd = getOriginalCwd()
 let root: string
 
 function skillAt(dir: string, name: string, frontmatter: string, body = `Do the ${name} thing.`): string {
@@ -53,7 +53,7 @@ function context(permissions: Partial<ToolPermissionContext> = {}): ToolUseConte
 /** SkillTool.call with `projectRoot` as the project and `cwd` as the working directory. */
 async function call(input: { skill: string; args?: string }, opts: { projectRoot?: string; cwd?: string; ctx?: ToolUseContext } = {}) {
   const projectRoot = opts.projectRoot ?? root
-  setProjectRoot(projectRoot)
+  setOriginalCwd(projectRoot)
   try {
     return await runWithCwdOverride(opts.cwd ?? projectRoot, () =>
       SkillTool.call(input, opts.ctx ?? context(), undefined as never, {
@@ -61,7 +61,7 @@ async function call(input: { skill: string; args?: string }, opts: { projectRoot
       } as never),
     )
   } finally {
-    setProjectRoot(root)
+    setOriginalCwd(root)
   }
 }
 
@@ -70,7 +70,7 @@ beforeAll(async () => {
   mkdirSync(join(root, 'config'))
   process.env.CLAUDIN_CONFIG_DIR = join(root, 'config')
   process.env.CLAUDIN_DISABLE_POLICY_SKILLS = '1'
-  setProjectRoot(root)
+  setOriginalCwd(root)
   clearSkillCaches()
   clearDynamicSkills()
   skill('zz-plain-skill', 'description: a plain skill')
@@ -84,7 +84,7 @@ afterAll(() => {
     if (savedEnv[key] === undefined) delete process.env[key]
     else process.env[key] = savedEnv[key]
   }
-  setProjectRoot(savedProjectRoot)
+  setOriginalCwd(savedOriginalCwd)
   clearSkillCaches()
   clearDynamicSkills()
   rmSync(root, { recursive: true, force: true })

@@ -1,7 +1,6 @@
 import { getGitStatus, getSystemContext } from 'src/agent/context.js'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
 import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
-import { loadMarkdownFilesForSubdir } from 'src/memory/instructions/markdownConfigLoader.js'
 import { getPrivateMemPath } from 'src/memory/memdir/paths.js'
 import {
   getOriginalCwd,
@@ -20,6 +19,8 @@ import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
 import { getProjectDir } from 'src/sessions/sessionStoragePortable.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { setCwd } from 'src/platform/shell/Shell.js'
+import { clearDynamicSkills } from 'src/skills/loadSkillsDir.js'
+import { skillChangeDetector } from 'src/skills/skillChangeDetector.js'
 import { findGitRoot, getIsGit } from 'src/vcs/git/git.js'
 import { clearResolveGitDirCache } from 'src/vcs/git/gitFilesystem.js'
 import { restoreWorktreeSession, type WorktreeSession } from 'src/vcs/git/worktree.js'
@@ -101,7 +102,8 @@ export function rerootSession(targetDir: string): RerootResult {
  * root by default.
  *
  * The project identity and its hooks stay with the project the session
- * started in; only /cd and --worktree move those.
+ * started in; only /cd and --worktree move those. The instructions and the
+ * skills are the worktree's.
  *
  * Throws, with no session state moved, if the worktree cannot be entered.
  */
@@ -113,7 +115,7 @@ export function enterWorktreeRoot(session: WorktreeSession, cwd?: string): void 
   restoreWorktreeSession(session)
   saveWorktreeState(session)
   void updateSessionCwd(getCwd())
-  clearRerootedCaches()
+  clearCheckoutCaches()
   SandboxManager.refreshConfig()
 }
 
@@ -138,9 +140,19 @@ export function leaveWorktreeRoot(originalCwd: string): void {
       updateHooksConfigSnapshot()
     }
   } finally {
-    clearRerootedCaches()
+    clearCheckoutCaches()
     SandboxManager.refreshConfig()
   }
+}
+
+/**
+ * clearRerootedCaches, and the skills found below the checkout the session
+ * leaves: the one it goes to has its own copy of each. /cd keeps them, as it
+ * keeps the directory they are in.
+ */
+function clearCheckoutCaches(): void {
+  clearDynamicSkills()
+  clearRerootedCaches()
 }
 
 /**
@@ -156,8 +168,6 @@ function clearRerootedCaches(): void {
   // prefix on every /cd.
   clearMemoryFileCaches()
   getPlansDirectory.cache.clear?.()
-  // clearMemoryFileCaches() covers getMemoryFiles but not the subdir loader.
-  loadMarkdownFilesForSubdir.cache?.clear?.()
   // Keyed on getProjectRoot(), which just moved.
   getPrivateMemPath.cache?.clear?.()
   // Memoized with no key at all: without this, moving between a repo and a
@@ -167,6 +177,8 @@ function clearRerootedCaches(): void {
   // for a path `git worktree add` has since filled is the checkout above it.
   findGitRoot.cache.clear?.()
   clearResolveGitDirCache()
+  // The subdir loader too (commands, agents), which it shares with the skills.
+  skillChangeDetector.followSession()
   // The git status snapshot of the directory left behind. Both are stripped
   // from the system prompt and the first message (api.ts,
   // filterStaticDedupKeys) and reach the model as a git_status_delta at the

@@ -5,7 +5,7 @@ import uniqBy from 'lodash-es/uniqBy.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { isLeanGitInstructionsEnabled } from 'src/tools/BashTool/prompt.js'
-import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { getCommand, getSkillToolCommands, hasCommand } from 'src/commands/commands.js'
 import {
   DEFAULT_AGENT_PROMPT,
@@ -681,7 +681,7 @@ export async function* runAgent({
   // Preload skills from agent frontmatter
   const skillsToPreload = resumedHistory ? [] : (agentDefinition.skills ?? [])
   if (skillsToPreload.length > 0) {
-    const allSkills = await getSkillToolCommands(getProjectRoot())
+    const allSkills = await getSkillToolCommands(getOriginalCwd())
 
     // Filter valid skills and warn about missing ones
     const validSkills: Array<{
