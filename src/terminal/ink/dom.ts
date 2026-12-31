@@ -43,6 +43,10 @@ export type DOMElement = {
 
   // When true, this node needs re-rendering
   dirty: boolean
+  // Absolute-positioned descendants in paint order, filled in by the renderer
+  // when this node or an ancestor blits. markDirty drops it on every ancestor,
+  // so it never outlives a change to the subtree's structure or styles.
+  absoluteDescendants?: readonly DOMElement[]
   // Set by the reconciler's hideInstance/unhideInstance; survives style updates.
   isHidden?: boolean
   // Event handlers set by the reconciler for the capture/bubble dispatcher.
@@ -400,6 +404,7 @@ export const markDirty = (node?: DOMNode): void => {
   while (current) {
     if (current.nodeName !== '#text') {
       ;(current as DOMElement).dirty = true
+      ;(current as DOMElement).absoluteDescendants = undefined
       // Only mark yoga dirty on leaf nodes that have measure functions
       if (
         !markedYoga &&

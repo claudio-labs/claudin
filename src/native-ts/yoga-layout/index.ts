@@ -494,6 +494,10 @@ export class Node {
   _cGen = -1
   _cN = 0
   _cWr = 0
+  // Generation in which this node last wrote its children's layout. Outside
+  // it the children still hold the whole numbers the previous roundLayout left
+  // there, so the pixel-grid walk stops at this node.
+  _roundGen = -1
 
   constructor(config?: Config) {
     this.style = defaultStyle()
@@ -570,6 +574,7 @@ export class Node {
     this._cN = 0
     this._cWr = 0
     this._fbBasis = NaN
+    this._roundGen = -1
   }
 
   // -- Dirty tracking
@@ -1319,7 +1324,10 @@ function layoutNode(
     return
   }
 
-  // Container with children — run flexbox algorithm
+  // Container with children — run flexbox algorithm. Every write to a child's
+  // layout happens below this line (measure passes included), so this is the
+  // one place that has to tell roundLayout to descend.
+  node._roundGen = _generation
   const mainAxis = style.flexDirection
   const crossAx = crossAxis(mainAxis)
   const isMainRow = isRow(mainAxis)
@@ -2421,6 +2429,9 @@ function collectLayoutChildren(node: Node, flow: Node[], abs: Node[]): void {
       c.layout.top = 0
       c.layout.width = 0
       c.layout.height = 0
+      // Its children are laid out by the grandparent, never by layoutNode(c),
+      // so the rounding walk has to be told to pass through it.
+      c._roundGen = _generation
       // Recurse — nested display:contents lifts all the way up. The contents
       // node's own margin/padding/position/dimensions are ignored.
       collectLayoutChildren(c, flow, abs)
@@ -2470,6 +2481,10 @@ function roundLayout(
     roundValue(absBottom, scale, isText && hasFracH, isText && !hasFracH) -
     roundValue(absNodeTop, scale, false, isText)
 
+  // Rounding is idempotent on whole numbers, wherever the subtree sits. A node
+  // whose children were not written this pass has nothing left to round below
+  // it — walking there anyway made every frame cost O(transcript).
+  if (node._roundGen !== _generation) return
   for (const c of node.children) {
     roundLayout(c, scale, absNodeLeft, absNodeTop)
   }
