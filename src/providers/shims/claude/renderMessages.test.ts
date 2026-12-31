@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { _resetCacheProfileForTesting } from 'src/agent/cache/cacheProfile.js'
+import { _resetCacheProfileForTesting, getCacheProfile } from 'src/agent/cache/cacheProfile.js'
 import { createAssistantMessage, createUserMessage } from 'src/agent/messages/messages.js'
 import {
   resetGlobalConfigForTests,
@@ -71,7 +71,6 @@ function assistantBlocks(redactCodexItems: boolean): unknown[] {
     useToolSearch: false,
     advisor: false,
     stripOldThinking: false,
-    stripOldNarration: false,
     redactCodexItems,
   })
   return messages.find(m => m.type === 'assistant')!.message.content as unknown[]
@@ -136,7 +135,6 @@ describe('a tool call through the whole render', () => {
       useToolSearch: false,
       advisor: false,
       stripOldThinking: false,
-      stripOldNarration: false,
       redactCodexItems,
     })
     const assistant = messages.find(m => m.type === 'assistant')!
@@ -189,7 +187,7 @@ describe('what the Codex redaction leaves behind', () => {
         createUserMessage({ content: 'again' }),
       ],
       [],
-      { useToolSearch: false, advisor: false, stripOldThinking: false, stripOldNarration: false, redactCodexItems: true },
+      { useToolSearch: false, advisor: false, stripOldThinking: false, redactCodexItems: true },
     )
     for (const message of messages.filter(m => m.type === 'assistant')) {
       const blocks = message.message.content as Array<{ type: string; text?: string }>
@@ -216,5 +214,46 @@ describe('the old-thinking strip and Codex reasoning', () => {
     process.env.CLAUDIN_CACHE_PROFILE = 'aggressive'
     useProfile(ANTHROPIC)
     expect(historyRedactions().stripOldThinking).toBe(true)
+  })
+})
+
+// Until 2026-12-31 a "narration redaction" dropped the text beside old tool
+// calls under this profile. A new prompt then rewrote the turn before it from
+// its first narrated call on, which a provider that caches by prefix bills again.
+describe('the text beside a tool call', () => {
+  function narratedRead(id: string, text: string): Message[] {
+    return [
+      createAssistantMessage({
+        content: [
+          { type: 'text', text, citations: [] },
+          { type: 'tool_use', id, name: 'Read', input: { file_path: `/${id}` } },
+        ] as never,
+      }),
+      createUserMessage({ content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] as never }),
+    ]
+  }
+
+  function rendered(messages: Message[]): unknown[] {
+    const options = { useToolSearch: false, advisor: false, ...historyRedactions() }
+    return renderMessagesForAPI(messages, [], options).messages.map(m => m.message.content)
+  }
+
+  test('is sent again as it was after a new prompt, under the aggressive profile', () => {
+    useProfile(GEMINI)
+    expect(getCacheProfile().name).toBe('aggressive')
+    const turn = [
+      createUserMessage({ content: 'find it' }),
+      ...narratedRead('t1', 'The config first.'),
+      ...narratedRead('t2', 'Now its caller.'),
+      ...narratedRead('t3', 'And the test.'),
+    ]
+    const inTurn = rendered(turn)
+    const afterPrompt = rendered([
+      ...turn,
+      createAssistantMessage({ content: 'Found it.' }),
+      createUserMessage({ content: 'and now?' }),
+    ])
+    expect(JSON.stringify(inTurn)).toContain('The config first.')
+    expect(afterPrompt.slice(0, inTurn.length)).toEqual(inTurn)
   })
 })

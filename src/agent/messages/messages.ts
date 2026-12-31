@@ -69,7 +69,6 @@ export {
   stripSignatureBlocks,
   ensureToolResultPairing,
   stripAdvisorBlocks,
-  stripOldNarrationBlocks,
   stripOldThinkingBlocks,
 } from 'src/agent/messages/normalize.js'
 

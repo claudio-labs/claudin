@@ -354,8 +354,8 @@ export function addCacheBreakpoints(
   // passes the largest index whose prefix is byte-stable across turns (see
   // getClipFrontierIndex in stableStubState.ts). A marker placed past the
   // frontier protects a block that a future turn rewrites — an aging
-  // tool_result the prune will stub, a pending clipped id, or thinking/
-  // narration text the history redaction will strip — and that mutation
+  // tool_result the prune will stub, a pending clipped id, or thinking
+  // the history redaction will strip — and that mutation
   // invalidates the whole cached prefix every turn. Capping at the frontier
   // confines all byte churn to the uncached tail: the prefix behind the
   // marker only ever grows, never changes.

@@ -90,9 +90,6 @@ export function summarizeConfigChanges({
   if (globalConfig.thinkingHistoryRedactionEnabled !== initialConfig.current.thinkingHistoryRedactionEnabled) {
     formattedChanges.push(`${globalConfig.thinkingHistoryRedactionEnabled ? 'Enabled' : 'Disabled'} thinking history redaction`);
   }
-  if (globalConfig.narrationHistoryRedactionEnabled !== initialConfig.current.narrationHistoryRedactionEnabled) {
-    formattedChanges.push(`${globalConfig.narrationHistoryRedactionEnabled ? 'Enabled' : 'Disabled'} narration history redaction`);
-  }
   if (globalConfig.toolResultSummarizerEnabled !== initialConfig.current.toolResultSummarizerEnabled) {
     formattedChanges.push(`${globalConfig.toolResultSummarizerEnabled ? 'Enabled' : 'Disabled'} tool result compaction`);
   }
