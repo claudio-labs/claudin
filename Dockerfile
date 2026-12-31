@@ -1,10 +1,11 @@
 # ---- build stage ----
 FROM node:22-slim AS build
 
-# Install Bun
-RUN npm install -g bun@1.3.11
-
 WORKDIR /app
+
+# Install Bun, in the version the repository pins
+COPY .bun-version ./
+RUN npm install -g "bun@$(cat .bun-version)"
 
 # Copy dependency manifests first for better layer caching
 COPY package.json bun.lock ./

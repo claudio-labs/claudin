@@ -71,7 +71,7 @@ jobs:
         run: bun run verify:sdk-types
 
       - name: Run tests
-        run: bun test
+        run: bun run test
 
       # No `bun run build` / `build:verified` step on purpose, and the reason is
       # not the one that used to be written here. That comment claimed a dev

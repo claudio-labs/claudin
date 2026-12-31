@@ -49,6 +49,28 @@ describe('toolchain pins', () => {
     expect(tags.filter(t => !t.endsWith(`: ${bunVersion}`))).toEqual([])
   })
 
+  test('@types/bun is the version of the runtime', () => {
+    // Types ahead of it let in an API the binary does not have, and only a run
+    // of that line would tell. Dependabot leaves this one alone.
+    const pkg = JSON.parse(read('package.json')) as { devDependencies: Record<string, string> }
+    expect(pkg.devDependencies['@types/bun']).toBe(bunVersion)
+  })
+
+  test('the Docker image reads .bun-version', () => {
+    const dockerfile = read('Dockerfile')
+    expect(dockerfile).toContain('"bun@$(cat .bun-version)"')
+    expect(dockerfile).not.toMatch(/\bbun@\d/)
+  })
+
+  test('every command that runs the suite isolates its files', () => {
+    // A bare `bun test` lets a file break the ones after it, on nothing the
+    // change did.
+    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    const commands = [...Object.entries(scripts), ...workflows.map(w => [w.name, w.body] as const)]
+    const bare = commands.filter(([, text]) => /\bbun test\b(?! --isolate)/.test(text.replace(/^\s*#.*$/gm, '')))
+    expect(bare.map(([name]) => name)).toEqual([])
+  })
+
   test('no workflow pins Bun inline instead of reading the file', () => {
     const inline = workflows.flatMap(({ name, body }) =>
       [...body.matchAll(/^\s*bun-version:\s*(\S+)/gm)].map(m => `${name}: ${m[1]}`),

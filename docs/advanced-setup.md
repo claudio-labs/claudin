@@ -12,7 +12,7 @@ npm install -g @claudiolabs/claudin
 
 ### Option B: From source with Bun
 
-Use Bun `1.3.11` or newer for source builds on Windows. Older Bun versions can fail during `bun run build`.
+Use the Bun version that `.bun-version` names. Older ones can fail during `bun run build` on Windows, and they ignore options that the build and the tests rely on.
 
 ```bash
 git clone <claudin-repo-url>
