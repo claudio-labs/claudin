@@ -81,6 +81,9 @@ function detectPackageManager(cwd: string): 'bun' | 'pnpm' | 'yarn' | 'npm' {
   return 'npm'
 }
 
+/** A script that is one call of Bun's runner, with nothing chained to it. */
+const BUN_TEST_CALL_RE = /^bun test(?=\s|$)[^&|;<>()$`\n]*$/
+
 function detectNode(cwd: string): DetectedRunner | null {
   const pkg = readJsonSafe(path.join(cwd, 'package.json'))
   if (!pkg) return null
@@ -106,8 +109,11 @@ function detectNode(cwd: string): DetectedRunner | null {
     // former for a project whose script is ava/uvu/`node --test` either finds
     // no test files or — worse — picks up `*.test.ts` and runs them under the
     // wrong runner, reporting failures that belong to nobody. When the script
-    // IS Bun's runner, keep the direct form so a reporter can still be injected.
-    const command = pm === 'bun' && fw !== 'bun' ? 'bun run test' : `${pm} test`
+    // IS Bun's runner, keep the direct form so a reporter can still be injected,
+    // with the options the script gives it: without its `--isolate` or
+    // `--preload` the suite fails on its own.
+    const bunCommand = fw !== 'bun' ? 'bun run test' : BUN_TEST_CALL_RE.test(scripts.test) ? scripts.test : 'bun test'
+    const command = pm === 'bun' ? bunCommand : `${pm} test`
     return { framework: fw, command }
   }
   return null

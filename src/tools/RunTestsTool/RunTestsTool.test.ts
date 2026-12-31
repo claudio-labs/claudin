@@ -164,6 +164,14 @@ describe('detectTestRunner — other language environments', () => {
       )
     })
 
+    test('and keeps the options the script gives the runner', () => {
+      const withScript = (test: string) => ({ 'bun.lock': '', 'package.json': pkgJson({ scripts: { test } }) })
+      expectDetected(withScript('bun test --isolate'), 'bun', 'bun test --isolate')
+      expectDetected(withScript('bun test --preload ./setup.ts src'), 'bun', 'bun test --preload ./setup.ts src')
+      // Not one call: a reporter would land on the last command of the chain.
+      expectDetected(withScript('bun test --coverage && bun run report'), 'bun', 'bun test')
+    })
+
     test('the other package managers still run their script', () => {
       // `npm|pnpm|yarn test` DO run the script — only bun collides.
       expectDetected(
