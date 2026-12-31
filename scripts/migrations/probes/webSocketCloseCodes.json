@@ -27,7 +27,7 @@
     },
     {
       "name": "an answer that is no WebSocket reads as a lost connection",
-      "find": "|Invalid response|Protocol error|(?:Missing|Invalid|Mismatch) (?:upgrade|connection|websocket|client) )/",
+      "find": "|Invalid response|Response headers too large|Protocol error|(?:Missing|Invalid|Mismatch|Unsupported) (?:upgrade|connection|websocket|client) )/",
       "replace": ")/"
     }
   ]

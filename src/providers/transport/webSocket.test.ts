@@ -252,9 +252,18 @@ describe('openWebSocket (bun branch), the code a socket ends with', () => {
   })
 
   test('1002 when what it answers is no WebSocket', async () => {
-    const answers = ['hello there', 'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade', 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: bm9wZQ==']
+    const upgrade = 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade'
+    const accept = (request: string) =>
+      new Bun.CryptoHasher('sha1').update(`${/sec-websocket-key: (.*)\r/i.exec(request)![1]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+    const answers: Array<(request: string) => string> = [
+      () => 'hello there',
+      () => 'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade',
+      () => `${upgrade}\r\nSec-WebSocket-Accept: bm9wZQ==`,
+      () => `${upgrade}\r\nX-Long: ${'a'.repeat(100_000)}`,
+      request => `${upgrade}\r\nSec-WebSocket-Accept: ${accept(request)}\r\nSec-WebSocket-Extensions: made-up`,
+    ]
     for (const answer of answers) {
-      const raw = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: socket => void socket.write(`${answer}\r\n\r\n`) } })
+      const raw = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: (socket, request) => void socket.write(`${answer(request.toString())}\r\n\r\n`) } })
       expect(await closeCode(`ws://127.0.0.1:${raw.port}/`)).toBe(1002)
       raw.stop(true)
     }

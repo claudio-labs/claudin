@@ -136,7 +136,7 @@ export function openWebSocket(
 }
 
 /** What Bun says of a server whose answer is no WebSocket: another status, a wrong header, a frame the protocol forbids. */
-const NO_WEBSOCKET_RE = /failed: (?:Expected 101 status|Invalid response|Protocol error|(?:Missing|Invalid|Mismatch) (?:upgrade|connection|websocket|client) )/
+const NO_WEBSOCKET_RE = /failed: (?:Expected 101 status|Invalid response|Response headers too large|Protocol error|(?:Missing|Invalid|Mismatch|Unsupported) (?:upgrade|connection|websocket|client) )/
 
 function openBun(
   url: string,
