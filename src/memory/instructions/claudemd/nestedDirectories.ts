@@ -1,5 +1,5 @@
 import ignore from 'ignore'
-import { dirname, isAbsolute, join, relative } from 'path'
+import { dirname, isAbsolute, join } from 'path'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import {
   getManagedClaudeRulesDir,
@@ -12,7 +12,7 @@ import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
 import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'
 import {
   hashesOf,
-  processForeignRules,
+  processRulesBesideOwn,
 } from 'src/memory/instructions/claudemd/foreignRules.js'
 import {
   type ForeignRulesFilter,
@@ -20,6 +20,7 @@ import {
   processMemoryFile,
 } from 'src/memory/instructions/claudemd/processing.js'
 import type { MemoryFileInfo } from 'src/memory/instructions/claudemd/types.js'
+import { relativeAcrossCheckouts } from 'src/vcs/git/checkouts.js'
 
 /**
  * Gets managed and user conditional rules that match the target path.
@@ -143,7 +144,7 @@ export async function getMemoryFilesForNestedDirectory(
   // Then other agents' rules at this directory, after ours
   const seenHashes = hashesOf(result)
   result.push(
-    ...(await processForeignRules({
+    ...(await processRulesBesideOwn({
       dir,
       type: 'Project',
       processedPaths: unconditionalProcessedPaths,
@@ -213,7 +214,7 @@ async function processConditionedForeignRules(
   processedPaths: Set<string>,
   seenHashes: Set<string>,
 ): Promise<MemoryFileInfo[]> {
-  const rules = await processForeignRules({
+  const rules = await processRulesBesideOwn({
     dir,
     type: 'Project',
     processedPaths,
@@ -264,7 +265,11 @@ export async function processConditionedMdRules(
   )
 }
 
-/** Whether a conditional rule's `paths` globs, relative to `baseDir`, match `targetPath`. */
+/**
+ * Whether a conditional rule's `paths` globs, relative to `baseDir`, match
+ * `targetPath`. The user's own rules are relative to the session's checkout,
+ * and hold for a file in another one, a sub-agent's worktree say.
+ */
 function ruleGlobsMatch(
   file: MemoryFileInfo,
   baseDir: string,
@@ -275,7 +280,7 @@ function ruleGlobsMatch(
   }
 
   const relativePath = isAbsolute(targetPath)
-    ? relative(baseDir, targetPath)
+    ? relativeAcrossCheckouts(baseDir, targetPath)
     : targetPath
   // ignore() throws on empty strings, paths escaping the base (../),
   // and absolute paths (Windows cross-drive relative() returns absolute).

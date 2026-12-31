@@ -9,7 +9,7 @@ import type { MemoryType } from 'src/memory/memdir/types.js'
 import { MAX_INCLUDE_DEPTH } from 'src/memory/instructions/claudemd/includes.js'
 import { isClaudeMdExcluded } from 'src/memory/instructions/claudemd/exclusions.js'
 import {
-  pathInOriginalCwd,
+  pathInProject,
   safelyReadMemoryFileAsync,
 } from 'src/memory/instructions/claudemd/parsing.js'
 import type { MemoryFileInfo } from 'src/memory/instructions/claudemd/types.js'
@@ -74,7 +74,7 @@ export async function processMemoryFile(
   result.push(memoryFile)
 
   for (const resolvedIncludePath of resolvedIncludePaths) {
-    const isExternal = !pathInOriginalCwd(resolvedIncludePath)
+    const isExternal = !pathInProject(resolvedIncludePath, filePath)
     if (isExternal && !includeExternal) {
       continue
     }
@@ -95,14 +95,15 @@ export async function processMemoryFile(
 }
 
 /**
- * Set when a rules directory belongs to another agent (`.claude/rules`). A
- * rule whose path, relative to the rules directory, also exists in Claudin's
- * own rules directory at the same level is shadowed by it, and a rule with
- * the bytes of one already loaded is a copy; neither loads.
+ * Set when a rules directory belongs to another agent (`.claude/rules`) or to
+ * the main checkout (worktreeConfig.ts). A rule whose path, relative to the
+ * rules directory, also exists in a directory that comes before it at the same
+ * level is shadowed by it, and a rule with the bytes of one already loaded is
+ * a copy; neither loads.
  */
 export type ForeignRulesFilter = {
-  /** Claudin's own rules directory at the same level. */
-  shadowedBy: string
+  /** Claudin's own rules directories at the same level. */
+  shadowedBy: readonly string[]
   /** The path of the directory being read, relative to the rules directory. */
   prefix: string
   /** Digests of the rules loaded so far; extended as rules load. */
@@ -198,13 +199,11 @@ export async function processMdRules({
           })),
         )
       } else if (isFile && entry.name.endsWith('.md')) {
-        if (
-          foreign &&
-          existsSync(join(foreign.shadowedBy, foreign.prefix, entry.name))
-        ) {
-          logForDebugging(
-            `[foreign-config] shadow: ${entryPath} (kept ${join(foreign.shadowedBy, foreign.prefix, entry.name)})`,
-          )
+        const shadow = foreign?.shadowedBy
+          .map(dir => join(dir, foreign.prefix, entry.name))
+          .find(path => existsSync(path))
+        if (shadow) {
+          logForDebugging(`[foreign-config] shadow: ${entryPath} (kept ${shadow})`)
           continue
         }
         const files = await processMemoryFile(

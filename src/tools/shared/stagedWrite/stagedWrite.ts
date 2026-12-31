@@ -25,6 +25,7 @@ import { getLspServerManager } from 'src/platform/lsp/manager.js'
 import { notifyVscodeFileUpdated } from 'src/mcp/vscodeSdkMcp.js'
 import { findMemoryDir, getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
 import { checkMemoryFileFormat } from 'src/memory/memdir/memoryFormatGuard.js'
+import { newConfigFileError } from 'src/memory/instructions/worktreeConfig.js'
 import { isTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import { logForDebugging } from 'src/shared/debug.js'
@@ -275,14 +276,17 @@ export function isUnexpectedlyModified(change: StagedChange): boolean {
 
 /**
  * Stages a new file. The guards Patch runs on an Add run here too: a secret
- * bound for tracked team memory, or a memory file missing what its place
- * requires, refuses the batch before anything is written.
+ * bound for tracked team memory, a memory file missing what its place
+ * requires, or a skill git would delete with the worktree (worktreeConfig.ts)
+ * refuses the batch before anything is written.
  */
 export function stageAdd(absPath: string, newContent: string): StagedChange {
   const secretError = checkTeamMemSecrets(absPath, newContent)
   if (secretError) throw new Error(secretError)
   const formatError = checkMemoryFileFormat(absPath, newContent)
   if (formatError) throw new Error(formatError)
+  const placeError = newConfigFileError(absPath)
+  if (placeError) throw new Error(placeError)
   const structuredPatch = getPatchFromContents({ filePath: absPath, oldContent: '', newContent })
   return {
     type: 'add',
@@ -312,13 +316,16 @@ export function stageMove(
     throw new Error(`${absPath} no longer exists.`)
   }
   // Where it lands is judged like any write: a file moved into team memory
-  // with a secret in it, or into a memory dir without its frontmatter, is
-  // refused whether or not the move edits it.
+  // with a secret in it, into a memory dir without its frontmatter, or to
+  // where it would be deleted with the worktree, is refused whether or not
+  // the move edits it.
   const landing = edited?.newContent ?? current.content
   const secretError = checkTeamMemSecrets(movePath, landing)
   if (secretError) throw new Error(secretError)
   const formatError = checkMemoryFileFormat(movePath, landing)
   if (formatError) throw new Error(formatError)
+  const placeError = newConfigFileError(movePath)
+  if (placeError) throw new Error(placeError)
   if (!edited) {
     return {
       type: 'move',

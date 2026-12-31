@@ -159,8 +159,13 @@ const resolveCanonicalRoot = memoizeWithLRU(
       // /tmp → /private/tmp) aren't rejected. Realpath the directory then join
       // '.git' — realpathing the .git file itself would follow a symlinked .git
       // and let an attacker borrow a victim's back-link.
+      // With worktree.useRelativePaths (git 2.48) it is relative to the
+      // worktree's git dir.
       const backlink = realpathSync(
-        readFileSync(join(worktreeGitDir, 'gitdir'), 'utf-8').trim(),
+        resolve(
+          worktreeGitDir,
+          readFileSync(join(worktreeGitDir, 'gitdir'), 'utf-8').trim(),
+        ),
       )
       if (backlink !== join(realpathSync(gitRoot), '.git')) {
         return gitRoot
@@ -221,7 +226,10 @@ export function isCheckoutRootOf(dir: string, startPath: string): boolean {
   if (own === null || dir.split(PATH_SEPARATOR_RE).includes('..')) return false
   const root = resolve(dir)
   resolveCanonicalRoot.cache.delete(root)
-  return resolveCanonicalRoot(root) === own
+  const isCheckout = resolveCanonicalRoot(root) === own
+  // `git worktree add` may be about to make it one.
+  if (!isCheckout) resolveCanonicalRoot.cache.delete(root)
+  return isCheckout
 }
 
 /**

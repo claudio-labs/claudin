@@ -1,5 +1,6 @@
 import { mkdir, open, unlink } from 'fs/promises'
-import { join } from 'path'
+import { join, relative } from 'path'
+import { newConfigDir } from 'src/memory/instructions/worktreeConfig.js'
 import type { SettingSource } from 'src/platform/settings/constants.js'
 import { getManagedFilePath } from 'src/platform/settings/managedPath.js'
 import type { AgentMemoryScope } from 'src/tools/AgentTool/agentMemory.js'
@@ -62,25 +63,21 @@ function getAgentDirectoryPath(location: SettingSource): string {
     case 'userSettings':
       return join(getClaudinConfigHomeDir(), AGENT_PATHS.AGENTS_DIR)
     case 'projectSettings':
-      return join(getCwd(), AGENT_PATHS.FOLDER_NAME, AGENT_PATHS.AGENTS_DIR)
+    case 'localSettings':
+      return newConfigDir(getCwd(), AGENT_PATHS.AGENTS_DIR)
     case 'policySettings':
       return join(
         getManagedFilePath(),
         AGENT_PATHS.FOLDER_NAME,
         AGENT_PATHS.AGENTS_DIR,
       )
-    case 'localSettings':
-      return join(getCwd(), AGENT_PATHS.FOLDER_NAME, AGENT_PATHS.AGENTS_DIR)
   }
 }
 
-function getRelativeAgentDirectoryPath(location: SettingSource): string {
-  switch (location) {
-    case 'projectSettings':
-      return join('.', AGENT_PATHS.FOLDER_NAME, AGENT_PATHS.AGENTS_DIR)
-    default:
-      return getAgentDirectoryPath(location)
-  }
+/** `path` as the screens show it: a project agent's from the cwd, when it is under it. */
+function displayedPath(path: string, location: SettingSource): string {
+  const fromCwd = relative(getCwd(), path)
+  return location !== 'projectSettings' || fromCwd.startsWith('..') ? path : fromCwd
 }
 
 /**
@@ -107,7 +104,13 @@ export function getActualAgentFilePath(agent: AgentDefinition): string {
     throw new Error('Cannot get file path for plugin agents')
   }
 
-  const dirPath = getAgentDirectoryPath(agent.source)
+  // Where it was loaded from: a directory above the cwd, or in a worktree
+  // either checkout's (worktreeConfig.ts). One just created has none.
+  const dirPath = agent.baseDir?.endsWith(
+    join(AGENT_PATHS.FOLDER_NAME, AGENT_PATHS.AGENTS_DIR),
+  )
+    ? agent.baseDir
+    : getAgentDirectoryPath(agent.source)
   const filename = agent.filename || agent.agentType
   return join(dirPath, `${filename}.md`)
 }
@@ -123,8 +126,10 @@ export function getNewRelativeAgentFilePath(agent: {
   if (agent.source === 'built-in') {
     return 'Built-in'
   }
-  const dirPath = getRelativeAgentDirectoryPath(agent.source)
-  return join(dirPath, `${agent.agentType}.md`)
+  return displayedPath(
+    getNewAgentFilePath({ source: agent.source, agentType: agent.agentType }),
+    agent.source,
+  )
 }
 
 /**
@@ -141,9 +146,7 @@ export function getActualRelativeAgentFilePath(agent: AgentDefinition): string {
     return 'CLI argument'
   }
 
-  const dirPath = getRelativeAgentDirectoryPath(agent.source)
-  const filename = agent.filename || agent.agentType
-  return join(dirPath, `${filename}.md`)
+  return displayedPath(getActualAgentFilePath(agent), agent.source)
 }
 
 /**

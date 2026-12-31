@@ -14,6 +14,10 @@ import { findCanonicalGitRoot, findGitRoot } from 'src/vcs/git/git.js'
 import { parseToolListFromCLI } from 'src/permissions/permissionSetup.js'
 import { ripGrep, RipgrepUnavailableError } from 'src/shared/fs/ripgrep.js'
 import {
+  isShadowed,
+  sharedConfigDir,
+} from 'src/memory/instructions/worktreeConfig.js'
+import {
   isSettingSourceEnabled,
   type SettingSource,
 } from 'src/platform/settings/constants.js'
@@ -288,13 +292,16 @@ export type ProjectDirEntry = {
   origin: Origin
   /** The project directory that holds it. */
   level: string
+  /** Set on the main checkout's copy: the worktree's own, whose files win over the same ones in it. */
+  shadowedBy?: string
 }
 
 /**
  * The existing `<subdir>` directories of the project walk, most specific
  * level first, and at each level ours (`.claudin/<subdir>`) before the ones
  * other agents keep there (`.claude/skills`, `.opencode/skills`…), in
- * registry order.
+ * registry order. In a linked worktree, what git ignores or a sparse checkout
+ * left out comes from the main checkout (worktreeConfig.ts).
  */
 export function getProjectDirEntriesUpToHome(
   subdir: ClaudeConfigDirectory,
@@ -304,6 +311,12 @@ export function getProjectDirEntriesUpToHome(
   const entries: ProjectDirEntry[] = []
   for (const level of getProjectLevelsUpToHome(cwd)) {
     const claudeSubdir = join(level, '.claudin', subdir)
+    const shared = sharedConfigDir(level, subdir)
+    const sharedEntry = shared === null ? [] : [{ path: shared, origin: undefined, level, shadowedBy: claudeSubdir }]
+    // The worktree's own wins a name both have: of two agents or output styles
+    // the last does, of two skills or commands the first.
+    const lastWins = subdir === 'agents' || subdir === 'output-styles'
+    if (lastWins) entries.push(...sharedEntry)
     // Filter to existing dirs. This is a perf filter (avoids spawning
     // ripgrep on non-existent dirs downstream) and the worktree fallback
     // in loadMarkdownFilesForSubdir relies on it. statSync + explicit error
@@ -316,6 +329,7 @@ export function getProjectDirEntriesUpToHome(
     } catch (e: unknown) {
       if (!isFsInaccessible(e)) throw e
     }
+    if (!lastWins) entries.push(...sharedEntry)
     if (surface) {
       for (const dir of verbatimDirsAt(level, surface)) {
         entries.push({ path: dir.path, origin: dir.origin, level })
@@ -323,6 +337,16 @@ export function getProjectDirEntriesUpToHome(
     }
   }
   return entries
+}
+
+/** Leaves out of the main checkout's files the ones the worktree has its own copy of. */
+export function withoutShadowed<T extends { filePath: string }>(
+  { path, shadowedBy }: ProjectDirEntry,
+  files: T[],
+): T[] {
+  return shadowedBy === undefined
+    ? files
+    : files.filter(file => !isShadowed(file.filePath, path, shadowedBy))
 }
 
 /**
@@ -417,13 +441,13 @@ export const loadMarkdownFilesForSubdir = memoize(
       isSettingSourceEnabled('projectSettings') &&
       !(subdir === 'agents' && isRestrictedToPluginOnly('agents'))
         ? Promise.all(
-            projectEntries.map(({ path: projectDir, origin }) =>
-              loadMarkdownFiles(projectDir).then(_ =>
-                _.map(file => ({
+            projectEntries.map(entry =>
+              loadMarkdownFiles(entry.path).then(_ =>
+                withoutShadowed(entry, _).map(file => ({
                   ...file,
-                  baseDir: projectDir,
+                  baseDir: entry.path,
                   source: 'projectSettings' as const,
-                  ...(origin ? { origin } : {}),
+                  ...(entry.origin ? { origin: entry.origin } : {}),
                 })),
               ),
             ),

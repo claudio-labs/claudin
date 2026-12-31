@@ -13,6 +13,7 @@ import {
   memoryWriteNotes,
   notesToAdvice,
 } from 'src/memory/memdir/memoryFormatGuard.js'
+import { newConfigFileError } from 'src/memory/instructions/worktreeConfig.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import {
   elisionRefusal,
@@ -258,6 +259,11 @@ export const FileEditTool = buildTool({
     const secretError = checkTeamMemSecrets(fullFilePath, new_string)
     if (secretError) {
       return { result: false, message: secretError, errorCode: 0 }
+    }
+    // A skill or rule git would delete with this worktree (worktreeConfig.ts)
+    const placeError = newConfigFileError(fullFilePath)
+    if (placeError) {
+      return { result: false, message: placeError, errorCode: 0 }
     }
     if (old_string === new_string) {
       return {

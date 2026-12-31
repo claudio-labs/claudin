@@ -52,6 +52,7 @@ import {
   markdownHash,
   type MarkdownFile,
   parseSlashCommandToolsFromFrontmatter,
+  withoutShadowed,
 } from 'src/memory/instructions/markdownConfigLoader.js'
 import { parseUserSpecifiedModel } from 'src/providers/model/model.js'
 import { executeShellCommandsInPrompt } from 'src/shared/proc/promptShellExecution.js'
@@ -957,7 +958,7 @@ export const getSkillDirCommands = memoize(
                 'projectSettings',
                 dir.origin,
                 dir.level,
-              ),
+              ).then(skills => withoutShadowed(dir, skills)),
             ),
           )
         : Promise.resolve([]),

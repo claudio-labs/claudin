@@ -1,6 +1,7 @@
 // biome-ignore-all assist/source/organizeImports: keep grouped by domain
-import { dirname, join, parse, relative, resolve, sep } from 'path'
+import { basename, dirname, parse, relative, resolve, sep } from 'path'
 import { getCwd } from 'src/shared/fs/cwd.js'
+import { cacheKeys } from 'src/shared/fs/fileStateCache.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { isENOENT } from 'src/shared/errors.js'
 import {
@@ -24,60 +25,51 @@ import { pathInAllowedWorkingPath } from 'src/permissions/filePermissions.js'
 import { logError } from 'src/shared/log.js'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { getPathScopedMemoryFiles } from 'src/memory/memdir/pathScopedMemories.js'
-import { worktreesDir } from 'src/vcs/git/worktree/slugNaming.js'
+import {
+  inAnotherCheckout,
+  inMainCheckout,
+  worktreeAround,
+} from 'src/vcs/git/checkouts.js'
 
+/** `dir` and the directories above it, outermost first, the filesystem root left out. */
+function directoriesDownTo(dir: string): string[] {
+  const dirs: string[] = []
+  for (let current = dir; current !== parse(current).root; current = dirname(current)) {
+    dirs.push(current)
+  }
+  return dirs.reverse()
+}
+
+function isWithin(dir: string, parent: string): boolean {
+  // A path prefix, not a string prefix: /work/app must not claim /work/app-backend.
+  return dir === parent || dir.startsWith(parent.endsWith(sep) ? parent : parent + sep)
+}
+
+/**
+ * The directories whose instructions apply to `targetPath`. `nestedDirs` are
+ * below the session's and not loaded yet; `cwdLevelDirs`, from the session's
+ * up, loaded all but their conditional rules at startup.
+ *
+ * A file follows the checkout it is in. One in a worktree the session does not
+ * work in, a sub-agent's say, brings that worktree's from its root down, and
+ * another checkout's never apply: a nested worktree has the main one above it.
+ */
 export function getDirectoriesToProcess(
   targetPath: string,
   originalCwd: string,
 ): { nestedDirs: string[]; cwdLevelDirs: string[] } {
   const targetDir = dirname(resolve(targetPath))
-  const nestedDirs: string[] = []
-  let currentDir = targetDir
-  // A path prefix, not a string prefix: /work/app must not claim /work/app-backend.
-  const cwdPrefix = originalCwd.endsWith(sep) ? originalCwd : originalCwd + sep
+  const worktree = worktreeAround(targetDir)
+  const otherWorktree = worktree !== null && !isWithin(originalCwd, worktree) ? worktree : null
+  const isNested = (dir: string) =>
+    (dir !== originalCwd && isWithin(dir, originalCwd)) ||
+    (otherWorktree !== null && isWithin(dir, otherWorktree))
+  const applies = (dir: string) => !inAnotherCheckout(dir, targetDir)
 
-  while (currentDir !== originalCwd && currentDir !== parse(currentDir).root) {
-    if (currentDir.startsWith(cwdPrefix)) {
-      nestedDirs.push(currentDir)
-    }
-    currentDir = dirname(currentDir)
+  return {
+    nestedDirs: directoriesDownTo(targetDir).filter(dir => isNested(dir) && applies(dir)),
+    cwdLevelDirs: directoriesDownTo(originalCwd).filter(applies),
   }
-
-  nestedDirs.reverse()
-
-  const cwdLevelDirs: string[] = []
-  currentDir = originalCwd
-
-  while (currentDir !== parse(currentDir).root) {
-    cwdLevelDirs.push(currentDir)
-    currentDir = dirname(currentDir)
-  }
-
-  cwdLevelDirs.reverse()
-
-  return { nestedDirs, cwdLevelDirs }
-}
-
-/**
- * The main-checkout path a file inside a worktree mirrors:
- * `<originalCwd>/.claudin/worktrees/<slug>/AGENTS.md` → `<originalCwd>/AGENTS.md`.
- * Null for a path outside the worktrees directory, and for a worktree's root.
- */
-export function mainCheckoutCounterpart(
-  path: string,
-  originalCwd: string,
-): string | null {
-  const prefix = worktreesDir(originalCwd) + sep
-  if (!path.startsWith(prefix)) return null
-  // The slug is one segment: a nested one is flattened (slugNaming.ts).
-  const insideWorktree = path
-    .slice(prefix.length)
-    .split(sep)
-    .slice(1)
-    .filter(segment => segment !== '')
-  return insideWorktree.length > 0
-    ? join(originalCwd, ...insideWorktree)
-    : null
 }
 
 function isInstructionsMemoryType(
@@ -148,63 +140,63 @@ export function memoryFilesToAttachments(
 /** A read error means "not the same bytes": the copy is then attached. */
 async function hasSameBytesOnDisk(
   file: MemoryFileInfo,
-  counterpart: string,
+  copy: string,
 ): Promise<boolean> {
   const onDisk = file.contentDiffersFromDisk
     ? (file.rawContent ?? file.content)
     : file.content
   try {
-    const counterpartBytes = await getFsImplementation().readFile(counterpart, {
+    const copyBytes = await getFsImplementation().readFile(copy, {
       encoding: 'utf-8',
     })
-    return counterpartBytes === onDisk
+    return copyBytes === onDisk
   } catch (error) {
-    // No counterpart is the ordinary case of a rule only this branch has.
     if (!isENOENT(error)) logError(error)
     return false
   }
 }
 
+/** Whether one of `paths` is `file`, in its checkout or another, with the same bytes. */
+async function hasCopyAmong(paths: readonly string[], file: MemoryFileInfo): Promise<boolean> {
+  const place = inMainCheckout(file.path)
+  for (const path of paths) {
+    // By name first: nearly every path is some other file's.
+    if (basename(path) !== basename(file.path) || inMainCheckout(path) !== place) continue
+    if (await hasSameBytesOnDisk(file, path)) return true
+  }
+  return false
+}
+
 /**
- * Leaves out the worktree copies of instruction files the session already
- * carries. A worktree is a second checkout under the original cwd, so a Read
- * inside it finds that checkout's own AGENTS.md and rules, and the dedupe in
- * memoryFilesToAttachments is by path: the same text was attached again under
- * another name (8 attachments, ~14K chars, in the 2026-11-16 census).
+ * Leaves out what the model already has from another checkout. Each has its own
+ * copy of AGENTS.md and the rules, and the dedupe in memoryFilesToAttachments
+ * is by path: the same text was attached again under another name (8
+ * attachments, ~14K chars, in the 2026-11-16 census).
  *
- * Conservative on purpose: a worktree on another branch can carry a rule the
- * main checkout lacks or has changed. A copy is dropped only when its
- * main-checkout counterpart has the same bytes AND is in context — loaded
- * eagerly, attached or read earlier, or about to be attached by this same
- * trigger (a main rule with an unanchored glob matches a worktree file too).
+ * Conservative on purpose: a branch can carry a rule the others lack or have
+ * changed, so a file is left out only when its copy in context — loaded
+ * eagerly, attached, or read — has the same bytes.
  */
-async function dropMainCheckoutCopies(
+async function dropCopiesInContext(
   memoryFiles: MemoryFileInfo[],
-  originalCwd: string,
   toolUseContext: ToolUseContext,
 ): Promise<MemoryFileInfo[]> {
-  const counterparts = new Map<MemoryFileInfo, string>()
-  for (const file of memoryFiles) {
-    const counterpart = mainCheckoutCounterpart(file.path, originalCwd)
-    if (counterpart) counterparts.set(file, counterpart)
-  }
-  // Nearly every trigger: nothing was loaded from a worktree.
-  if (counterparts.size === 0) return memoryFiles
+  const isNew = (file: MemoryFileInfo) =>
+    !toolUseContext.loadedNestedMemoryPaths?.has(file.path) &&
+    !toolUseContext.readFileState.has(file.path)
+  // Nearly every trigger: what it matches came with an earlier one.
+  if (!memoryFiles.some(isNew)) return memoryFiles
 
   try {
-    const inContext = new Set<string>(memoryFiles.map(file => file.path))
-    for (const file of await getMemoryFiles()) inContext.add(file.path)
-
+    const inContext = [
+      ...(await getMemoryFiles()).map(file => file.path),
+      ...(toolUseContext.loadedNestedMemoryPaths ?? []),
+      ...cacheKeys(toolUseContext.readFileState),
+    ]
     const kept: MemoryFileInfo[] = []
     for (const file of memoryFiles) {
-      const counterpart = counterparts.get(file)
-      const isCopy =
-        counterpart !== undefined &&
-        (inContext.has(counterpart) ||
-          toolUseContext.loadedNestedMemoryPaths?.has(counterpart) === true ||
-          toolUseContext.readFileState.has(counterpart)) &&
-        (await hasSameBytesOnDisk(file, counterpart))
-      if (!isCopy) kept.push(file)
+      if (isNew(file) && (await hasCopyAmong(inContext, file))) continue
+      kept.push(file)
     }
     return kept
   } catch (error) {
@@ -228,8 +220,6 @@ export async function getNestedMemoryAttachmentsForFile(
 
     const processedPaths = new Set<string>()
     const originalCwd = getOriginalCwd()
-    // Loaded in full before anything is attached: whether a worktree copy is
-    // redundant depends on what the later loaders bring (dropMainCheckoutCopies).
     const memoryFiles: MemoryFileInfo[] = []
 
     memoryFiles.push(
@@ -271,7 +261,7 @@ export async function getNestedMemoryAttachmentsForFile(
 
     attachments.push(
       ...memoryFilesToAttachments(
-        await dropMainCheckoutCopies(memoryFiles, originalCwd, toolUseContext),
+        await dropCopiesInContext(memoryFiles, toolUseContext),
         toolUseContext,
         filePath,
       ),

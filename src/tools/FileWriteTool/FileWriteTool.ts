@@ -20,6 +20,7 @@ import {
   memoryWriteNotes,
   notesToAdvice,
 } from 'src/memory/memdir/memoryFormatGuard.js'
+import { newConfigFileError } from 'src/memory/instructions/worktreeConfig.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import {
   elisionRefusal,
@@ -282,6 +283,11 @@ export const FileWriteTool = buildTool({
     const formatError = checkMemoryFileFormat(fullFilePath, content)
     if (formatError) {
       return { result: false, message: formatError, errorCode: 0 }
+    }
+    // A skill or rule git would delete with this worktree (worktreeConfig.ts)
+    const placeError = newConfigFileError(fullFilePath)
+    if (placeError) {
+      return { result: false, message: placeError, errorCode: 0 }
     }
 
     // Check if path should be ignored based on permission settings

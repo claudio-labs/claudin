@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { getDirectoriesToProcess, mainCheckoutCounterpart } from 'src/agent/attachments/memory.js'
+import { join } from 'path'
+import { getDirectoriesToProcess } from 'src/agent/attachments/memory.js'
+import { makeCheckouts } from 'src/vcs/git/__testutils__/checkouts.js'
 
 describe('getDirectoriesToProcess', () => {
   test('lists the directories between the cwd and the target, outermost first', () => {
@@ -15,24 +17,22 @@ describe('getDirectoriesToProcess', () => {
   test('a sibling directory that shares the cwd as a name prefix is not nested', () => {
     expect(getDirectoriesToProcess('/work/app-backend/src/x.ts', '/work/app').nestedDirs).toEqual([])
   })
-})
 
-describe('mainCheckoutCounterpart', () => {
-  test('maps a worktree path to its main-checkout counterpart', () => {
-    expect(mainCheckoutCounterpart('/work/app/.claudin/worktrees/feat/AGENTS.md', '/work/app')).toBe('/work/app/AGENTS.md')
-    expect(mainCheckoutCounterpart('/work/app/.claudin/worktrees/user+feat/.claudin/rules/a.md', '/work/app')).toBe(
-      '/work/app/.claudin/rules/a.md',
-    )
-  })
-
-  test('a path outside a worktree has no counterpart', () => {
-    expect(mainCheckoutCounterpart('/work/app/AGENTS.md', '/work/app')).toBeNull()
-    expect(mainCheckoutCounterpart('/work/app/.claudin/rules/a.md', '/work/app')).toBeNull()
-    // Another project's worktree, and a sibling that shares the directory's name as a prefix.
-    expect(mainCheckoutCounterpart('/work/other/.claudin/worktrees/feat/AGENTS.md', '/work/app')).toBeNull()
-    expect(mainCheckoutCounterpart('/work/app/.claudin/worktrees-old/feat/AGENTS.md', '/work/app')).toBeNull()
-    // The worktree's root is a directory, not a file inside it.
-    expect(mainCheckoutCounterpart('/work/app/.claudin/worktrees/feat', '/work/app')).toBeNull()
-    expect(mainCheckoutCounterpart('/work/app/.claudin/worktrees/feat/', '/work/app')).toBeNull()
+  test('in a worktree, the checkout above it is left out and what is above the repository is not', () => {
+    const repo = makeCheckouts()
+    try {
+      const worktree = repo.addWorktree('feature')
+      const target = join(worktree, 'src', 'x.ts')
+      const own = [worktree, join(worktree, 'src')]
+      const inside = getDirectoriesToProcess(target, worktree)
+      expect(inside.nestedDirs).toEqual([join(worktree, 'src')])
+      expect(inside.cwdLevelDirs.filter(dir => dir.startsWith(repo.base))).toEqual([repo.base, worktree])
+      expect(getDirectoriesToProcess(target, repo.main).nestedDirs).toEqual(own)
+      // Started above both checkouts: the directory between belongs to neither.
+      const beside = repo.addWorktree('beside', join(repo.base, 'team', 'beside'))
+      expect(getDirectoriesToProcess(join(beside, 'x.ts'), repo.base).nestedDirs).toEqual([join(repo.base, 'team'), beside])
+    } finally {
+      repo.remove()
+    }
   })
 })
