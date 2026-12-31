@@ -28,11 +28,14 @@ concurrency:
   group: publish-npm-${{ inputs.tag }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   checks:
     uses: ./.github/workflows/pr-checks.yml
     with:
-      ref: ${{ inputs.tag }}
+      tag: ${{ inputs.tag }}
 
   publish:
     name: Publish ${{ inputs.tag }} to npm

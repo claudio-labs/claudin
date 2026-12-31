@@ -9,8 +9,8 @@ on:
       - main
   workflow_call:
     inputs:
-      ref:
-        description: 'What to check. Empty for the commit of the caller.'
+      tag:
+        description: 'The release tag to check. Empty for the commit of the caller.'
         type: string
         default: ''
 
@@ -26,7 +26,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.tag }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -109,7 +109,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.tag }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

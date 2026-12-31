@@ -26,6 +26,9 @@ concurrency:
   group: release-binaries
   cancel-in-progress: false
 
+permissions:
+  contents: read # a job that writes or publishes asks for more
+
 jobs:
   # ── 0. Gate the whole flow BEFORE anything is written ─────────────────────
   # The `version` job commits a bump, pushes a tag and opens a GitHub release.
@@ -226,7 +229,7 @@ jobs:
     needs: version
     uses: ./.github/workflows/build-binaries.yml
     with:
-      ref: ${{ needs.version.outputs.tag }}
+      tag: ${{ needs.version.outputs.tag }}
 
   # ── 3. Assemble + publish all packages, attach binaries to the release ────
   publish:

@@ -1,0 +1,31 @@
+name: Docker Image
+
+# Nothing publishes the image, so nobody notices when it breaks. A PR that
+# changes what it is built with builds it and runs it.
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - .bun-version
+      - bun.lock
+      - package.json
+      - tsconfig.json
+      - bin/**
+      - scripts/build/**
+      - scripts/postinstall-warmup.mjs
+      - .github/workflows/docker-image.yml
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t claudin .
+      - name: Run it
+        run: docker run --rm claudin mcp list # past the fast path that answers --version

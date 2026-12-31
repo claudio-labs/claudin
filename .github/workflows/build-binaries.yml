@@ -4,22 +4,24 @@ name: Build Binaries
 # smoke-tested. release-binaries.yml calls this and publishes what it uploads,
 # with the tag already pushed: a dependency the binary could not load was first
 # noticed there (#310). So a PR runs it too, when it changes what the binaries
-# or the Docker image are made of.
+# are built with. Not for `src/`, which every PR changes.
 on:
   workflow_call:
     inputs:
-      ref:
-        description: 'What to build. Empty for the commit of the caller.'
+      tag:
+        description: 'The release tag to build. Empty for the commit of the caller.'
         type: string
         default: ''
   pull_request:
     paths:
       - .bun-version
       - bun.lock
+      - package.json
+      - tsconfig.json
       - scripts/build/**
+      - scripts/repoRoot.ts
+      - scripts/postinstall-warmup.mjs
       - scripts/verify/smoke-binary.ts
-      - Dockerfile
-      - .dockerignore
       - .github/workflows/build-binaries.yml
 
 permissions:
@@ -49,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.tag }}
       - name: Set up Bun
         if: ${{ !matrix.alpine }}
         uses: oven-sh/setup-bun@v2
@@ -73,15 +75,3 @@ jobs:
           name: bin-${{ matrix.platform }}
           path: dist/bin/${{ matrix.platform }}/
           retention-days: 3
-
-  # Nothing publishes the image, so it does not hold a release.
-  docker:
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build the image
-        run: docker build -t claudin .
-      - name: Run it
-        run: docker run --rm claudin mcp list # past the fast path that answers --version
