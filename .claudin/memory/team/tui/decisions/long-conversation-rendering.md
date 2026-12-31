@@ -25,6 +25,8 @@ runs on an Apple M5, 2026-12-31. About half of the gain in time and memory comes
 | a key while text streams, to the screen | 13.9 ms | 3.0 ms |
 | peak memory | 670 MB | 398 MB |
 
+Fullscreen gains the same: 11.1 to 4.8 s, 33% to 9% while text streams, 675 to 425 MB.
+
 What the time went to: every message made new objects for the whole transcript, so all ~220 rows were drawn again and
 every Bash command parsed again; every frame rounded the layout of every node, looked for overlays under every row, and
 compared the screens cell by cell up to three times.
