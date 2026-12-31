@@ -1,4 +1,4 @@
-import { mock } from 'bun:test'
+import { afterAll, mock } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,14 @@ import { join } from 'node:path'
 if (!process.env.CLAUDIN_CONFIG_DIR) {
   const configDir = mkdtempSync(join(tmpdir(), 'claudin-test-config-'))
   process.env.CLAUDIN_CONFIG_DIR = configDir
-  process.on('exit', () => rmSync(configDir, { recursive: true, force: true }))
+  const remove = () => rmSync(configDir, { recursive: true, force: true })
+  // The runner loads this file anew for each test file it isolates, and never
+  // fires `exit`. A bench script that preloads it has no hooks, only `exit`.
+  try {
+    afterAll(remove)
+  } catch {
+    process.on('exit', remove)
+  }
 }
 
 // Suites stub fetch to see what a Codex-backend request sends; with the Codex

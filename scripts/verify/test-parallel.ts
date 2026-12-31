@@ -1,22 +1,23 @@
 /**
- * Runs the test suite as parallel `bun test` processes. bun 1.3 has no
- * sharding: `bun test` runs every file in one process, on one core, so the
- * 4-vCPU CI runner and a 16-core dev box both used one.
+ * Runs the test suite as parallel `bun test` processes: one alone runs every
+ * file on one core, on the 4-vCPU CI runner and on a 16-core dev box alike.
+ * Bun's own `--parallel` sizes the run by the cores, and here memory is the
+ * limit that bites.
  *
  *   bun run test:parallel             sized by cores and free memory
  *   bun run test:parallel --jobs 4    a fixed worker count
  *
  * The worker count is the smaller of 80% of the cores and what half the
- * available memory holds at WORKER_BUDGET_MB each. Memory is the limit that
- * bites: twelve workers beside another session pushed this 48 GB box past
- * systemd-oomd's 90%, and oomd killed the whole terminal tab (2026-12-15). A
+ * available memory holds at WORKER_BUDGET_MB each: twelve workers beside
+ * another session pushed this 48 GB box past systemd-oomd's 90%, and oomd
+ * killed the whole terminal tab (2026-12-15). A
  * watchdog samples each worker's process tree every second and kills a worker
  * past WORKER_CAP_MB, or the largest one when all of them pass 75% of the
  * memory that was free at start; a killed worker fails the run by name.
  *
- * `bun test` stays the serial full run, and the release workflows keep it, so
- * a leak between two files that land in different workers is still caught
- * before a release.
+ * Every file runs isolated, as in `bun run test`: what one leaves in a module,
+ * a global, the environment or a timer goes when it ends, so it does not
+ * matter which files share a worker.
  *
  * Each worker gets its own TMPDIR and CLAUDIN_CONFIG_DIR: parallel processes
  * never write the same ~/.claudin, no test reaches the developer's own
@@ -167,7 +168,7 @@ async function runWorker(index: number, files: readonly string[]): Promise<Worke
   // sh folds stderr into stdout, so the worker's lines keep their order, and
   // its exec leaves the bun pid as the tree's root. The `./` makes bun read
   // each argument as a path, not as a name filter.
-  const child = Bun.spawn(['sh', '-c', 'exec "$0" test "$@" 2>&1', process.execPath, ...files.map(file => `./${file}`)], {
+  const child = Bun.spawn(['sh', '-c', 'exec "$0" test --isolate "$@" 2>&1', process.execPath, ...files.map(file => `./${file}`)], {
     cwd: REPO_ROOT,
     env: { ...process.env, TMPDIR: scratch, CLAUDIN_CONFIG_DIR: configDir },
     stdout: 'pipe',

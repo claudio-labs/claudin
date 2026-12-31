@@ -30,7 +30,7 @@ checks after the build don't depend on each other:
 2. **Typecheck** — `bun run typecheck`. The pass condition is **zero errors**:
    the backlog is zero (`typecheck-baseline.json` is `count: 0`), so every
    error belongs to the branch, and CI's `typecheck:ci` ratchet fails on it.
-3. **Focused tests** — `bun test <files>` for the changed code. If
+3. **Focused tests** — `bun run test <files>` for the changed code. If
    `$ARGUMENTS` names test files, pass those. Otherwise infer the colocated
    `*.test.ts` next to the files in `git diff --name-only` and run those. Run
    it without a pipe so its exit status is the verdict, and read the tail: an

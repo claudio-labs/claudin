@@ -2,6 +2,8 @@
 
 What the rule keeps is the instruction; this is the evidence behind it, kept for the next person who doubts one. Section headings are the rule's own, so a pointer there finds its text here.
 
+**Until 2026-12-31 every file of a run shared one process**, and most of the incidents below are one file breaking another. The suite now runs with `--isolate`, which gives each file its own modules, globals, environment, cwd and timers. They still happen to whoever runs several files with a bare `bun test`.
+
 ## Mocking — Boundary Only
 ### Cross-file mock leaks (critical)
 
@@ -263,9 +265,9 @@ than chosen inverts the moment `y` goes negative.
 
 ### Parallel runs (`bun run test:parallel`)
 
-PR CI runs the suite through `scripts/verify/test-parallel.ts`: the tracked
-test files, dealt round robin into `bun test` workers. The release workflows
-keep the serial `bun test`. Three things a serial run never showed:
+CI runs the suite through `scripts/verify/test-parallel.ts`: the tracked test
+files, dealt round robin into `bun test --isolate` workers. Three things a
+serial run never showed:
 
 - **A worker's TMPDIR is `/tmp/claudin-test-wN-…`, a level deeper than
   `/tmp`.** A test that counts `..` up from `tmpdir()` breaks there, and on

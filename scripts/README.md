@@ -81,5 +81,5 @@ compares with history or with another CLI and builds its own env should set
   literal `'scripts'` before moving anything.
 - A guard test belongs beside the file it guards, even when it reads that file
   as text. A guard with no subject in any group belongs in `verify/`.
-- `bun test scripts/` runs every test in here and is fast; it is the only thing
+- `bun run test scripts/` runs every test in here and is fast; it is the only thing
   that catches the two traps above.
