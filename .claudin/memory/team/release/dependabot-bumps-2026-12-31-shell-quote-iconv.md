@@ -17,7 +17,8 @@ type: project
 - **iconv-lite 0.7.3 → 1.0.0: characters.** Its encoders follow the Encoding Standard, which skips the Hong Kong rows of
   Big5 (埗, 啲) and JIS X 0212 in EUC-JP (鷗): 9,627 characters 0.7.3 wrote. Edit refuses a file it cannot write back, so
   one of them would have locked the whole file. `DECODE_ONLY` in `textEncoding.ts` takes their bytes from the decoder.
-  1.0 also writes what 0.7.3 could not in ten single-byte encodings, the undefined bytes of windows-125x among them.
+  1.0 also writes what 0.7.3 could not in twelve single-byte encodings, the undefined bytes of windows-125x among them.
+  On Node, whose tables are ICU's, ╝ and ╬ of KOI8-U are lost.
 - **The lockfile gave `@anthropic-ai/bedrock-sdk` its own AWS clients** (3.1200 beside our 3.1198), which the binary
   embeds. Deleting the `"@anthropic-ai/bedrock-sdk/@aws-sdk/…"` entries was enough: `bun install` leaves it so.
 
