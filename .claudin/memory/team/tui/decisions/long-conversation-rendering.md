@@ -48,5 +48,8 @@ compared the screens cell by cell up to three times.
 **Evidence:** random sessions drawn step by step against the same ones drawn from scratch, in prompt, verbose and ctrl+o:
 2,343 steps, 0 where `main` was right and the branch wrong, 844 the other way round. 24 real sessions: 0 and 18. The two
 renderers fed the same 120,000 random frames wrote the same bytes, and the two layouts agreed over 160,000 random passes.
+Those sessions had 2,000 terminal rows, so no row ever left the screen, and a review found what they could not: a call
+that ended behind a dialog said "Running" for good. On 24 rows, with dialogs: 1,521 steps, 103 wrong only on the branch
+before the fix, 0 after it, and 476 wrong only on `main`.
 `probes/tuiLongConversations.json` breaks each rule once. An older defect found on the way is
 [[side-margin-measured-too-wide]].

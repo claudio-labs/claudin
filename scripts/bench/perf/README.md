@@ -34,9 +34,9 @@ MEMORY SCAN         (200 files)                                   <3 ms
 TRANSCRIPT RENDER   (1000 messages, un-cached path)              ~150 ms
   • bounded — only paid on /resume + cache eviction
 
-LONG CONVERSATION   (a message arrives, after 300 tools)          ~4 ms
+LONG CONVERSATION   (a message arrives, after 300 tools)         ~1.3 ms
   • a frame where only the spinner moves: ~0.4 ms at any length
-  • both used to grow with the conversation: 10 ms and 1.3 ms
+  • before, 7.6 ms and 1.2 ms, and a message cost more as it grew
 ```
 
 Run `bun run profile` for the unified summary.
@@ -321,9 +321,9 @@ Medians of 3 runs (Apple M5, 130×45, 2026-12-31). "Before" is `46ef7e2b`:
 ```
                      a message arrives       the spinner ticks
 tools                 50    300   1000        50   300   1000
-before, Bun 1.3.11   6.6   10.4   22.3 ms    0.8   1.3   1.0 ms
-after,  Bun 1.3.11   3.9    4.0    5.5 ms    0.6   0.5   0.4 ms
-after,  Bun 1.5.0    3.1    3.7    4.4 ms    0.4   0.4   0.4 ms
+before, Bun 1.3.11   2.9    7.6   18.5 ms    0.8   1.2   0.8 ms
+after,  Bun 1.3.11   1.4    2.1    3.6 ms    0.5   0.4   0.4 ms
+after,  Bun 1.5.0    1.2    1.3    2.4 ms    0.3   0.4   0.3 ms
 ```
 
 A tick has to cost the same at every size. When it grows with the conversation,
@@ -389,7 +389,7 @@ sweep is documented in `~/.claudin/plans/immutable-jingling-hare.md`.
 ## Caveats
 
 - **React/Ink reconciliation** is measured by `transcript-frame-bench.tsx` alone, and
-  it can dwarf the rest: a message used to cost 22 ms after 1,000 tools.
+  it can dwarf the rest: a message used to cost 18 ms after 1,000 tools.
 - **Terminal redraw cost** of writing N more KB of ANSI codes to the screen
   (status-quo emits ~19 KB extra ANSI vs defer-fence per ts50 run). On a
   slow terminal this could add user-visible cost; not measured here.

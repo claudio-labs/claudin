@@ -52,6 +52,20 @@ function* conversation(): Generator<Message> {
   }
 }
 
+// State inside the root, as in the app: `root.render` renews the terminal size, and
+// with it every row.
+const none: never[] = []
+const running = new Set<string>()
+let show: (messages: Message[]) => void = () => {}
+function Conversation({ first }: { first: Message[] }): React.ReactNode {
+  const [messages, setMessages] = useState(first)
+  show = setMessages
+  return (
+    <Messages messages={messages} tools={TOOLS} commands={none} verbose={false} toolJSX={null} toolUseConfirmQueue={none} inProgressToolUseIDs={running}
+      isMessageSelectorVisible={false} conversationId="bench" screen="prompt" streamingToolUses={none} isLoading hideLogo />
+  )
+}
+
 let spin: (n: number) => void = () => {}
 function Spinner(): React.ReactNode {
   const [n, setN] = useState(0)
@@ -61,28 +75,25 @@ function Spinner(): React.ReactNode {
 
 async function measure(size: number): Promise<{ tools: number; messageMs: number; frameMs: number }> {
   const next = conversation()
-  let messages = Array.from({ length: size * 2 }, () => next.next().value as Message)
+  const settled = Array.from({ length: size * 2 }, () => next.next().value as Message)
   const stdout = Object.assign(new PassThrough(), { columns: 130, rows: 45, isTTY: true })
   stdout.resume()
   const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode() {}, ref() {}, unref() {} })
   let frames = 0
   const root = await createRoot({ stdout: stdout as never, stdin: stdin as never, patchConsole: false, onFrame: () => { frames++ } })
-  const [none, running] = [[] as never[], new Set<string>()]
   // With no animation of its own, the only frames are the ones asked for here.
   const still = getDefaultAppState()
   still.settings = { ...still.settings, prefersReducedMotion: true }
-  const draw = (): void =>
-    root.render(
-      <AppStateProvider initialState={still}>
-        <Messages messages={messages} tools={TOOLS} commands={none} verbose={false} toolJSX={null} toolUseConfirmQueue={none} inProgressToolUseIDs={running}
-          isMessageSelectorVisible={false} conversationId="bench" screen="prompt" streamingToolUses={none} isLoading hideLogo />
-        <Spinner />
-      </AppStateProvider>,
-    )
-  draw()
+  root.render(
+    <AppStateProvider initialState={still}>
+      <Conversation first={settled} />
+      <Spinner />
+    </AppStateProvider>,
+  )
   await Bun.sleep(500)
 
-  const median = async (step: (i: number) => void): Promise<number> => {
+  const pause = (): Promise<void> => Bun.sleep(FRAME_INTERVAL_MS + 2) // past the throttle, or the next paint waits
+  const median = async (step: (i: number) => void, after?: (i: number) => Promise<void>): Promise<number> => {
     const samples: number[] = []
     for (let i = 0; i < STEPS * 2; i++) {
       const [before, start] = [frames, performance.now()]
@@ -92,15 +103,22 @@ async function measure(size: number): Promise<{ tools: number; messageMs: number
         await new Promise(resolve => setImmediate(resolve))
       }
       if (i >= STEPS) samples.push(performance.now() - start) // the first half warms the JIT up
-      await Bun.sleep(FRAME_INTERVAL_MS + 2) // past the throttle, or the next paint waits
+      await pause()
+      await after?.(i + 1)
     }
     return Number(samples.sort((a, b) => a - b)[STEPS >> 1]!.toFixed(2))
   }
   const frameMs = await median(i => spin(i))
-  const messageMs = await median(() => {
-    messages = [...messages, next.next().value as Message]
-    draw()
-  })
+  // A call, then its answer, then back: the conversation keeps the size on the label.
+  let messages = settled
+  const messageMs = await median(
+    () => show((messages = [...messages, next.next().value as Message])),
+    async i => {
+      if (i % 2 !== 0) return
+      show((messages = settled))
+      await pause()
+    },
+  )
   root.unmount()
   return { tools: size, messageMs, frameMs }
 }
