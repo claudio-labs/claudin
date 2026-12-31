@@ -280,4 +280,5 @@ when you edit `scripts/build/build.ts`). The two that bite while editing `src/`:
 | `console.log` in production | Pollutes TUI output | `logError()` / `logForDebugging()` |
 | Raw `new Error(msg)` | No typed catch | Subclass from `src/shared/errors.ts` |
 | `process.exit(0)` without cleanup | Skips graceful shutdown | Use abort signals |
+| `child.stdin.end(data)` with no `error` listener on it | A child may end without reading it. Bun then raises EPIPE, even for a few bytes, and unheard that is an uncaught exception | Listen before writing, or use `execFileNoThrow` with `input` |
 | local var named `jsx`/`jsxs` | minifier → `$jsx`, shadows JSX runtime factory → `$jsx is not a function` at runtime (build + typecheck pass) | rename (e.g. `backgroundJsx`) |

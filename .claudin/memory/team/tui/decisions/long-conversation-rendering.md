@@ -18,14 +18,15 @@ runs on an Apple M5, 2026-12-31. About half of the gain in time and memory comes
 
 | | `46ef7e2b` | after |
 |---|---|---|
-| 300 tools in a row | 11.0 s | 5.1 s |
-| waiting for the model | 23% of a core | 4% |
-| a tool running | 26% | 6% |
-| text streaming | 34% | 9% |
-| a key while text streams, to the screen | 13.9 ms | 3.0 ms |
-| peak memory | 670 MB | 398 MB |
+| 300 tools in a row | 13.0 s | 5.7 s |
+| waiting for the model | 20% of a core | 4% |
+| a tool running | 27% | 4% |
+| text streaming | 39% | 8% |
+| a key while text streams, to the screen | 14.1 ms | 3.0 ms |
+| peak memory | 719 MB | 470 MB |
 
-Fullscreen gains the same: 11.1 to 4.8 s, 33% to 9% while text streams, 675 to 425 MB.
+Fullscreen gains the same: 11.1 to 4.8 s, 33% to 9% while text streams, 675 to 425 MB. Other work ran on the machine, and
+the peak moves with it: 403 to 488 MB over 8 runs of one binary. Compare two builds in turns, five runs each.
 
 What the time went to: every message made new objects for the whole transcript, so all ~220 rows were drawn again and
 every Bash command parsed again; every frame rounded the layout of every node, looked for overlays under every row, and

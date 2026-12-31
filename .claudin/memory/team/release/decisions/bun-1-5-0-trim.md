@@ -28,9 +28,8 @@ yet. Same branch as [[long-conversation-rendering]].
 - Two changes are left as they come, because Node's `ws` already did the same. A server's own 1001 arrives as 1001
   (1.3.11 said 1000). A server that does not send back the subprotocol asked for is refused, and Claudin asks an MCP
   server over `ws` for `mcp`.
-- A child that ends without reading its input now raises EPIPE on `child.stdin` when that is closed, even for a few bytes
-  (1.3.11 never did, Node only for a big input). Unheard, it is an uncaught exception, so give a stdin you `end` with
-  data an `error` listener. It showed once in CI, on a loaded runner, and not on a Mac.
+- A child that ends without reading its input now raises EPIPE, even for a few bytes: 1.3.11 never did, and Node does for
+  a big input alone. What to do is in `typescript-patterns.md`. It showed once in CI, on a loaded runner, never on a Mac.
 - What `trim` left out throws `ERR_FEATURE_REMOVED`, and only the executable shows it: `bun run smoke:binary`.
 
 **Rejected:**
