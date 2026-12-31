@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { createServer, connect, type Server as NetServer, type Socket } from 'node:net'
 import type { Server } from 'bun'
 import {
@@ -234,6 +235,55 @@ describe.each(RUNTIMES)('openWebSocket (%s branch)', (_name, deps) => {
     expect(events.at(-1)).toBe('close')
     // Neither Bun nor its ws shim reports the status; the node test does.
     expect(events.some(e => e === 'error' || e.startsWith('refused:'))).toBe(true)
+  })
+})
+
+// Bun gave these codes until 1.4.4, and the bridge and the headless transport
+// decide by them whether to reconnect.
+describe('openWebSocket (bun branch), the code a socket ends with', () => {
+  const closeCode = (url: string, act: (handle: WebSocketHandle) => void = () => {}) =>
+    waitFor<number>(resolve => {
+      const handle = openWebSocket(url, { handlers: { onOpen: () => act(handle), onClose: resolve } }, { runtime: 'bun' })
+      handles.push(handle)
+    })
+
+  test('1002 when the server refuses the upgrade', async () => {
+    expect(await closeCode(`ws://127.0.0.1:${server.port}/refuse`)).toBe(1002)
+  })
+
+  test('1006 when nobody listens', async () => {
+    const free = Bun.serve({ port: 0, fetch: () => new Response() })
+    await free.stop(true)
+    expect(await closeCode(`ws://127.0.0.1:${free.port}/`)).toBe(1006)
+  })
+
+  test('1000 when either side closes without a code, on the wire too', async () => {
+    let onCloseFrame: (code: number) => void = () => {}
+    const received = waitFor<number>(resolve => (onCloseFrame = resolve))
+    // Bun.serve always sends a code, so this server speaks the frames itself.
+    const raw = Bun.listen({
+      hostname: '127.0.0.1',
+      port: 0,
+      socket: {
+        data(socket, data) {
+          const key = /sec-websocket-key: (.*)\r\n/i.exec(data.toString())?.[1]
+          if (key) {
+            const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+            socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+            return
+          }
+          const [opcode, mask, body] = [data[0]! & 0x0f, data.subarray(2, 6), data.subarray(6)]
+          if (opcode === 0x8) onCloseFrame(((body[0]! ^ mask[0]!) << 8) | (body[1]! ^ mask[1]!))
+          socket.write(Buffer.from([0x88, 0])) // Close, with no code
+        },
+      },
+    })
+    const url = `ws://127.0.0.1:${raw.port}/`
+
+    expect(await closeCode(url, handle => handle.close())).toBe(1000)
+    expect(await received).toBe(1000)
+    expect(await closeCode(url, handle => void handle.send('your turn to close'))).toBe(1000)
+    raw.stop(true)
   })
 })
 

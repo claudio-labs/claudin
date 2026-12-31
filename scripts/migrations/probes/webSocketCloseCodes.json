@@ -1,0 +1,29 @@
+{
+  "test": [
+    "src/providers/transport/webSocket.test.ts",
+    "src/platform/headless/transports/WebSocketTransport.test.ts"
+  ],
+  "source": "src/providers/transport/webSocket.ts",
+  "probes": [
+    {
+      "name": "a refused upgrade reads as a lost connection",
+      "find": "refused ? 1002 : event.code === 1005",
+      "replace": "event.code === 1005"
+    },
+    {
+      "name": "a clean end from the server reads as a drop",
+      "find": "event.code === 1005 ? 1000 : event.code",
+      "replace": "event.code"
+    },
+    {
+      "name": "close() leaves the server without a code",
+      "find": "    close(code = 1000, reason) {",
+      "replace": "    close(code, reason) {"
+    },
+    {
+      "name": "every failure to connect reads as a refusal",
+      "find": "refused = message?.includes('Expected 101 status code')",
+      "replace": "refused = true"
+    }
+  ]
+}

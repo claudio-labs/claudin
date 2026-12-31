@@ -274,9 +274,8 @@ describe('WebSocketTransport (Bun) — opening', () => {
     const ws = connect(server.url)
     await waitForOpen(ws)
     const transport = new WebSocketTransport(ws)
-    // Bun's close() on an open socket finishes synchronously.
     ws.close()
-    expect(ws.readyState).toBe(WebSocket.CLOSED)
+    expect(ws.readyState).not.toBe(WebSocket.OPEN)
 
     await expect(transport.start()).rejects.toThrow(
       'WebSocket is not open. Cannot start transport.',
@@ -433,7 +432,7 @@ describe('WebSocketTransport (Bun) — send', () => {
 })
 
 describe('WebSocketTransport (Bun) — closing', () => {
-  test('close on an open socket fires onclose once, though Bun also emits the close event', async () => {
+  test('close on an open socket fires onclose once, though the socket also emits a close event', async () => {
     const server = startServer()
     const ws = connect(server.url)
     const transport = new WebSocketTransport(ws)
@@ -447,9 +446,9 @@ describe('WebSocketTransport (Bun) — closing', () => {
 
     await transport.close()
 
-    // Bun's ws.close() dispatches 'close' synchronously, so the persistent
-    // listener runs the cleanup first; close() must not run it a second time.
-    expect(ws.readyState).toBe(WebSocket.CLOSED)
+    // The event came with ws.close() until Bun 1.4.4, before the cleanup of
+    // close(), and comes after it since: neither may run it a second time.
+    expect(ws.readyState).not.toBe(WebSocket.OPEN)
     expect(closes).toBe(1)
     expect(ws.listenerLog).toEqual(['detach'])
     expect(await server.closedByClient).toBe(1000)
