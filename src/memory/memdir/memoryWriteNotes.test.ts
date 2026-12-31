@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd, getProjectRoot, setOriginalCwd, setProjectRoot } from 'src/platform/bootstrap/state.js'
 import { testMemoryDirs } from 'src/memory/memdir/__testutils__/memoryDirs.js'
 import {
   memoryHygieneNotesIn,
@@ -12,7 +12,10 @@ import {
 } from 'src/memory/memdir/memoryFormatGuard.js'
 import { memoryTokens, type VisibleMemory } from 'src/memory/memdir/memoryHygiene.js'
 import { getGlobalMemPath, getPrivateMemPath } from 'src/memory/memdir/paths.js'
+import { COMMIT_WITH_BRANCH_NOTE } from 'src/shared/constants/worktreeSafety.js'
+import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { applyPatchMemoryNotes } from 'src/tools/ApplyPatchTool/applyPatch.js'
+import { makeCheckouts } from 'src/vcs/git/__testutils__/checkouts.js'
 
 const GLOBAL = '/home/u/.claudin/memory/'
 const PRIVATE = '/repo/.claudin/memory/'
@@ -164,6 +167,50 @@ describe('the write notes through the session dirs', () => {
       write('keep-f', 'Deploys use the gate.')
       expect(merge('gone-f', grow('keep-f', 'x'))).not.toContain('is deleted')
     })
+  })
+
+  test('a team memory written from a worktree says where it is', () => {
+    const before = { cwd: getOriginalCwd(), projectRoot: getProjectRoot(), override: process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE }
+    const repo = makeCheckouts()
+    const ignoring = makeCheckouts({ '.gitignore': '/.claudin\n' })
+    const memoryIn = (root: string, ...path: string[]) => join(root, '.claudin', 'memory', ...path)
+    /** The notes on a new memory and on a changed one, from a session in `cwd` that started in `started`. */
+    const written = (path: string, cwd: string, started = cwd) => {
+      setOriginalCwd(cwd)
+      setProjectRoot(started)
+      getPrivateMemPath.cache.clear?.()
+      return [true, false].map(isNew => notesToAdvice(memoryWriteNotes(path, { content: DEPS, isNew }))?.message ?? '')
+    }
+    try {
+      const worktree = repo.addWorktree('feature')
+      const file = memoryIn(repo.main, 'team', 'bugs', 'slow-start.md')
+      for (const message of [
+        ...written(file, worktree, repo.main),
+        ...written(file, worktree),
+        // A sub-agent in its own worktree, and the session in the main checkout
+        ...runWithCwdOverride(worktree, () => written(file, repo.main)),
+      ]) {
+        expect(message).toContain(`is in the main checkout, \`${repo.main}\`: its \`git status\` lists the change, this worktree's does not. ${COMMIT_WITH_BRANCH_NOTE}`)
+      }
+
+      const silent = [
+        ...written(file, repo.main),
+        ...written(memoryIn(repo.main, 'mine.md'), worktree),
+        // Git ignores it: no `git status` lists it
+        ...written(memoryIn(ignoring.main, 'team', 'bugs', 'slow-start.md'), ignoring.addWorktree('feature')),
+      ]
+      process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = join(repo.base, 'elsewhere')
+      silent.push(...written(join(repo.base, 'elsewhere', 'team', 'bugs', 'slow-start.md'), worktree))
+      for (const message of silent) expect(message).not.toContain('main checkout')
+    } finally {
+      setOriginalCwd(before.cwd)
+      setProjectRoot(before.projectRoot)
+      if (before.override === undefined) delete process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
+      else process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE = before.override
+      getPrivateMemPath.cache.clear?.()
+      repo.remove()
+      ignoring.remove()
+    }
   })
 
   test('a Patch gets every hygiene note, an index Update included', () => {

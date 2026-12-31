@@ -2,6 +2,7 @@ import { readFileSync } from 'fs'
 import memoize from 'lodash-es/memoize.js'
 import { join, resolve, sep } from 'path'
 import { getPrivateMemPath } from 'src/memory/memdir/paths.js'
+import { inMainCheckout } from 'src/vcs/git/checkouts.js'
 
 /**
  * Returns the team memory path: <privateMemPath>/team/
@@ -65,11 +66,13 @@ export const isTeamMemLikelyGitIgnored = memoize((gitRoot: string): boolean => {
  *
  * Unlike memoryDirs.ts memoryScopeOf, it holds whether or not memory is on:
  * the team dir is git-tracked, so the secret guard scans a write to it either way.
+ * And it holds for the copy a worktree has checked out: committed there, it
+ * reaches the team just the same.
  */
 export function isTeamMemPath(filePath: string): boolean {
   // SECURITY: resolve() converts to absolute and eliminates .. segments,
   // preventing path traversal attacks (e.g. "team/../../etc/passwd")
   const resolvedPath = resolve(filePath)
   const teamDir = getTeamMemPath()
-  return resolvedPath.startsWith(teamDir)
+  return resolvedPath.startsWith(teamDir) || inMainCheckout(resolvedPath).startsWith(teamDir)
 }

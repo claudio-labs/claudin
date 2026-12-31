@@ -23,6 +23,11 @@ import {
   type MemoryScope,
 } from 'src/memory/memdir/memoryScopes.js'
 import { isENOENT } from 'src/shared/errors.js'
+import { isTeamMemLikelyGitIgnored } from 'src/memory/memdir/teamMemPaths.js'
+import { COMMIT_WITH_BRANCH_NOTE } from 'src/shared/constants/worktreeSafety.js'
+import { getSessionRootCwd } from 'src/shared/fs/cwd.js'
+import { inAnotherCheckout } from 'src/vcs/git/checkouts.js'
+import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 import { FRONTMATTER_REGEX, parseFrontmatter } from 'src/shared/frontmatterParser.js'
 import { MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
 import { declaredSubjects, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
@@ -61,7 +66,8 @@ import type { ToolAdvice } from 'src/tools/Tool.js'
  *    uncleaned: a new memory that reads like one already saved, a
  *    measurement or a PR's state saved without `expires:`, and an index the
  *    write leaves over its cap. CLAUDIN_MEMORY_HYGIENE=0 leaves only the
- *    description note. No note asks for an index line: none is written.
+ *    description note. No note asks for an index line: none is written. A
+ *    team memory written from a worktree gets one on where it is.
  *
  * All of it applies to every family: another family's prompt states the same
  * rules in full, and the guard asks for nothing it does not.
@@ -434,7 +440,23 @@ function subjectsOf(dirs: MemoryDirs): string[] {
   return [...new Set([...declared, ...teamSubjects(team.root).map(subject => subject.name)])].sort()
 }
 
-/** Every note for a write to `filePath`: the description and subject notes, then the hygiene notes. */
+/**
+ * Where a team memory written from a worktree is, or null. It is in the main
+ * checkout, and the worktree's `git status` does not list it. The system
+ * prompt says so only when it was rendered in the worktree (teamMemPrompts.ts):
+ * one from before the session went there says `git status` does.
+ */
+function worktreeNote(dirs: MemoryDirs, filePath: string): string | null {
+  const abs = resolve(filePath)
+  const team = findMemoryDir(dirs, abs)
+  const main = findCanonicalGitRoot(abs)
+  if (team?.scope !== 'team' || main === null || !inAnotherCheckout(abs, getSessionRootCwd())) return null
+  // Then no `git status` lists it, and no branch takes it.
+  if (isTeamMemLikelyGitIgnored(main)) return null
+  return `\`${relative(team.root, abs)}\` is in the main checkout, \`${main}\`: its \`git status\` lists the change, this worktree's does not. ${COMMIT_WITH_BRANCH_NOTE}`
+}
+
+/** Every note for a write to `filePath`: the description and subject notes, the hygiene notes, then where it is. */
 export function memoryWriteNotes(filePath: string, write: MemoryWrite): string[] {
   const dirs = getMemoryDirs()
   const description = descriptionNoteIn(dirs, filePath, write)
@@ -442,7 +464,8 @@ export function memoryWriteNotes(filePath: string, write: MemoryWrite): string[]
   const hygiene = isMemoryHygieneEnabled()
     ? memoryHygieneNotesIn(dirs, filePath, write, () => visibleMemories(readMemoryFilesSync(dirs)))
     : []
-  return [...(description ? [description] : []), ...(subject ? [subject] : []), ...hygiene]
+  const place = worktreeNote(dirs, filePath)
+  return [...(description ? [description] : []), ...(subject ? [subject] : []), ...hygiene, ...(place ? [place] : [])]
 }
 
 /** The notes as a tool's `advise`, or null when there is none. */

@@ -25,3 +25,12 @@ export const WORKTREE_STASH_WARNING = `The git stash stack is SHARED with the ma
  * "will not affect the parent's files" is the claim that made that surprising.
  */
 export const WORKTREE_WRITE_SCOPE_NOTE = `Your edits land in this worktree rather than the parent's checkout — but that is a path convention, not a sandbox: a command that canonicalizes its paths back to the main checkout still writes there, so check the parent's \`git status\` before reporting it untouched.`
+
+/**
+ * How a team memory, which is written in the main checkout, gets into the pull
+ * request of a worktree's branch. Not a plain move: that takes an edited memory
+ * from every session until the pull request lands. And not a copy: git refuses
+ * to pull the merge over the original.
+ */
+export const COMMIT_WITH_BRANCH_NOTE =
+  'To commit a team memory with this branch, bring it to the same path in this worktree and leave the main checkout as git has it: a change left there blocks the pull that brings the merge. Until then other sessions do not have a new memory, and have an edited one as it was.'

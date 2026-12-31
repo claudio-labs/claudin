@@ -4,12 +4,14 @@
  * content may go there, and the wrapper, checkTeamMemSecrets, that the four
  * write paths (FileWriteTool, FileEditTool, applyPatch, stagedWrite) call.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join, sep } from 'path'
 import { getPrivateMemPath } from 'src/memory/memdir/paths.js'
 import { scanForSecrets } from 'src/memory/memdir/secretScanner.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import { getTeamMemPath, isTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
+import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { type Checkouts, makeCheckouts } from 'src/vcs/git/__testutils__/checkouts.js'
 
 // Fixture credentials, assembled at runtime so no scanner — this one,
 // GitHub's push protection, verify:privacy — meets a token-shaped literal
@@ -114,5 +116,46 @@ describe('checkTeamMemSecrets', () => {
   test('a zero-width joiner alone is legitimate text, and hidden text outside the team dir is not checked', () => {
     expect(checkTeamMemSecrets(join(getTeamMemPath(), 'x.md'), 'The family emoji 👨\u200D👩\u200D👧 is one glyph.\n')).toBeNull()
     expect(checkTeamMemSecrets(join(getPrivateMemPath(), 'private.md'), 'a\u202Eb\n')).toBeNull()
+  })
+})
+
+// Git checks the team dir out in every worktree, and what is committed there
+// reaches the team like any other commit.
+describe('the copy of the team dir a worktree has', () => {
+  const savedProjectRoot = getProjectRoot()
+  let repo: Checkouts
+  let roots: string[]
+
+  const project = (root: string) => {
+    setProjectRoot(root)
+    getPrivateMemPath.cache.clear?.()
+  }
+
+  beforeAll(() => {
+    repo = makeCheckouts()
+    roots = [repo.main, repo.addWorktree('nested'), repo.addWorktree('sibling', join(repo.base, 'sibling'))]
+  })
+
+  afterAll(() => {
+    project(savedProjectRoot)
+    repo.remove()
+  })
+
+  test('is held to the same rules, whichever checkout the session started in', () => {
+    for (const started of roots) {
+      project(started)
+      for (const root of roots) {
+        const file = join(root, '.claudin', 'memory', 'team', 'bugs', 'x.md')
+        expect(checkTeamMemSecrets(file, `token: ${GITHUB_PAT}\n`)).toContain('cannot be written to team memory')
+        expect(checkTeamMemSecrets(file, 'Use pnpm.\n')).toBeNull()
+      }
+    }
+  })
+
+  test('and nothing else in the worktree is', () => {
+    project(repo.main)
+    for (const path of [['.claudin', 'memory', 'x.md'], ['team', 'x.md'], ['src', 'a.ts']]) {
+      expect(isTeamMemPath(join(roots[1]!, ...path))).toBe(false)
+    }
   })
 })

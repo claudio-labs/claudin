@@ -40,19 +40,12 @@ const SNAPSHOT_DIR = join(__dirname, '__snapshots__')
 // actually ships; bump it with the default, not independently.
 const MODEL = 'claude-opus-5-5'
 
-// ~/.claudin/projects/<slug>: sanitizePath() turns every non-alphanumeric byte
-// of the cwd into a hyphen, so the checkout path is encoded a SECOND time — in
-// a form neither of the two path substitutions below can see. The memory
-// section names that directory, so without this the snapshot carries whichever
-// absolute path it was generated from.
-const PROJECT_SLUG = REPO_ROOT.replace(/[^a-zA-Z0-9]/g, '-')
-
 // Project-local memory lives under the CANONICAL git root (findCanonicalGitRoot
 // in src/memory/memdir/paths.ts), so every worktree shares the main checkout's
-// .claudin/memory/. In the main checkout that is REPO_ROOT; in a worktree it is
-// the main checkout's path, which none of the substitutions here would
-// otherwise see. It gets the same placeholder, so the snapshot reads the same
-// from either. Falls back to REPO_ROOT when git cannot answer.
+// .claudin/memory/, and the prompt of a session in a worktree says that its
+// `git status` does not list it (teamMemPrompts.ts). The dump runs there, so
+// the snapshot reads the same whichever checkout the suite runs in; the bundle
+// is still this one's. Falls back to REPO_ROOT when git cannot answer.
 const CANONICAL_ROOT = (() => {
   const res = spawnSync(
     'git',
@@ -64,6 +57,13 @@ const CANONICAL_ROOT = (() => {
     ? dirname(commonDir)
     : REPO_ROOT
 })()
+
+// ~/.claudin/projects/<slug>: sanitizePath() turns every non-alphanumeric byte
+// of the cwd into a hyphen, so the checkout path is encoded a SECOND time — in
+// a form neither of the two path substitutions below can see. The memory
+// section names that directory, so without this the snapshot carries whichever
+// absolute path it was generated from.
+const PROJECT_SLUG = CANONICAL_ROOT.replace(/[^a-zA-Z0-9]/g, '-')
 
 // The Scratchpad section (on by default, CLAUDIN_SCRATCHPAD=0 to drop it) names
 // `/tmp/claude-<uid>/<slug>/<sessionId>/scratchpad` — src/platform/tmpdir.ts,
@@ -141,7 +141,7 @@ function dump(
   const res = spawnSync(process.execPath, [BUNDLE, ...args], {
     encoding: 'utf8',
     timeout: 120_000,
-    cwd: REPO_ROOT,
+    cwd: CANONICAL_ROOT,
     env: {
       ...process.env,
       // The addendum family resolves from the ACTIVE PROVIDER
