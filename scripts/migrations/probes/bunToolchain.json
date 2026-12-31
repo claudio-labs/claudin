@@ -2,7 +2,9 @@
   "test": [
     "scripts/verify/toolchain-pins.test.ts",
     "scripts/verify/smoke-binary.test.ts",
-    "src/tools/RunTestsTool/RunTestsTool.test.ts"
+    "src/tools/RunTestsTool/RunTestsTool.test.ts",
+    "src/shared/proc/execFileNoThrow.test.ts",
+    "src/platform/lifecycleHooks/runners.cover.test.ts"
   ],
   "source": "package.json",
   "probes": [
@@ -92,6 +94,18 @@
       "name": "an option loses the word that is its value",
       "source": "src/tools/RunTestsTool/detect.ts",
       "find": " || ['--preload', '--timeout'].includes(rest[i - 1]!)",
+      "replace": ""
+    },
+    {
+      "name": "a child that never reads its input raises an uncaught EPIPE",
+      "source": "src/shared/proc/execFileNoThrow.ts",
+      "find": "        child.stdin.on('error', () => {})\n",
+      "replace": ""
+    },
+    {
+      "name": "so does an async hook",
+      "source": "src/platform/lifecycleHooks/runners.ts",
+      "find": "    child.stdin.on('error', err => {\n      logForDebugging(`Hooks: stdin error on ${processId} (likely process exited): ${err}`)\n    })\n",
       "replace": ""
     }
   ]

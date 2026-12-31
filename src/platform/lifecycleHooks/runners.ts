@@ -422,6 +422,11 @@ export async function execCommandHook(
     // bash `read -r line` returns exit 1 (EOF before delimiter) — the
     // variable IS populated but `if read -r line; then ...` skips the
     // branch. See gh-30509 / CC-161.
+    // The hook may end without reading it, and an EPIPE nobody hears is an
+    // uncaught exception.
+    child.stdin.on('error', err => {
+      logForDebugging(`Hooks: stdin error on ${processId} (likely process exited): ${err}`)
+    })
     child.stdin.write(jsonInput + '\n', 'utf8')
     child.stdin.end()
     stdinWritten = true
@@ -607,9 +612,6 @@ export async function execCommandHook(
 
   // Write to stdin, making sure to handle EPIPE errors that can happen when
   // the hook command exits before reading all input.
-  // Note: EPIPE handling is difficult to set up in testing since Bun and Node
-  // have different behaviors.
-  // TODO: Add tests for EPIPE handling.
   // Skip if stdin was already written (e.g., by config-based async hook path)
   const stdinWritePromise = stdinWritten
     ? Promise.resolve()
