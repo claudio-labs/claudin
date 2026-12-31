@@ -7,10 +7,9 @@ export const FRAME_INTERVAL_MS = 16
 
 // Cadence for the ambient animations (the spinner row, a running tool's icon).
 // Their fastest visible step is 50ms, so at every clock tick two commits out of
-// three redraw the same cells. 40 lands on every third 16ms tick (~21fps) even
-// when a timer fires a little early; the paint rate is untouched, so typing and
-// scrolling keep the resolved cadence.
-export const AMBIENT_ANIMATION_MS = 40
+// three redraw the same cells. 48 is three 16ms ticks, ~21fps; the paint rate is
+// untouched, so typing and scrolling keep the resolved cadence.
+export const AMBIENT_ANIMATION_MS = 48
 
 // Upper bound for the ScrollBox drain timer. Drain frames are cheap (DECSTBM +
 // ~10 patches) so they run as fast as practical, but 4ms is the setTimeout

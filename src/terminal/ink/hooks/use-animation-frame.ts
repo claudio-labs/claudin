@@ -14,7 +14,7 @@ import { useTerminalViewport } from 'src/terminal/ink/hooks/use-terminal-viewpor
  * Time freezes at the last value and resumes from the current clock time
  * when a number is passed again. Pass `0` for "every tick", letting the clock's
  * own interval be the rate limiter — passing the tick interval itself would
- * drop roughly every other tick to timer jitter.
+ * skip one whenever timer jitter puts two ticks in the same step.
  *
  * While the element is scrolled offscreen the time is held (no re-render, so no
  * scrollback flicker), but the subscription stays alive and polls visibility
@@ -48,17 +48,19 @@ export function useAnimationFrame(
   useEffect(() => {
     if (!clock || !active) return
 
-    let lastUpdate = clock.now()
+    // Steps are counted from the clock's own start and not from the mount, so
+    // animations of one interval draw in the same tick, in one frame, however far
+    // apart they started.
+    const step = (): number => Math.floor(clock.now() / Math.max(1, intervalMs!))
+    let lastStep = step()
 
     const onChange = (): void => {
       // Held offscreen: skip the re-render (avoids scrollback flicker) but keep
       // polling, so we resume the instant the element scrolls back into view.
       if (!isVisibleNow()) return
-      const now = clock.now()
-      if (now - lastUpdate >= intervalMs!) {
-        lastUpdate = now
-        setTime(now)
-      }
+      if (step() === lastStep) return
+      lastStep = step()
+      setTime(clock.now())
     }
 
     // keepAlive: true — animations drive the clock

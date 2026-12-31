@@ -3,6 +3,8 @@
     "src/native-ts/yoga-layout/index.round.test.ts",
     "src/terminal/ink/render-node-to-output.overlay.test.tsx",
     "src/terminal/ink/screen.test.ts",
+    "src/terminal/ink/hooks/use-animation-frame.test.tsx",
+    "src/terminal/render/OffscreenFreeze.test.tsx",
     "src/terminal/spinner/utils.test.ts",
     "src/terminal/spinner/useStalledAnimation.test.tsx",
     "src/agent/hooks/useStreamingTextStore.test.ts",
@@ -87,6 +89,12 @@
       "replace": "let y = endY; y < endY; y++"
     },
     {
+      "name": "two animations of one interval draw in one frame",
+      "source": "src/terminal/ink/hooks/use-animation-frame.ts",
+      "find": "    const step = (): number => Math.floor(clock.now() / Math.max(1, intervalMs!))\n",
+      "replace": "    const mounted = clock.now()\n    const step = (): number => Math.floor((clock.now() - mounted) / Math.max(1, intervalMs!))\n"
+    },
+    {
       "name": "the counter steps by the time that passed, not by the frame",
       "source": "src/terminal/spinner/utils.ts",
       "find": "let steps = Math.round(elapsedMs / FRAME_INTERVAL_MS)",
@@ -133,6 +141,24 @@
       "source": "src/agent/ui/MessageRow.tsx",
       "find": " && !hasUnresolvedHooksFromLookup(id, 'PostToolUse', lookups)",
       "replace": ""
+    },
+    {
+      "name": "what a row missed above the viewport is drawn when it is back",
+      "source": "src/terminal/render/OffscreenFreeze.tsx",
+      "find": "isHeld ? whenVisible(redraw) : undefined",
+      "replace": "undefined"
+    },
+    {
+      "name": "a later layout brings a row back too",
+      "source": "src/terminal/ink/hooks/use-terminal-viewport.ts",
+      "find": "return elementRef.current ? onLayoutFrom(elementRef.current, check) : undefined",
+      "replace": "return undefined"
+    },
+    {
+      "name": "a row that left the screen is frozen, however long ago it was drawn",
+      "source": "src/terminal/ink/hooks/use-terminal-viewport.ts",
+      "find": "{ isVisible: isVisibleNow() }",
+      "replace": "{ isVisible: useRef(isVisibleNow()).current }"
     },
     {
       "name": "an open group is drawn again",

@@ -1,6 +1,6 @@
 ---
 name: long-conversation-rendering
-description: "Long conversations: a settled row skips its draw, screens compare as bytes, animations at 40 ms (12-31)"
+description: "Long conversations: a settled row skips its draw, screens compare as bytes, animations at ~21 fps (12-31)"
 type: project
 scope: transcript rows, Ink renderer, spinner
 impact: functional

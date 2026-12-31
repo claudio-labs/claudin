@@ -400,6 +400,10 @@ cost back, or draws something stale, and most suites stay green either way.
   - a new thing a row reads (a prop, a lookup) needs its line in
     `areMessageRowPropsEqual` or in `isSettled`. `Messages.redraw.test.tsx`
     compares each row with one drawn from scratch.
+- **What changes above the viewport waits there.** `OffscreenFreeze` keeps the row as
+  it was drawn, and draws the last change when a layout brings it back. Nothing else
+  would. A test that calls `root.render` at every step cannot see this: it renews the
+  terminal size, and with it every row. Set state inside the root, as the app does.
 - **`normalizeMessagesForDisplay` is for drawing only.** It keeps a message's
   parts, and the stream writes `usage` and `stop_reason` into the message later.
 - **Layout:** code that writes a child's layout sets `_roundGen` on its parent, or
@@ -410,5 +414,7 @@ cost back, or draws something stale, and most suites stay green either way.
   `Screen` has to join it, or a change there never reaches the terminal.
 - **An ambient animation runs at `AMBIENT_ANIMATION_MS`**, not at every tick, and
   steps by the time elapsed. A step per frame changes speed with the frame rate.
+  `useAnimationFrame` counts from the start of the shared clock, so two of one
+  interval draw in one frame; counted from each mount, they would cost two.
 - Measure with `scripts/bench/perf/transcript-frame-bench.tsx`. A frame has to cost
   the same at 50 tools and at 1,000.
