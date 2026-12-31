@@ -4,6 +4,7 @@ description: Reads other agents' project config in place (rules, skills, command
 type: project
 scope: platform/foreignConfig, platform/import, memory/instructions, skills, lifecycleHooks
 impact: structural
+verified: 2026-12-31
 ---
 
 **Decision:** Branch `feat/foreign-agent-config-in-place` (2026-12-07), merged as #392 on 2026-12-08. A repo laid out for Claude Code,

@@ -2,6 +2,7 @@
 name: providermanager-tui-tests-fail-non-tty
 description: "ProviderManager.test.tsx timeouts are never just non-TTY: four causes so far, triage at the end"
 type: feedback
+verified: 2026-12-31
 ---
 
 The two `src/providers/ui/ProviderManager.test.tsx` failures long dismissed as

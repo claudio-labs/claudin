@@ -5,8 +5,9 @@ type: project
 ---
 
 **Why:** captured 2026-12-17 with `extract-claude-code-prompt.ts` (stub, zero cost) on CC 2.1.352,
-CC 2.1.332 (npm-packed) and Claudin main@996d37b3, Opus 5.5. Predecessor:
-[[claude-code-2.1.332-tool-diff]].
+CC 2.1.332 (npm-packed) and Claudin main@996d37b3, Opus 5.5. Each capture before it is a memory of
+its own: [[claude-code-2.1.332-tool-diff]], [[claude-code-2.1.321-tool-diff]] and
+[[claude-code-2.1.316-tool-prompt-diff]].
 
 **How to apply:** start the next port from this list, re-capturing first. 2.1.352 ships Bun
 bytecode (7 `// @bun` chunks, all Bun runtime, no CC source; 2.1.332 had 3,674 JS chunks), so the

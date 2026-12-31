@@ -26,7 +26,7 @@ typecheck, dead code and smoke were green.
   `CLAUDIN_STREAM_IDLE_TIMEOUT_MS` over 300 s meet the SDK's limit. Decided 12-17: `client.ts`
   passes `streamIdleTimeout: null` in the shared `ARGS` (every Anthropic SDK lane), so the watchdog
   owns idle limits — `1d5d991d` on the same branch, with a `client.test.ts` case that reads 300000
-  when the line is removed. It was the earlier session's draft from `.claudin/worktrees/pr410-deps`.
+  when the line is removed.
 - After that push, two flakes the bump did not touch failed CI (the pwsh one failed main 996d37b3
   too). They were fixed on the same branch, so #410 also carries `1c71823c` (Refactor's
   "N files declare" list sorted, since rg's directory order differs by filesystem) and `fd733299`
