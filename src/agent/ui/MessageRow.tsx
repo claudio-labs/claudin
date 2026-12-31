@@ -44,7 +44,7 @@ export type Props = {
  * calls, while the query is still loading.
  *
  * `messages` has already been through the collapse, so a tool use standing alone
- * after the group is one that keeps its own row — a failed call included.
+ * after the group is one that keeps its own row, as a refused call does.
  *
  * Exported so Messages.tsx can compute this once per message and pass the
  * result as a boolean prop — avoids passing the full `renderableMessages` array

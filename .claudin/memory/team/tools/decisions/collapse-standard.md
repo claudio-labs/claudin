@@ -1,6 +1,6 @@
 ---
 name: collapse-standard
-description: Every folding tool has a lane, a part, a phrase and a /config box; failures never fold
+description: Every folding tool has a lane, a part, a phrase and a /config box; a failure folds, counted in red
 type: project
 scope: agent/tools (collapsed group), agent/ui/messages
 impact: functional
@@ -17,13 +17,17 @@ paths:
 
 **Decision:** Bash, Git and WaitFor fold by default in both renderers, like reads
 and edits. `/config` → "Collapse tools" has one checkbox per kind of action and
-replaces "Collapse edits". Three rules hold for every kind:
-- **While a call runs, the group shows that call**: `Running the test suite · 12s`,
-  its command under it, then the last line it printed. Between calls, and once
-  finished, the group says what was done: `Read 2 files, ran 3 shell commands`.
-- **What the folded line would hide keeps its row**: a failed call, whatever its
-  tool; a wait or a Git watch that gave up or was stopped; a command sent to the
-  background.
+replaces "Collapse edits". Four rules hold for every kind:
+- **An open group shows one call**: the one that runs (`Running the test suite · 12s`,
+  its command under it, then the last line it printed) or, until the model starts
+  another, the last that ended: the same block, dim, with how it ended (`· 45s · done`,
+  `· failed` in red). What was done, `Read 2 files, ran 3 shell commands`, waits for the
+  group to finish.
+- **A failed call folds, and the line ends with how many did** (2026-12-31), in red:
+  `Searched for 1 pattern, ran 2 shell commands · 1 failed`. The error is a ctrl+o away.
+- **What the folded line would hide keeps its row**: a call the user refused or
+  interrupted, or that a rule, a hook or the classifier did not let run; a wait or a Git
+  watch that gave up or was stopped; a command sent to the background.
 - **A call that draws nothing does not split a group** (`SILENT_TOOLS`: the Task*
   tools, ToolSearch, ListWorkflows). It is not in the group's messages either.
 
@@ -33,6 +37,11 @@ it folded with `<Message>`. There is no second drawing of a tool call to keep in
 **Why:** the user's call (2026-12-25), from a screenshot of a running Bash row. Bash
 already folded, but only under fullscreen, so an inline user never saw it; each
 tool had its own exception about failures, with no reason recorded for Bash's.
+Until 2026-12-31 a failed call kept its row, so that its error showed. The user asked for
+the count instead, from a screenshot.
+Until that same day the counts also showed between calls, with the last command under them.
+The user read `Ran 2 shell commands… ⎿ $ npm test` as a command still running, and most
+of a turn is spent there, with the model thinking.
 
 **What changes for a teammate.** To make a tool fold, add four things:
 1. its id and an example in `COLLAPSE_TOOLS` (`collapseTools.ts`);
@@ -45,8 +54,24 @@ tool had its own exception about failures, with no reason recorded for Bash's.
 `collapseReadSearch.test.ts` ("the standard every kind follows") keys its sample calls
 by those ids, so tsc fails until a new kind has one, and the suite then checks the
 rules for it.
+- **The left of the line is what was tried, the right is what went wrong.** A failed call
+  is in both. An edit's part says which files were written, so a failed one is only on the
+  right. The failures are one count, the user's pick over one per kind: `2 failed`. It says
+  `1 edit failed` when edits are all that failed, or it would blame what is on the left.
+- **Not every `is_error` is a failure** (`endingOf` in `messageGuards.ts`). In 30 days of
+  one user's sessions, 708 results were errors: 64 refused by a rule, a hook or the
+  classifier, 79 stopped by the user, and 74 calls that never ran because an earlier one of
+  their response failed. Those, and what a Git batch never got to, are `skipped`: counted
+  as failures, one red test before two commits read as three.
+- **And not every failure is an `is_error`** (`quietFailure.ts`): a command whose exit code
+  a pipe hid, an edit whose `then` did not pass, a patch that landed in part. They count as
+  `failed` too. In those 30 days a pipe hid 316 failures of Bash, next to the 340 that
+  came back as errors, and 141 of 592 `then` came back red.
+- **A call the model is still writing is not shown.** Its input is `{}` until it is whole, so
+  all there would be to say is "Running command"; the spinner names the tool meanwhile.
 - **The clock starts at the call's first tick, not at its row.** A call can sit there
-  waiting for permission, and it is not running yet.
+  waiting for permission, and it is not running yet. It stops at the result, not at the
+  last tick, or it would go back a second as the call ends.
 - **A lane gets the input as the model wrote it.** It can be half-streamed, or of the
   wrong type until validation refuses it. A throw there takes the whole transcript
   down: `WaitFor({"command": ["gh", "pr"]})` did, before the merge.
@@ -78,12 +103,10 @@ rules for it.
 **Rejected:**
 - **Conjugating the old descriptions** ("Show" → "Showing") with a verb table. It covers
   only the verbs in it, and the model can write the form itself.
-- **A failure count on the group's line** (`Ran 4 shell commands, 1 failed`). The error
-  would still be a ctrl+o away, and 2.7% of Bash calls fail, so groups rarely split.
 - **A per-lane `breaksOutOnError`.** It existed; one rule for all replaced it.
 
-**Evidence:** probes `collapseLive.json`, `agentViewTranscript.json`, `collapseTools.json` and
-`gitToolCollapse.json`
+**Evidence:** probes `collapseLive.json`, `collapseFailures.json`, `agentViewTranscript.json`,
+`collapseTools.json` and `gitToolCollapse.json`
 in `scripts/migrations/probes/`; a scripted session watched live in both renderers.
 
 Details per lane: [[git-tool-collapse]], [[mcp-calls-collapse-with-clock]],

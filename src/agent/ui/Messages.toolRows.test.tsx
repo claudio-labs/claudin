@@ -54,8 +54,14 @@ const bash = (id: string, command: string, stdout = ''): Message[] => [
 ]
 const tick = (id: string, data: unknown): Message =>
   ({ type: 'progress', uuid: crypto.randomUUID(), timestamp: '2026-12-25T00:00:00.000Z', toolUseID: `tick-${id}`, parentToolUseID: id, data }) as unknown as Message
+const errored = (id: string, text: string, permissionDecision?: object): Message =>
+  createUserMessage({ content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error: true }] as never, toolUseResult: `Error: ${text}`, permissionDecision: permissionDecision as never })
+/** What the model reads of a result, as the tool writes it: a new wording shows up in the tests that use it. */
+const textOf = (tool: { mapToolResultToToolResultBlockParam(data: never, id: string): { content?: unknown } }, data: unknown): string =>
+  String(tool.mapToolResultToToolResultBlockParam(data as never, 'x').content)
 
-type Opts = { verbose?: boolean; isLoading?: boolean; running?: string[]; transcript?: 'last' | 'all' }
+/** `writing` names the tool of a call the model has only begun to write. */
+type Opts = { verbose?: boolean; isLoading?: boolean; running?: string[]; writing?: string; transcript?: 'last' | 'all' }
 
 const transcript = (messages: Message[], opts: Opts = {}): React.ReactNode => (
   <AppStateProvider>
@@ -71,7 +77,7 @@ const transcript = (messages: Message[], opts: Opts = {}): React.ReactNode => (
       conversationId="tool-rows"
       screen={opts.transcript ? 'transcript' : 'prompt'}
       showAllInTranscript={opts.transcript === 'all'}
-      streamingToolUses={[]}
+      streamingToolUses={opts.writing ? [{ index: 0, contentBlock: { type: 'tool_use', id: 'written', name: opts.writing, input: {} } as never, unparsedToolInput: '' }] : []}
       isLoading={opts.isLoading ?? false}
       hideLogo
     />
@@ -123,6 +129,64 @@ describe('a call with no result yet', () => {
       '  ⎿ $ npm test',
     ])
   })
+
+  test('is not there yet while the model writes it: the one before keeps the line', async () => {
+    expect(await draw(bash('b0', 'npm ci'), { isLoading: true, writing: 'Bash' })).toEqual(['• Running npm ci · done'])
+    expect(await draw([], { isLoading: true, writing: 'Bash' })).toEqual([])
+  })
+})
+
+describe('a turn still going, with no call running', () => {
+  const tests = use('b1', 'Bash', { command: 'npm test', description: 'Running the test suite' })
+
+  test('says which call it made last and how that ended, not what it has done', async () => {
+    const passed = [...bash('b0', 'npm ci'), tests, result('b1', '812 pass', { stdout: '812 pass', stderr: '', interrupted: false })]
+    expect(await draw(passed, { isLoading: true })).toEqual(['• Running the test suite · done', '  ⎿ $ npm test'])
+    expect(await draw([...bash('b0', 'npm ci'), tests, errored('b1', 'Exit code 1\n2 fail')], { isLoading: true })).toEqual([
+      '• Running the test suite · failed',
+      '  ⎿ $ npm test',
+    ])
+    expect(await draw(passed)).toEqual(['  Ran 2 shell commands (ctrl+o to expand)'])
+  })
+
+  test('until it says something: then the calls before that are done', async () => {
+    const said = createAssistantMessage({ content: [{ type: 'text', text: 'All green.' }] as never })
+    expect((await draw([...bash('b0', 'npm ci'), said], { isLoading: true }))[0]).toBe('  Ran 1 shell command (ctrl+o to expand)')
+  })
+})
+
+describe('a call that ended in an error', () => {
+  const failed = [use('b1', 'Bash', { command: 'npm test' }), errored('b1', 'Exit code 1\n2 fail')]
+
+  test('folds with the calls around it when it failed, and the line says so', async () => {
+    expect(await draw([...bash('b0', 'npm ci'), ...failed, ...bash('b2', 'npm run lint')])).toEqual([
+      '  Ran 3 shell commands · 1 failed (ctrl+o to expand)',
+    ])
+  })
+
+  test('with what it printed one ctrl+o away', async () => {
+    const lines = await draw(failed, { verbose: true })
+    expect(lines[0]).toBe('• Bash(npm test)')
+    expect(lines.join('\n')).toContain('2 fail')
+  })
+
+  test('keeps its row when it was not allowed to run', async () => {
+    const denied = errored('b1', 'Blocked by a rule.', { decision: 'reject', source: 'automatic', reason: 'rule' })
+    const lines = await draw([...bash('b0', 'npm ci'), use('b1', 'Bash', { command: 'npm publish' }), denied])
+    expect(lines.slice(0, 2)).toEqual(['  Ran 1 shell command (ctrl+o to expand)', '• Bash(npm publish)'])
+  })
+
+  test('keeps its row when it was interrupted while it ran', async () => {
+    const aborted = { command: 'git fetch', effectiveCommand: 'git fetch', exitCode: 137, output: '', interrupted: true }
+    for (const [call, text] of [
+      [use('x1', 'Bash', { command: 'npm test' }), textOf(BashTool, { stdout: 'half of it', stderr: '', interrupted: true })],
+      [use('x1', 'Git', { commands: ['git fetch'] }), textOf(GitTool, { outcomes: [aborted], notRun: [] })],
+    ] as const) {
+      const lines = await draw([...bash('b0', 'npm ci'), call, errored('x1', text)])
+      expect(lines[0]).toBe('  Ran 1 shell command (ctrl+o to expand)')
+      expect(lines[1]).toStartWith('• ')
+    }
+  })
 })
 
 describe('a sub-agent’s calls, whose results carry only what the model read', () => {
@@ -142,10 +206,7 @@ describe('a sub-agent’s calls, whose results carry only what the model read', 
     expect(await draw(noted, { verbose: true })).toEqual(['• Bash(ls)', '    a.ts'])
   })
 
-  // Their text as each tool writes it, so a new wording shows up here.
   test('a command in the background and a watch that gave up keep their row too', async () => {
-    const textOf = (tool: { mapToolResultToToolResultBlockParam(data: never, id: string): { content?: unknown } }, data: unknown) =>
-      String(tool.mapToolResultToToolResultBlockParam(data as never, 'x').content)
     const background = textOf(BashTool, { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' })
     const [row, ...rest] = await draw([use('b1', 'Bash', { command: 'npm run dev', run_in_background: true }), result('b1', background)])
     expect(row).toBe('• Bash(npm run dev)')

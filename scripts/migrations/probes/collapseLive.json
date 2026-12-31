@@ -45,8 +45,8 @@
     {
       "name": "the loop asks the lane how a call ended",
       "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": " || lane.keepsRow?.(outcome) === true)",
-      "replace": ")"
+      "find": " || lane.keepsRow?.(outcome) === true",
+      "replace": ""
     },
     {
       "name": "a wait keeps the time it took",
@@ -94,28 +94,16 @@
       "replace": "      if (false as boolean) {\n"
     },
     {
-      "name": "a finished group drops the counts of what left it",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "  if (!isRunning) return counts;\n",
-      "replace": ""
-    },
-    {
-      "name": "a count does not dip while the group runs",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "Math.max(widest.current[key], counts[key])",
-      "replace": "counts[key]"
-    },
-    {
       "name": "a fast call stays up for a moment",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "useMinDisplayTime(pending?.id, MIN_HINT_DISPLAY_MS)",
-      "replace": "pending?.id"
+      "find": "useMinDisplayTime(current, MIN_CALL_DISPLAY_MS)",
+      "replace": "current"
     },
     {
       "name": "a finished group shows no live block",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const shown = isActiveGroup ? uses.find(use => use.id === shownId) : undefined;",
-      "replace": "const shown = uses[0];"
+      "find": "const shown = isActiveGroup ? uses.find(use => use.id === held) : undefined;",
+      "replace": "const shown = uses.find(use => use.id === held);"
     },
     {
       "name": "plain-text results are drawn",
@@ -162,8 +150,8 @@
     {
       "name": "an MCP call counts from its start",
       "source": "src/agent/ui/messages/liveCall.ts",
-      "find": "Math.floor((now - data.startedAt) / 1000)",
-      "replace": "Math.floor(now / 1000)"
+      "find": "Math.floor((until - data.startedAt) / 1000)",
+      "replace": "Math.floor(until / 1000)"
     },
     {
       "name": "the clock waits two seconds",
@@ -174,8 +162,8 @@
     {
       "name": "the phrase gives way to what follows it",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "truncate(call.activity, columns - DOT_COLUMNS - (notBegun?.length ?? CLOCK_COLUMNS), true)",
-      "replace": "call.activity"
+      "find": "columns - DOT_COLUMNS - after",
+      "replace": "columns"
     },
     {
       "name": "the output line is cut, not wrapped",
@@ -343,8 +331,8 @@
     },
     {
       "name": "a command still streaming in is not counted",
-      "find": "group.bashCount += shell.commands(call.input).length",
-      "replace": "group.bashCount += Math.max(shell.commands(call.input).length, 1)"
+      "find": "group.bashCount += size(call)",
+      "replace": "group.bashCount += Math.max(size(call), 1)"
     },
     {
       "name": "a wrong-typed command never throws",
@@ -380,10 +368,10 @@
       "replace": "lines"
     },
     {
-      "name": "the hint shown is the latest one",
+      "name": "the call kept up is the last that ended",
       "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "calls.toReversed()",
-      "replace": "calls"
+      "find": "latestCall = { id: call.id,",
+      "replace": "latestCall ??= { id: call.id,"
     },
     {
       "name": "verbose folds nothing",
@@ -578,16 +566,16 @@
       "replace": " : undefined;"
     },
     {
-      "name": "one still streaming in does not",
+      "name": "a call still being written does not take the line",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "lookups.toolUseByToolUseID.has(shown.id) && ",
-      "replace": ""
+      "find": " || hasInput(use)",
+      "replace": " || true"
     },
     {
-      "name": "nor one that just ended",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": " && !lookups.resolvedToolUseIDs.has(shown.id);",
-      "replace": ";"
+      "name": "one that ended is not queued",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "const notBegun = ending !== undefined ? undefined : !isAllowed",
+      "replace": "const notBegun = !isAllowed"
     },
     {
       "name": "a Read’s note is shown as it is",
@@ -606,6 +594,72 @@
       "source": "src/tools/FileReadTool/UI.tsx",
       "find": "const NUMBERED_LINE_RE = /^ *\\d+",
       "replace": "const NUMBERED_LINE_RE = /^\\d+"
+    },
+    {
+      "name": "an open group keeps the last call that ended",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "?.id ?? message.latestCall?.id;",
+      "replace": "?.id;"
+    },
+    {
+      "name": "a call that takes no arguments shows once it runs",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "inProgressToolUseIDs.has(use.id) || hasInput(use)",
+      "replace": "hasInput(use)"
+    },
+    {
+      "name": "a first call still being written has done nothing to count",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "pending.length > 0 ? [] : collapsedParts(",
+      "replace": "false ? [] : collapsedParts("
+    },
+    {
+      "name": "a call that ended is dim",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "<Text dimColor={ending !== undefined}>",
+      "replace": "<Text>"
+    },
+    {
+      "name": "a failure is red",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "<Text color={failure ? 'error' : undefined}>{ending}</Text>",
+      "replace": "<Text>{ending}</Text>"
+    },
+    {
+      "name": "and so is its icon",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "failure ? 'error' : 'done'}",
+      "replace": "'done'}"
+    },
+    {
+      "name": "and its dot",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "isError={failure !== undefined}",
+      "replace": "isError={false}"
+    },
+    {
+      "name": "a call that ended took until its result",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "result ? Date.parse(result.timestamp) : now",
+      "replace": "now"
+    },
+    {
+      "name": "from when its last tick was sent",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "Math.floor(data.elapsedTimeSeconds + sinceSent),\n        totalLines",
+      "replace": "data.elapsedTimeSeconds,\n        totalLines"
+    },
+    {
+      "name": "an error result is a failure",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "isError ? 'failed' : quietFailure(result.toolUseResult)",
+      "replace": "quietFailure(result.toolUseResult)"
+    },
+    {
+      "name": "and so is something that failed in one that is no error",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "isError ? 'failed' : quietFailure(result.toolUseResult)",
+      "replace": "isError ? 'failed' : undefined"
     }
   ]
 }

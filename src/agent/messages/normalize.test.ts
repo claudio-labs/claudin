@@ -93,6 +93,14 @@ describe('normalizeMessages', () => {
     expect(out).toHaveLength(2)
     expect(normalizeForSnapshot(out)).toMatchSnapshot()
   })
+
+  test('a tool_result keeps the permission decision behind its call', () => {
+    const permissionDecision = { decision: 'reject' as const, source: 'user_reject' }
+    const [out] = normalizeMessages([
+      createUserMessage({ content: [toolResultBlock('toolu_1', 'no')], permissionDecision }),
+    ])
+    expect(out).toMatchObject({ type: 'user', permissionDecision })
+  })
 })
 
 // ---------- mergeUserMessagesAndToolResults ----------

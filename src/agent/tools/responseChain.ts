@@ -80,8 +80,8 @@ function nonZeroNumber(value: unknown): boolean {
 }
 
 /** A Bash `hiddenExit` that may be a step left undone, not a query's answer. */
-function isUnansweredHiddenExit(data: object): boolean {
-  if (!('hiddenExit' in data)) return false
+export function isUnansweredHiddenExit(data: unknown): boolean {
+  if (typeof data !== 'object' || data === null || !('hiddenExit' in data)) return false
   const hidden = data.hiddenExit
   if (typeof hidden !== 'object' || hidden === null) return false
   return 'code' in hidden && nonZeroNumber(hidden.code) && !('answer' in hidden && hidden.answer === true)
@@ -106,9 +106,16 @@ export function isFailedResult(call: ChainCall, message: Message | undefined): b
   return thenFailed(data)
 }
 
+const SKIPPED_CALL_PREFIX = 'Skipped: '
+
 /** The text of a skipped call's result, without the error tags. */
 export function skippedCallText(call: ChainCall, failure: string): string {
-  return `Skipped: ${failure} failed earlier in this response, so this ${call.name} call did not run. Re-send it if it still applies.`
+  return `${SKIPPED_CALL_PREFIX}${failure} failed earlier in this response, so this ${call.name} call did not run. Re-send it if it still applies.`
+}
+
+/** Whether a result, as the model read it, is a skipped call's. */
+export function isSkippedCall(text: string): boolean {
+  return text.startsWith(`<tool_use_error>${SKIPPED_CALL_PREFIX}`)
 }
 
 /** `Name(first 40 chars of the command, path or pattern)`, or the bare name. */

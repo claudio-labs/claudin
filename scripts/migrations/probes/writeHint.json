@@ -13,8 +13,8 @@
     {
       "name": "a write takes the ⎿ line",
       "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "    isWrite ||= isWriteLane(lane)\n",
-      "replace": ""
+      "find": "file: isWriteLane(lane) && !failed ? group.latestWritePath : undefined",
+      "replace": "file: undefined"
     },
     {
       "name": "a write names no file until its input or result does",
@@ -23,34 +23,34 @@
       "replace": ""
     },
     {
-      "name": "a hint hands the line back from the write",
+      "name": "a read names no file, not even the one written before it",
       "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "  let isWrite = false\n",
-      "replace": "  let isWrite = true\n"
+      "find": "isWriteLane(lane) && !failed",
+      "replace": "!failed"
     },
     {
-      "name": "the group names the write only while it is the latest operation",
+      "name": "nor does an edit that failed",
       "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "if (line.isWrite && group.latestWritePath !== undefined) {",
-      "replace": "if (group.latestWritePath !== undefined) {"
+      "find": "isWriteLane(lane) && !failed",
+      "replace": "isWriteLane(lane)"
     },
     {
       "name": "the renderer puts the latest write on the ⎿ line",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "WRITE_LINE_KEY + message.latestWriteFile : message.latestDisplayHint;",
-      "replace": "message.latestDisplayHint : message.latestDisplayHint;"
+      "find": "written={writeStats.find(stat => stat.path === written)}",
+      "replace": "written={undefined}"
     },
     {
       "name": "the row shows the file the line names, not the first one",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "writeStats.find(stat => stat.path === displayedLine!.slice(WRITE_LINE_KEY.length))",
-      "replace": "writeStats[0]"
+      "find": "written={writeStats.find(stat => stat.path === written)}",
+      "replace": "written={writeStats[0]}"
     },
     {
-      "name": "a write line is never also rendered as a hint",
+      "name": "nor under the call that came after it",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const displayedHint = isWriteLine ? undefined : displayedLine;",
-      "replace": "const displayedHint = displayedLine;"
+      "find": "shown.id === message.latestCall?.id ? message.latestCall.file : undefined",
+      "replace": "message.latestCall?.file"
     }
   ]
 }

@@ -16,7 +16,7 @@ describe('hasContentAfterIndex', () => {
     expect(after([block({ type: 'thinking', thinking: 'hm' }), { type: 'system' } as unknown as RenderableMessage])).toBe(false)
   })
 
-  test('a call that failed stands alone after the group, and ends it', () => {
+  test('a call that keeps its own row, as a refused one does, ends it', () => {
     expect(after([bash])).toBe(true)
   })
 

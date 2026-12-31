@@ -1,7 +1,7 @@
 // What the collapsed group has done, one entry per part, in the order they read: the outcomes first
-// (commits, written files), then the lookups and commands that led to them, then memories. How a
-// call gets into these counts is the other table, collapseReadSearch/lanes.ts; what the group is
-// doing while a call runs is liveCall.ts.
+// (commits, written files), then the lookups and commands that led to them, then memories; and what
+// of it failed. How a call gets into these counts is the other table, collapseReadSearch/lanes.ts;
+// the call an open group shows in their place is liveCall.ts.
 import type { CollapsedReadSearchGroup, WriteFileStat, WriteKind } from 'src/shared/types/message.js'
 import { MEMORY_SCOPES } from 'src/memory/memdir/memoryScopes.js'
 import { uniq } from 'src/shared/data/array.js'
@@ -22,7 +22,6 @@ export type CollapsedPart = {
   span?: McpBatchSpan
 }
 
-/** The group's own fields, with the counts the renderer steadied against a streaming gap. */
 type PartsSource = Pick<
   CollapsedReadSearchGroup,
   | 'searchCount'
@@ -132,4 +131,25 @@ export function collapsedParts(group: PartsSource, mcpSpan?: McpBatchSpan): Coll
     }
   }
   return parts
+}
+
+/** One count of what went wrong: `2 failed`, `1 skipped`. */
+type CollapsedFailure = { key: string; text: string; failed: boolean }
+
+/**
+ * What the line closes with when not everything worked. The parts count what
+ * was tried, so a failed call and a skipped one are in them too. An edit is
+ * not: its part says which files were written. So when edits are all that
+ * failed the count says so, or it would read as one of the parts it follows.
+ */
+export function collapsedFailures(
+  group: Pick<CollapsedReadSearchGroup, 'failedCount' | 'failedEditCount' | 'skippedCount'>,
+): CollapsedFailure[] {
+  const failed = group.failedCount ?? 0
+  const skipped = group.skippedCount ?? 0
+  const what = failed === group.failedEditCount ? `${plural(failed, 'edit')} failed` : 'failed'
+  const failures: CollapsedFailure[] = []
+  if (failed > 0) failures.push({ key: 'failed', text: `${failed} ${what}`, failed: true })
+  if (skipped > 0) failures.push({ key: 'skipped', text: `${skipped} skipped`, failed: false })
+  return failures
 }

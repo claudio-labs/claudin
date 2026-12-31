@@ -22,52 +22,34 @@ function render(node: React.ReactNode): Promise<string> {
 }
 
 describe('mcpBatchSpan', () => {
-  test('stays open from the earliest start while any call runs', () => {
+  test('goes from the earliest start to the last end', () => {
     const span = mcpBatchSpan([
-      { tick: tick({ status: 'completed', startedAt: 1_000, elapsedTimeMs: 500 }), running: false },
-      { tick: tick({ status: 'progress', startedAt: 1_600 }), running: true },
-    ])
-    expect(span).toEqual({ startedAt: 1_000 })
-  })
-
-  test('closes at the last end once every call finished', () => {
-    const span = mcpBatchSpan([
-      { tick: tick({ status: 'completed', startedAt: 1_000, elapsedTimeMs: 9_000 }), running: false },
-      { tick: tick({ status: 'failed', startedAt: 2_000, elapsedTimeMs: 3_000 }), running: false },
+      tick({ status: 'completed', startedAt: 1_000, elapsedTimeMs: 9_000 }),
+      tick({ status: 'failed', startedAt: 2_000, elapsedTimeMs: 3_000 }),
     ])
     expect(span).toEqual({ startedAt: 1_000, endedAt: 10_000 })
   })
 
   test('a call that stopped without finishing leaves no span', () => {
     const span = mcpBatchSpan([
-      { tick: tick({ status: 'completed', startedAt: 1_000, elapsedTimeMs: 500 }), running: false },
-      { tick: tick({ status: 'started', startedAt: 1_600 }), running: false },
+      tick({ status: 'completed', startedAt: 1_000, elapsedTimeMs: 500 }),
+      tick({ status: 'started', startedAt: 1_600 }),
     ])
     expect(span).toBeUndefined()
   })
 
   test('no start time, no span', () => {
-    expect(mcpBatchSpan([{ tick: tick({}), running: true }])).toBeUndefined()
+    expect(mcpBatchSpan([tick({ status: 'completed', elapsedTimeMs: 500 })])).toBeUndefined()
     expect(mcpBatchSpan([])).toBeUndefined()
   })
 })
 
 describe('McpGroupElapsedTime', () => {
-  test('ticks from the real start on the first frame', async () => {
-    const out = await render(<McpGroupElapsedTime startedAt={Date.now() - 69_000} />)
-    expect(out).toContain('· 1m 9s')
+  test('tells how long the batch took', async () => {
+    expect(await render(<McpGroupElapsedTime startedAt={0} endedAt={69_400} />)).toContain('· 1m 9s')
   })
 
-  test('freezes at the span once the batch ended', async () => {
-    // Started long ago: a live clock would read hours, the span reads 14s.
-    const out = await render(<McpGroupElapsedTime startedAt={0} endedAt={14_400} />)
-    expect(out).toContain('· 14s')
-  })
-
-  test('renders nothing until the batch is worth waiting on', async () => {
-    const live = await render(<McpGroupElapsedTime startedAt={Date.now() - 1_000} />)
-    expect(live.trim()).toBe('')
-    const frozen = await render(<McpGroupElapsedTime startedAt={0} endedAt={1_900} />)
-    expect(frozen.trim()).toBe('')
+  test('renders nothing for a quick one', async () => {
+    expect((await render(<McpGroupElapsedTime startedAt={0} endedAt={1_900} />)).trim()).toBe('')
   })
 })

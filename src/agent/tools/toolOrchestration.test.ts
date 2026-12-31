@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod/v4'
 import { runTools } from 'src/agent/tools/toolOrchestration.js'
+import { isSkippedCall } from 'src/agent/tools/responseChain.js'
 import { DEFAULT_EDIT_THEN_DEPS, type EditThenDeps, formatThen, runThen } from 'src/tools/shared/editThen/editThen.js'
 import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
 import type { PermissionDecisionReason } from 'src/shared/types/permissions.js'
@@ -273,6 +274,9 @@ describe('runTools — the response-chain guard (CLAUDIN_RESPONSE_CHAINS=1)', ()
     expect(skipped.isError).toBe(true)
     expect(skipped.text).toContain('Skipped: Edit failed earlier in this response')
     expect(skipped.text).toContain('this Bash call did not run')
+    // How the collapsed group tells the two apart: both are errors.
+    expect(isSkippedCall(JSON.parse(skipped.text))).toBe(true)
+    expect(isSkippedCall(JSON.parse(results.get('toolu_0')!.text))).toBe(false)
   })
 
   test('off, the test after a failed edit still runs', async () => {

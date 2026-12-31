@@ -448,7 +448,6 @@ export type CollapsedReadSearchGroup = {
   searchCount: number
   readCount: number
   listCount: number
-  latestDisplayHint: string | undefined
   messages: CollapsibleMessage[]
   displayMessage: CollapsibleMessage
   uuid: UUID
@@ -468,6 +467,12 @@ export type CollapsedReadSearchGroup = {
   branches?: { ref: string; action: BranchAction }[]
   prs?: { number: number; url?: string; action: PrAction }[]
   waits?: WaitStat[]
+  /** Calls that failed, the edits among them included, and those in which something did (quietFailure.ts). */
+  failedCount?: number
+  /** Those that would have written a file, which `writeFileStats` leaves out. */
+  failedEditCount?: number
+  /** Commands an earlier failure kept from running: calls of the same response, or the rest of a Git batch. */
+  skippedCount?: number
   hookTotalMs?: number
   hookCount?: number
   hookInfos?: StopHookInfo[]
@@ -477,11 +482,10 @@ export type CollapsedReadSearchGroup = {
    */
   writeFileStats?: WriteFileStat[]
   /**
-   * The file the latest write touched, when a write is the group's latest
-   * operation: the running group's ⎿ line shows it in place of
-   * `latestDisplayHint`. A path in `writeFileStats`.
+   * The last call that ended, which an open group shows until the next one has
+   * something to say, and the file it wrote: a path in `writeFileStats`.
    */
-  latestWriteFile?: string
+  latestCall?: { id: string; file?: string }
 }
 
 /** What a collapsed read/search group may absorb. */

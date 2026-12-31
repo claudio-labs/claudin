@@ -1,6 +1,6 @@
 ---
 name: mcp-calls-collapse-with-clock
-description: PR 284 (2026-10-10) MCP calls collapse as "Calling <server> N times · 12s"; errors leave the group
+description: PR 284 (2026-10-10) MCP calls collapse as "Calling <server> N times · 12s"; errors are counted
 type: project
 scope: agent/tools (collapsed read/search group), tools/MCPTool
 impact: functional
@@ -13,22 +13,19 @@ paths:
 
 **Decision:** every MCP call collapses into the group's MCP category. Before, only the
 whitelisted search/read ones did. The verb is Calling/Called, which replaced
-Querying/Queried. A clock follows the MCP part:
+Querying/Queried. A total follows the MCP part of a finished group:
 - It measures the batch, from the earliest `startedAt` to the last call's end.
-- It is live while any MCP call runs.
-- It freezes at the total once every call has a terminal tick.
+- It needs a terminal tick of every call: an interrupted one leaves no total.
 - It is hidden under 2 s, the shell's threshold.
 
-An errored MCP call leaves the group, as every failed call does since 2026-12-25
-([[collapse-standard]]). Since then a running call also shows on its own,
-`Calling slack.search · 8s`, and "Called … N times" is what the group says between
-calls and at the end.
+An errored MCP call stays in the group and in its `· 1 failed`, as every failed call does
+since 2026-12-31 ([[collapse-standard]]). Since that day the live clock is the call's own,
+`Calling slack.search · 8s`, and "Called … N times" is only what the finished group says.
 
 **Why:** this is the user's choice, from Claude Code 2.1.296 screenshots
 (`Calling … N times`). A slow server such as context7 or a remote HTTP MCP looked
-frozen with no clock. The error carve-out is not optional. The finished badge has
-no error marker, so collapsing every call without it would hide timeouts and auth
-failures that used to show on their own rows.
+frozen with no clock. Until 2026-12-31 an errored call kept its own row, because the
+finished badge had no error marker and would have hidden timeouts and auth failures.
 
 **What changes for a teammate:**
 - **A resumed session shows `Called …` with no time.** Progress messages are not

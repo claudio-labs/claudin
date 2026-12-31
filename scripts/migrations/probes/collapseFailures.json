@@ -1,0 +1,199 @@
+{
+  "test": [
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/agent/tools/toolOrchestration.test.ts",
+    "src/agent/messages/normalize.test.ts",
+    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
+    "src/agent/ui/Messages.toolRows.test.tsx",
+    "src/agent/ui/Message.expandedGroup.test.tsx",
+    "src/agent/messages/lookups.test.ts",
+    "src/agent/ui/messages/liveCall.test.ts"
+  ],
+  "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+  "probes": [
+    {
+      "name": "a call that failed folds",
+      "find": "return ending === 'stopped' ||",
+      "replace": "return ending !== 'done' ||"
+    },
+    {
+      "name": "a call that was refused keeps its row",
+      "find": "return ending === 'stopped' ||",
+      "replace": "return"
+    },
+    {
+      "name": "a failed call of a kind that draws nothing keeps its row",
+      "find": "(lane.silent === true && ending !== 'done') || ",
+      "replace": ""
+    },
+    {
+      "name": "a failed call is counted",
+      "find": "if (failed || quietFailure(outcome?.result) !== undefined)",
+      "replace": "if (quietFailure(outcome?.result) !== undefined)"
+    },
+    {
+      "name": "a skipped call is counted",
+      "find": "if (outcome?.ending === 'skipped') group.skippedCount += lane.size?.(call) ?? 1",
+      "replace": "if (outcome?.ending === 'skipped') void 0"
+    },
+    {
+      "name": "a skipped Git batch counts by command",
+      "find": "lane.size?.(call) ?? 1",
+      "replace": "1"
+    },
+    {
+      "name": "a skipped call is not the last that ended",
+      "find": "if (outcome.ending !== 'skipped') {",
+      "replace": "{"
+    },
+    {
+      "name": "a permission that said no is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "permission?.decision === 'reject' || ",
+      "replace": ""
+    },
+    {
+      "name": "what the user refused or cancelled is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "isUserControlResult(block) || ",
+      "replace": ""
+    },
+    {
+      "name": "a call aborted while it streamed in is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "/^Interrupted by user$|",
+      "replace": "/"
+    },
+    {
+      "name": "a command aborted while it ran is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "|<error>Command was aborted before completion<\\/error>/",
+      "replace": "/"
+    },
+    {
+      "name": "a skipped call is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "isSkippedCall(text) ? 'skipped' : 'failed'",
+      "replace": "'failed'"
+    },
+    {
+      "name": "a skipped call is known by its text",
+      "source": "src/agent/tools/responseChain.ts",
+      "find": "text.startsWith(`<tool_use_error>${SKIPPED_CALL_PREFIX}`)",
+      "replace": "false"
+    },
+    {
+      "name": "the permission record reaches the transcript",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "              permissionDecision: message.permissionDecision,\n",
+      "replace": ""
+    },
+    {
+      "name": "a failed edit is no updated file",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "    add(group, call, failed) {\n      if (failed) {",
+      "replace": "    add(group, call, failed) {\n      if (!failed && failed) {"
+    },
+    {
+      "name": "a failed memory write wrote no memory",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "const MEMORY_WRITE_LANE: CollapseLane = {\n  add(group, call, failed) {\n    if (failed) {",
+      "replace": "const MEMORY_WRITE_LANE: CollapseLane = {\n  add(group, call, failed) {\n    if (!failed && failed) {"
+    },
+    {
+      "name": "a failed memory read loaded no memory",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "if (!failed && isAutoManagedMemoryFile(path)) {",
+      "replace": "if (isAutoManagedMemoryFile(path)) {"
+    },
+    {
+      "name": "a failed command claims no commit, push or PR",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "outcomes.filter(o => o.exitCode === 0).map(",
+      "replace": "outcomes.map("
+    },
+    {
+      "name": "what a Git batch never got to is skipped",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "group.skippedCount += shell.notRun?.(result) ?? 0",
+      "replace": "group.skippedCount += 0"
+    },
+    {
+      "name": "the count says edit when edits are all that failed",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "failed === group.failedEditCount ? `${plural(failed, 'edit')} failed` : 'failed'",
+      "replace": "'failed'"
+    },
+    {
+      "name": "and only then",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "failed === group.failedEditCount ?",
+      "replace": "group.failedEditCount ?"
+    },
+    {
+      "name": "a group with nothing but failures is drawn",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "parts.length === 0 && failures.length === 0 && recalledCounts === undefined",
+      "replace": "parts.length === 0 && recalledCounts === undefined"
+    },
+    {
+      "name": "a failure is red",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "color={failure.failed ? 'error' : undefined}",
+      "replace": "color={undefined}"
+    },
+    {
+      "name": "what was skipped is not",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "color={failure.failed ? 'error' : undefined}",
+      "replace": "color=\"error\""
+    },
+    {
+      "name": "a line of failures alone keeps the text column on a Nerd Font",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "{partIcons && parts.length > 0 ? null :",
+      "replace": "{partIcons ? null :"
+    },
+    {
+      "name": "and has no separator before it",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "{parts.length > 0 && ' · '}",
+      "replace": "{' · '}"
+    },
+    {
+      "name": "so is one in which something failed",
+      "find": "failed || quietFailure(outcome?.result) !== undefined",
+      "replace": "failed"
+    },
+    {
+      "name": "a command failed when a pipe hid its exit code",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "  if (isUnansweredHiddenExit(result)) return 'failed'\n",
+      "replace": ""
+    },
+    {
+      "name": "an edit has a failure when its check did not pass",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "  if (thenFailed(result)) return 'check failed'\n",
+      "replace": ""
+    },
+    {
+      "name": "a patch has one when it landed in part",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "notApplied.length > 0 ? 'partly applied' : undefined",
+      "replace": "undefined"
+    },
+    {
+      "name": "and none when it landed whole",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "notApplied.length > 0",
+      "replace": "notApplied.length >= 0"
+    },
+    {
+      "name": "the row of a command whose exit code a pipe hid is marked",
+      "source": "src/agent/messages/lookups.ts",
+      "find": "content.is_error || isUnansweredHiddenExit(msg.toolUseResult)",
+      "replace": "content.is_error"
+    }
+  ]
+}

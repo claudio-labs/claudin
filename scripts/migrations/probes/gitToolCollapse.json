@@ -141,26 +141,20 @@
     {
       "name": "a Git batch counts once per command",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "group.bashCount += shell.commands(call.input).length",
+      "find": "group.bashCount += size(call)",
       "replace": "group.bashCount += 1"
     },
     {
       "name": "a Git outcome is read against its own output",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "outcomes.map(o => ({ command: o.command, output: o.output }))",
-      "replace": "outcomes.map(o => ({ command: o.command, output: outcomes.map(x => x.output).join('\\n') }))"
+      "find": ".map(o => ({ command: o.command, output: o.output }))",
+      "replace": ".map(o => ({ command: o.command, output: outcomes.map(x => x.output).join('\\n') }))"
     },
     {
       "name": "the Git hint is the batch on one line",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
       "find": "commands.map(c => oneLineCommand(c)).join(' · ')",
       "replace": "commands.join(' · ')"
-    },
-    {
-      "name": "a failed call leaves the group, whatever its tool",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "(outcome.isError || ",
-      "replace": "("
     },
     {
       "name": "git-op commands leave the shell count",
@@ -195,8 +189,8 @@
     {
       "name": "with several calls running the line follows the oldest",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "uses.find(use => !lookups.resolvedToolUseIDs.has(use.id))",
-      "replace": "uses.findLast(use => !lookups.resolvedToolUseIDs.has(use.id))"
+      "find": "pending.find(use",
+      "replace": "pending.findLast(use"
     },
     {
       "name": "a Git tick drives the clock",
@@ -207,14 +201,14 @@
     {
       "name": "a Git tick is milliseconds",
       "source": "src/agent/ui/messages/liveCall.ts",
-      "find": "Math.floor(data.elapsedMs / 1000)",
-      "replace": "data.elapsedMs"
+      "find": "data.elapsedMs / 1000 + sinceSent",
+      "replace": "data.elapsedMs + sinceSent"
     },
     {
       "name": "a call that has not begun to run has no clock",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "{notBegun === undefined && call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}",
-      "replace": "{notBegun === undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds ?? 0} />}"
+      "find": "{notBegun === undefined && call.elapsedSeconds !== undefined && (ending === undefined ? <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />",
+      "replace": "{notBegun === undefined && (ending === undefined ? <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds ?? 0} />"
     }
   ]
 }

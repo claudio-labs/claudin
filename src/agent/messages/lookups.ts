@@ -18,6 +18,7 @@ import {
 } from 'src/agent/attachments/attachments.js'
 import { isHookAttachmentMessage } from 'src/agent/messages/normalize.js'
 import { getToolUseID } from 'src/agent/messages/toolUseID.js'
+import { isUnansweredHiddenExit } from 'src/agent/tools/responseChain.js'
 
 // Hook attachments that have a hookName field (excludes HookPermissionDecisionAttachment)
 type HookAttachmentWithName = Exclude<
@@ -125,7 +126,8 @@ export function buildMessageLookups(
         if (content.type === 'tool_result') {
           toolResultByToolUseID.set(content.tool_use_id, msg)
           resolvedToolUseIDs.add(content.tool_use_id)
-          if (content.is_error) {
+          // An exit code a pipe hid too: the row has nothing else to tell it by.
+          if (content.is_error || isUnansweredHiddenExit(msg.toolUseResult)) {
             erroredToolUseIDs.add(content.tool_use_id)
           }
           // Detect async_launched agent results so the spinner keeps animating.

@@ -67,7 +67,6 @@ const EMPTY_GROUP = {
   searchCount: 0,
   readCount: 0,
   listCount: 0,
-  latestDisplayHint: undefined,
   messages: [],
   displayMessage: undefined,
   uuid: 'group-1',
@@ -81,7 +80,7 @@ const groupLookups = {
   toolUseByToolUseID: new Map(),
 } as unknown as React.ComponentProps<typeof CollapsedReadSearchContent>['lookups']
 
-function renderGroup(overrides: object, { active, columns }: { active: boolean; columns: number }): Promise<string> {
+function renderGroup(overrides: object, columns: number): Promise<string> {
   return renderToAnsiString(
     <AppStateProvider>
       <CollapsedReadSearchContent
@@ -89,7 +88,6 @@ function renderGroup(overrides: object, { active, columns }: { active: boolean; 
         inProgressToolUseIDs={new Set()}
         tools={[]}
         lookups={groupLookups}
-        isActiveGroup={active}
       />
     </AppStateProvider>,
     columns,
@@ -107,8 +105,7 @@ describe.each([100, 30])('without a Nerd Font, at %i columns', columns => {
     expect(await renderRow(BASH, { command: 'ls -la /a/very/long/path' }, columns, shouldShowDot, errored)).toMatchSnapshot()
   })
 
-  test('the collapsed badge is the old one, finished and running', async () => {
-    expect(await renderGroup({ searchCount: 2, readCount: 3 }, { active: false, columns })).toMatchSnapshot()
-    expect(await renderGroup({ readCount: 1 }, { active: true, columns })).toMatchSnapshot()
+  test('the collapsed badge is the old one', async () => {
+    expect(await renderGroup({ searchCount: 2, readCount: 3 }, columns)).toMatchSnapshot()
   })
 })

@@ -19,8 +19,24 @@ const MCP = {
 const tools = [BashTool, FileReadTool, GrepTool, WaitForTool, MCP] as unknown as Tools
 const NOW = 1_000_000
 
-const says = (name: string, input: unknown, ...ticks: ToolProgressData[]) =>
-  liveCall({ id: 't1', name, input }, tools, ticks.map(data => ({ data }) as ProgressMessage), NOW)
+type Result = { sentAfterMs?: number; isError?: boolean; toolUseResult?: unknown }
+
+function call(name: string, input: unknown, ticks: ToolProgressData[], result?: Result) {
+  const at = (ms: number) => new Date(NOW + ms).toISOString()
+  const message = result && {
+    type: 'user',
+    timestamp: at(result.sentAfterMs ?? 0),
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', is_error: result.isError }] },
+    toolUseResult: result.toolUseResult,
+  }
+  const lookups = {
+    progressMessagesByToolUseID: new Map([['t1', ticks.map(data => ({ data, timestamp: at(0) }) as ProgressMessage)]]),
+    toolResultByToolUseID: new Map(message ? [['t1', message as never]] : []),
+  }
+  return liveCall({ id: 't1', name, input }, tools, lookups, NOW)
+}
+
+const says = (name: string, input: unknown, ...ticks: ToolProgressData[]) => call(name, input, ticks)
 
 describe('liveCall — what the call is doing', () => {
   test('a command goes by its description, with the command under it', () => {
@@ -44,6 +60,27 @@ describe('liveCall — what the call is doing', () => {
     expect(says('Bash', { command: 'a\n\nb' }).hint).toBe('$ a\nb')
   })
 
+  test('a command that opens with a comment has the comment under it', () => {
+    expect(says('Bash', { command: '# run the suite\nnpm test' }).hint).toBe('run the suite')
+  })
+
+  test('a Git batch has its commands on one line, whatever a commit message holds', () => {
+    expect(says('Git', { commands: ['git status', 'git diff', 'git log -3'] }).hint).toBe('$ git status · git diff · git log -3')
+    expect(says('Git', { commands: ['git commit -m "subject\n\nbody line"'] }).hint).toBe('$ git commit -m "subject body line"')
+  })
+
+  test('a search has its pattern, the last of several, and through Bash its command', () => {
+    expect(says('Grep', { queries: [{ pattern: 'first' }, { pattern: 'second' }] }).hint).toBe('"second"')
+    expect(says('Bash', { command: 'rg collapse src' }).hint).toBe('$ rg collapse src')
+  })
+
+  test('a long MCP call is cut like a long command', () => {
+    const hint = says('mcp__slack__search', { query: 'x'.repeat(400) }).hint!
+    expect(hint).toStartWith('slack.search({"query":"xxx')
+    expect(hint).toEndWith('…')
+    expect(hint).toHaveLength(300)
+  })
+
   test('a phrase says the hint only when it has all of it', () => {
     expect(saysHint('Reading src/a.ts', 'src/a.ts')).toBe(true)
     expect(saysHint('Searching for collapse', '"collapse"')).toBe(true)
@@ -51,7 +88,7 @@ describe('liveCall — what the call is doing', () => {
     expect(saysHint('Running npm te…', '$ npm test')).toBe(false)
   })
 
-  test('an input still streaming in, and a tool this session lacks, still say something', () => {
+  test('an input that does not parse, and a tool this session lacks, still say something', () => {
     expect(says('Bash', {}).activity).toBe('Running command')
     expect(says('WaitFor', {}).activity).toBe('Waiting for output')
     expect(says('Gone', {})).toMatchObject({ activity: 'Running Gone', hint: undefined, tool: undefined })
@@ -94,5 +131,32 @@ describe('liveCall — what its last tick reported', () => {
   test('no tick yet, no numbers', () => {
     const call = says('Bash', { command: 'x' })
     expect([call.elapsedSeconds, call.totalLines, call.lastLine]).toEqual([undefined, undefined, undefined])
+  })
+})
+
+describe('liveCall — how it ended', () => {
+  const ended = (toolUseResult: unknown, isError = false) => call('Bash', { command: 'x' }, [], { toolUseResult, isError }).ended
+
+  test('not at all while it has no result', () => {
+    expect(says('Bash', { command: 'x' }).ended).toBeUndefined()
+  })
+
+  test('well, unless its result is an error or something in it failed', () => {
+    expect(ended({ stdout: 'ok' })).toEqual({ failure: undefined })
+    // What a sub-agent's result carries, and a query a pipe hid the "no match" of.
+    expect(ended(undefined)).toEqual({ failure: undefined })
+    expect(ended({ hiddenExit: { code: 1, answer: true } })).toEqual({ failure: undefined })
+
+    expect(ended('Error: Exit code 1', true)).toEqual({ failure: 'failed' })
+    expect(ended({ hiddenExit: { code: 1 } })).toEqual({ failure: 'failed' })
+    expect(ended({ then: [{ command: 'npm test', ran: true, exitCode: 1 }] })).toEqual({ failure: 'check failed' })
+    expect(ended({ files: [], notApplied: [{ path: 'a.ts' }] })).toEqual({ failure: 'partly applied' })
+  })
+
+  test('its time is the one it took, not the one its last tick told', () => {
+    const shell = { type: 'bash_progress', output: '', fullOutput: '', elapsedTimeSeconds: 12, totalLines: 0, totalBytes: 0 } as const
+    const mcp = { type: 'mcp_progress', status: 'started', serverName: 'slack', toolName: 'search', startedAt: NOW - 8_000 } as const
+    expect(call('Bash', { command: 'x' }, [shell], { sentAfterMs: 1_600 }).elapsedSeconds).toBe(13)
+    expect(call('mcp__slack__search', {}, [mcp], { sentAfterMs: 1_600 }).elapsedSeconds).toBe(9)
   })
 })

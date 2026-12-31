@@ -87,8 +87,14 @@ export type CollapseLane = {
   id?: CollapseToolId
   /** Its calls draw nothing, folded or not. */
   silent?: true
-  /** Counts the call into the group. */
-  add(group: GroupAccumulator, call: LaneCall): void
+  /**
+   * Counts the call into the group. One that `failed` was still tried, so it
+   * counts, except where the line says what was done: a file written, a memory
+   * loaded.
+   */
+  add(group: GroupAccumulator, call: LaneCall, failed: boolean): void
+  /** How many commands the call holds, for a kind counted by command: a Git batch is several. */
+  size?(call: LaneCall): number
   /** What the ⎿ line says about the call, when there is something to say. */
   hint?(call: LaneCall): string | undefined
   /** Folds in how the call ended: a write's +/−, a commit's sha. */
@@ -99,7 +105,11 @@ export type CollapseLane = {
 
 /** Memory file writes, one per file, counted for the directory each lands in (a Patch can write more than one). */
 const MEMORY_WRITE_LANE: CollapseLane = {
-  add(group, call) {
+  add(group, call, failed) {
+    if (failed) {
+      group.failedEditCount += 1
+      return
+    }
     for (const path of memoryWritePaths(call.input) ?? []) {
       group.memoryOps[memoryFileScope(path)].write += 1
     }
@@ -125,15 +135,19 @@ export const SILENT_TOOLS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Writes outside the memory dir. Files come from the input so the row appears
- * while the write runs; the line counts arrive with the result. The ⎿ line
- * follows the last file written; one the input cannot name (a Refactor rename,
- * a relative path) is named by its result.
+ * Writes outside the memory dir. Files come from the input, which every call
+ * has; the line counts come with the result, which a sub-agent's messages do
+ * not carry. A file the input cannot name (a Refactor rename, a relative path)
+ * is named by its result.
  */
 function writeLane(id: CollapseToolId): CollapseLane {
   return {
     id,
-    add(group, call) {
+    add(group, call, failed) {
+      if (failed) {
+        group.failedEditCount += 1
+        return
+      }
       group.latestWritePath = undefined
       for (const target of getWriteTargets(call.name, call.input) ?? []) {
         recordWriteFile(group, target.path, target.kind)
@@ -177,21 +191,27 @@ function shellLane(id: CollapseToolId, shell: {
   commands(input: unknown): string[]
   /** Only called with at least one command, like `outputs`. */
   hint(commands: string[]): string
+  /** What each command that worked printed. A failed one can name a PR it did not create. */
   outputs(commands: string[], result: unknown): { command: string; output: string }[]
+  /** How many commands a failed one before them kept from running. */
+  notRun?(result: unknown): number
   keepsRow(outcome: ToolOutcome): boolean
 }): CollapseLane {
+  const size = (call: LaneCall): number => shell.commands(call.input).length
   return {
     id,
+    size,
     // A call still streaming in has no command yet, and is not counted: it can
     // turn out to be a `cat`, which is a read.
     add(group, call) {
-      group.bashCount += shell.commands(call.input).length
+      group.bashCount += size(call)
     },
     hint(call) {
       const commands = shell.commands(call.input)
       return commands.length > 0 ? shell.hint(commands) : undefined
     },
     result(group, call, { result }) {
+      group.skippedCount += shell.notRun?.(result) ?? 0
       const commands = shell.commands(call.input)
       if (commands.length > 0) {
         recordGitOps(group, commands.length, shell.outputs(commands, result))
@@ -235,11 +255,15 @@ const GIT_LANE = shellLane('Git', {
   hint: commands => commandAsHint(commands.map(c => oneLineCommand(c)).join(' · ')),
   outputs(_commands, result) {
     const outcomes = (
-      result as { outcomes?: { command: string; output: string }[] } | undefined
+      result as { outcomes?: { command: string; output: string; exitCode: number }[] } | undefined
     )?.outcomes
     return Array.isArray(outcomes)
-      ? outcomes.map(o => ({ command: o.command, output: o.output }))
+      ? outcomes.filter(o => o.exitCode === 0).map(o => ({ command: o.command, output: o.output }))
       : []
+  },
+  notRun(result) {
+    const notRun = (result as { notRun?: string[] } | undefined)?.notRun
+    return Array.isArray(notRun) ? notRun.length : 0
   },
   keepsRow: ({ result, text }) => gitGaveUp(result, text),
 })
@@ -294,11 +318,11 @@ const SEARCH_LANE: CollapseLane = {
 /** Reads, tracked by unique file instead of by operation. A batch Read contributes every path it names. */
 const READ_LANE: CollapseLane = {
   id: 'Read',
-  add(group, call) {
+  add(group, call, failed) {
     const paths = readPathsOf(recordedReadTargets(call.input))
     for (const path of paths) {
       group.readFilePaths.add(path)
-      if (isAutoManagedMemoryFile(path)) {
+      if (!failed && isAutoManagedMemoryFile(path)) {
         group.memoryOps[memoryFileScope(path)].readFilePaths.add(path)
       }
     }

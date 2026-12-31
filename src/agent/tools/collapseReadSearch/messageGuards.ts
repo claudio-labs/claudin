@@ -6,6 +6,9 @@ import type {
   RenderableMessage,
   SystemStopHookSummaryMessage,
 } from 'src/shared/types/message.js'
+import type { ToolPermissionRecord } from 'src/shared/types/permissions.js'
+import { isSkippedCall } from 'src/agent/tools/responseChain.js'
+import { isUserControlResult } from 'src/memory/extract/loopDetector.js'
 import { isProgressUpdateBlock } from 'src/providers/shims/claude/thinkingDisplay.js'
 
 export function isPreToolHookSummary(
@@ -90,11 +93,33 @@ export function toolUsesOf(msg: RenderableMessage): ToolUse[] {
 }
 
 /**
- * How a call ended. A denied permission arrives as an error too. `result` is
- * what the tool returned, which a sub-agent's messages do not carry; `text` is
- * what the model read, which every call has.
+ * How a call ended. `failed`, `skipped` (an earlier failure kept it from
+ * running) and `stopped` all reach the model as errors. The last is no failure
+ * of the call: the user refused or interrupted it, or a rule, a hook or the
+ * auto-mode classifier did not let it run.
  */
-export type ToolOutcome = { isError: boolean; result: unknown; text: string }
+type CallEnding = 'done' | 'failed' | 'skipped' | 'stopped'
+
+/** What is left where `isUserControlResult` has no sentinel: a call cut short while it streamed in, or while its command ran. */
+const CUT_SHORT_RE = /^Interrupted by user$|<error>Command was aborted before completion<\/error>/
+
+function endingOf(
+  block: { is_error?: boolean },
+  text: string,
+  permission: ToolPermissionRecord | undefined,
+): CallEnding {
+  if (block.is_error !== true) return 'done'
+  if (permission?.decision === 'reject' || isUserControlResult(block) || CUT_SHORT_RE.test(text)) {
+    return 'stopped'
+  }
+  return isSkippedCall(text) ? 'skipped' : 'failed'
+}
+
+/**
+ * What a call left. `result` is what the tool returned, which a sub-agent's
+ * messages do not carry; `text` is what the model read, which every call has.
+ */
+export type ToolOutcome = { ending: CallEnding; result: unknown; text: string }
 
 /** The outcome of every call that has one, by tool_use id. */
 export function collectToolOutcomes(messages: RenderableMessage[]): Map<string, ToolOutcome> {
@@ -104,10 +129,11 @@ export function collectToolOutcomes(messages: RenderableMessage[]): Map<string, 
     for (const content of msg.message.content) {
       const block = content as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }
       if (block.type === 'tool_result' && block.tool_use_id) {
+        const text = typeof block.content === 'string' ? block.content : ''
         outcomes.set(block.tool_use_id, {
-          isError: block.is_error === true,
+          ending: endingOf(block, text, msg.permissionDecision),
           result: msg.toolUseResult,
-          text: typeof block.content === 'string' ? block.content : '',
+          text,
         })
       }
     }
