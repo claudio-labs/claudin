@@ -32,7 +32,7 @@
  * load leaves only a line in the log.
  */
 
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -196,7 +196,9 @@ export async function smokeBinary(
   const word = `word-${crypto.randomUUID()}`
   let requests = 0
   const onBedrock = lane === 'bedrock' || lane === 'converse'
-  const dir = mkdtempSync(join(tmpdir(), 'claudin-smoke-binary-'))
+  // The long path. A GitHub Windows runner gives the short one (RUNNER~1), and the
+  // app asks for permission before it reads from a path like that.
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'claudin-smoke-binary-')))
   const cwd = join(dir, 'cwd')
   const server = Bun.serve({
     hostname: '127.0.0.1',
