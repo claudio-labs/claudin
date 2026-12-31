@@ -240,8 +240,9 @@ moves, not before.
 
 `scripts/build/build-platform.ts <platform>` makes what a release ships for one
 platform (binary, ripgrep, sharp) and smoke-tests it. `build-binaries.yml` runs it for
-all seven, in a release and in a PR that changes the build. A Mac can run it for both
-`darwin` platforms, the Intel one under Rosetta.
+all seven, and only in a release: no PR builds the binaries, so run it by hand after a
+change to the build. A Mac can run it for both `darwin` platforms, the Intel one under
+Rosetta.
 
 ## Feature Flags
 

@@ -1,28 +1,17 @@
 name: Build Binaries
 
 # One binary per platform, compiled on a runner of that platform and
-# smoke-tested. release-binaries.yml calls this and publishes what it uploads,
-# with the tag already pushed: a dependency the binary could not load was first
-# noticed there (#310). So a PR runs it too, when it changes what the binaries
-# are built with. Not for `src/`, which every PR changes.
+# smoke-tested. release-binaries.yml calls this and publishes what it uploads.
+#
+# Only a release builds the binaries, never a PR. After a change to the build, try
+# it by hand: `bun run scripts/build/build-platform.ts <platform>`.
 on:
   workflow_call:
     inputs:
       tag:
-        description: 'The release tag to build. Empty for the commit of the caller.'
+        description: 'The release tag to build.'
         type: string
-        default: ''
-  pull_request:
-    paths:
-      - .bun-version
-      - bun.lock
-      - package.json
-      - tsconfig.json
-      - scripts/build/**
-      - scripts/repoRoot.ts
-      - scripts/postinstall-warmup.mjs
-      - scripts/verify/smoke-binary.ts
-      - .github/workflows/build-binaries.yml
+        required: true
 
 permissions:
   contents: read

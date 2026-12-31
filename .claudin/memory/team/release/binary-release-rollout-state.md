@@ -77,10 +77,12 @@ NPM_TOKEN.**
   wrapper. (8 until win32-arm64 was dropped 2026-10-23, see
   [[compile-binary-distribution]].)
 - **A leg that fails after `version` leaves a tag nothing was published for**
-  (v1.1.47, 2026-10-23). Since 2026-12-31 a PR that changes the build runs the same
-  seven legs (`build-binaries.yml`), so what is left to fail here is mostly infra. Re-running with `bump: none` reuses that tag, and
+  (v1.1.47, 2026-10-23). Re-running with `bump: none` reuses that tag, and
   `build`/`publish` check out the TAG, not main — so a fix merged since is not
   in the rerun. Re-run with `bump: patch` instead.
+  No PR builds the binaries: the user decided it on 2026-12-31 (#448), after that PR
+  had run the seven legs. So a change to the build is tried by hand first
+  (`build-platform.ts`), and its first run on all seven is the release's.
   It happened twice more on 2026-11-10: v1.1.52 and v1.2.0 were tagged and got
   notes-only GitHub releases, and npm stayed at 1.1.51. Both darwin legs died
   in 0s because GitHub had retired the `macos-14` runner on 11-02 ("The
