@@ -67,6 +67,42 @@ describe('splitCommand_DEPRECATED', () => {
       'pwd',
     ])
   })
+
+  // Until 1.12.1 shell-quote took a comment to the end of the input, so the
+  // lines after it came back inside the comment.
+  test('the line after a comment comes back as a command of its own', () => {
+    expect(splitCommand_DEPRECATED('# note\nrm -rf x')).toEqual([
+      '# note',
+      'rm -rf x',
+    ])
+    expect(splitCommand_DEPRECATED("ls # it's a; note\nrm -rf x")).toEqual([
+      'ls',
+      "# it's a; note",
+      'rm -rf x',
+    ])
+  })
+
+  // Rules are matched against this text, and `__NEW_LINE_…__ rm -rf x` is no
+  // `rm`: a deny on it did not hold after a blank line.
+  test.each(['ls\n\n', 'ls &&\n', 'ls |\n\n', 'x=$(date)\n', '# note\n\n', '\n'])(
+    'a command after %j comes back bare',
+    before => {
+      expect(splitCommand_DEPRECATED(`${before}rm -rf x`).at(-1)).toBe(
+        'rm -rf x',
+      )
+    },
+  )
+
+  test('a redirection takes no target from the next line', () => {
+    expect(splitCommand_DEPRECATED('echo hi >\nrm')).toEqual(['echo hi', 'rm'])
+  })
+
+  // 1.12.1 drops the backslash of \` in double quotes, as bash does. The
+  // validators read this text again, and a bare backtick runs a command.
+  test('an escaped backtick comes back escaped', () => {
+    const commit = 'git commit -m "fix: guard \\`render()\\`"'
+    expect(splitCommand_DEPRECATED(`${commit} && ls`)).toEqual([commit, 'ls'])
+  })
 })
 
 // Every target this returns is path-validated by checkPathConstraints, and a
@@ -185,6 +221,14 @@ describe('extractOutputRedirections', () => {
       commandWithoutRedirections: 'echo ${} > out.txt',
       redirections: [],
       hasDangerousRedirection: true,
+    })
+  })
+
+  test('an escaped backtick is still escaped in what is left', () => {
+    expect(extractOutputRedirections('grep "\\`x" *\\`y f > out.txt')).toEqual({
+      commandWithoutRedirections: 'grep \\`x *\\`y f',
+      redirections: [{ target: 'out.txt', operator: '>' }],
+      hasDangerousRedirection: false,
     })
   })
 })

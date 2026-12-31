@@ -65,8 +65,8 @@ const earlyValidators = [
 // handles correctly, not misparsing concerns.
 //
 // NOTE: validateCarriageReturn is NOT here — CR IS a misparsing concern.
-// shell-quote's `[^\s]` treats CR as a word separator (JS `\s` ⊃ \r), but
-// bash IFS does NOT include CR. splitCommand collapses CR→space, which IS
+// shell-quote treats CR as a word separator, but bash IFS does NOT include
+// CR. splitCommand collapses CR→space, which IS
 // misparsing. See validateCarriageReturn for the full attack trace.
 //
 // SECURITY: membership is tested by FUNCTION IDENTITY, so no validator may be

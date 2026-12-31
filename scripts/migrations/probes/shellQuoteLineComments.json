@@ -1,0 +1,104 @@
+{
+  "test": [
+    "src/platform/bash/commands.test.ts",
+    "src/tools/BashTool/bashPermissions.test.ts",
+    "src/tools/BashTool/commandSemantics.test.ts",
+    "src/permissions/filePermissions.test.ts"
+  ],
+  "source": "src/tools/BashTool/bashPermissions/decide.ts",
+  "probes": [
+    {
+      "name": "split: the leftover newline stays on the command",
+      "source": "src/platform/bash/commands.ts",
+      "find": "    .map(part => part?.replace(LEFTOVER_NEW_LINE_RE, ''))\n",
+      "replace": ""
+    },
+    {
+      "name": "split: the newline comes back as its placeholder",
+      "source": "src/platform/bash/commands.ts",
+      "find": "        .replaceAll(placeholders.NEW_LINE, '\\n')\n",
+      "replace": ""
+    },
+    {
+      "name": "split: a redirection takes its target from the next line",
+      "source": "src/platform/bash/commands.ts",
+      "find": " || LEFTOVER_NEW_LINE_RE.test(parts[i + 1]!)",
+      "replace": ""
+    },
+    {
+      "name": "split: an escaped backtick loses its backslash",
+      "source": "src/platform/bash/commands.ts",
+      "find": ".replaceAll('\\\\`', placeholders.ESCAPED_BACKTICK), // parse() converts \\` to ` :P",
+      "replace": ","
+    },
+    {
+      "name": "redirections: an escaped backtick loses its backslash",
+      "source": "src/platform/bash/commands.ts",
+      "find": "processedCommand.replaceAll('\\\\`', ESCAPED_BACKTICK), // parse() converts \\` to ` :P",
+      "replace": "processedCommand,"
+    },
+    {
+      "name": "redirections: one in a glob comes back as its placeholder",
+      "source": "src/platform/bash/commands.ts",
+      "find": "? { ...token, pattern: token.pattern.replaceAll(ESCAPED_BACKTICK, '\\\\`') }",
+      "replace": "? token"
+    },
+    {
+      "name": "decide: a gate's ask is the last word",
+      "find": "  if (ruled !== undefined) return ruled\n",
+      "replace": ""
+    },
+    {
+      "name": "decide: a deny by rule or by path read is not looked for",
+      "find": "    ...splitCommand(text).map(each => bashToolCheckPermission({ command: each }, toolPermissionContext, hasCd)),\n",
+      "replace": ""
+    },
+    {
+      "name": "decide: a deny of the path written is not looked for",
+      "find": "    checkPathConstraints({ command: text }, getCwd(), toolPermissionContext, hasCd),\n",
+      "replace": ""
+    },
+    {
+      "name": "decide: an ask rule does not take over a gate's ask",
+      "find": "reason?.type === 'rule' || ",
+      "replace": ""
+    },
+    {
+      "name": "decide: a protected path does not take over a gate's ask",
+      "find": " || reason?.type === 'safetyCheck'",
+      "replace": ""
+    },
+    {
+      "name": "decide: a text the parser refuses is one command",
+      "find": "parsed.success ? [command] : command.split('\\n')",
+      "replace": "parsed.success ? [command] : [command]"
+    },
+    {
+      "name": "decide: the lines of a heredoc set apart are commands",
+      "find": "tryParseShellCommand(extractHeredocs(command).processedCommand, ",
+      "replace": "tryParseShellCommand(command, "
+    },
+    {
+      "name": "decide: a cd in a text the parser refuses is not seen",
+      "find": "texts.some(text => commandHasAnyCd(text))",
+      "replace": "commandHasAnyCd(command)"
+    },
+    {
+      "name": "decide: an ask rule takes over an ask that read it",
+      "find": " || asked.decisionReason?.type !== 'other'",
+      "replace": ""
+    },
+    {
+      "name": "semantics: a comment is a command",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "    if (token.startsWith('#')) return []\n",
+      "replace": ""
+    },
+    {
+      "name": "path rules: the directory above the root is matched",
+      "source": "src/permissions/filePermissions/rulePatterns.ts",
+      "find": "      relativePathStr === '..' ||\n",
+      "replace": ""
+    }
+  ]
+}

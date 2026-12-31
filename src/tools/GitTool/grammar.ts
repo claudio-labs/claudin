@@ -124,8 +124,8 @@ const UNQUOTED_OPERATORS: ReadonlySet<string> = new Set([
  * A plain argument holding `#`, `(`, `)` or a lone `&`, written for git rather
  * than for the shell: `--grep=#298`, `--format=%(refname:short)`,
  * `--grep=(web)`, `issues?milestone=2&state=open`. Bash reads the `#` literally
- * but shell-quote takes it for a comment (`resolveArgs`), and the others are
- * operators to bash. Naming the quoting fix still cost a refusal and a resend
+ * but its permission check asks about one inside a word, and the others are
+ * operators to it. Naming the quoting fix still cost a refusal and a resend
  * per shape (six from 2026-11-04 to 11-26), so the tool writes the quotes
  * itself. The word holds nothing else bash would act on, so git receives
  * exactly the characters the model wrote.
@@ -481,10 +481,8 @@ function resolveArgs(command: string): string[] | null {
       tokens.push(entry.pattern)
       continue
     }
-    // An operator or a comment. The scan above already refused every operator,
-    // and shell-quote treats an unquoted `#` as a comment ANYWHERE in a token
-    // (bash only does at the start of a word) and drops the rest of the line,
-    // so there is no token list here that is safe to classify.
+    // An operator or a comment. The scan above already refused both, so there
+    // is no token list here that is safe to classify.
     return null
   }
   return tokens.slice(1)

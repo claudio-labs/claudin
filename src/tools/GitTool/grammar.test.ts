@@ -175,6 +175,8 @@ describe('accept / refuse', () => {
       `git commit -m "feat: subject\n\nBody with a ; and a | in it."`,
       `git commit -m "fix: suppress the \\"Generated with Claude Code\\" footer"`,
       `git commit -m 'costs $50 and runs \`date\`'`,
+      // shell-quote kept the backslash of an escaped backtick until 1.12.1.
+      'git commit -m "fix: guard \\`renderBody()\\`"',
       'git stash push -m "wip -p thing"',
       'git branch --list "-D x"',
       `gh pr create --title t --body '## Summary\n- fixes \`foo()\`'`,
@@ -188,27 +190,6 @@ describe('accept / refuse', () => {
         .slice(0, -1)
       expect(parsed.args).toEqual(argv)
     }
-  })
-
-  test('known divergence: shell-quote keeps the backslash of an escaped backtick', () => {
-    // Inside "…" bash turns \` into a literal backtick and drops the
-    // backslash; shell-quote keeps both characters. Pinned rather than fixed:
-    // the difference lives inside an argument VALUE, never in a flag position,
-    // and execution passes the raw string to bash (`run.ts`), so what git
-    // receives is bash's answer either way.
-    const command = 'git commit -m "fix: guard \\`renderBody()\\`"'
-    const parsed = parseGitCommand(command)
-    expect(parsed.ok).toBe(true)
-    if (!parsed.ok) return
-    expect(parsed.args[2]).toContain('\\`')
-    const argv = execFileSync(
-      'bash',
-      ['-c', command.replace(/^git /, 'printf "%s\\0" ')],
-      { encoding: 'utf8' },
-    )
-      .split('\0')
-      .slice(0, -1)
-    expect(argv[2]).toBe('fix: guard `renderBody()`')
   })
 
   test('a message quoted the way the commit protocol prescribes always survives', () => {
@@ -321,9 +302,7 @@ describe('accept / refuse', () => {
     })
   })
 
-  test('quotes a mid-word # before shell-quote can drop the rest of the line', () => {
-    // bash treats a mid-word `#` as literal and shell-quote does not; quoted,
-    // both read the argument git gets.
+  test('quotes a mid-word #, which the Bash permission check asks about', () => {
     const parsed = parseGitCommand('git log --grep=#123')
     expect(parsed.ok && parsed.command).toBe("git log --grep='#123'")
     expect(acceptsGitCommand("git log --grep='#123'")).toBe(true)

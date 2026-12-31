@@ -30,16 +30,10 @@
       "replace": "      } else break\n"
     },
     {
-      "name": "waitfor: what a comment hides closes nothing",
-      "source": "src/tools/WaitForTool/redirect.ts",
-      "find": "    if (part.startsWith('#') && part.includes('\\n')) return true\n",
-      "replace": "\n"
-    },
-    {
       "name": "waitfor: a newline left on done hides it",
       "source": "src/tools/WaitForTool/redirect.ts",
-      "find": "part.replace(LEFTOVER_NEW_LINE_RE, '')",
-      "replace": "part"
+      "find": "part.trim().split(WHITESPACE_RE)",
+      "replace": "part.split(WHITESPACE_RE)"
     },
     {
       "name": "waitfor: the split is made at the first sleep in the text",

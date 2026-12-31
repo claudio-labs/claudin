@@ -14,6 +14,7 @@ import {
   getCommandSubcommandPrefix,
   splitCommand_DEPRECATED,
 } from 'src/platform/bash/commands.js'
+import { extractHeredocs } from 'src/platform/bash/heredoc.js'
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
 import { writeOutShortVariables } from 'src/platform/bash/shortVariables.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
@@ -124,11 +125,42 @@ export async function bashToolHasPermission(
 ): Promise<PermissionResult> {
   const asSent = await decide(input, context, getCommandSubcommandPrefixFn)
   if (asSent.behavior === 'allow' || asSent.behavior === 'deny') return asSent
+  const ruled = ruledBehindTheAsk(input, asSent, context.getAppState().toolPermissionContext)
+  if (ruled !== undefined) return ruled
   const command = writeOutShortVariables(input.command)
   if (command === input.command || !BashTool.isReadOnly({ command })) return asSent
   if (hasRuleAboutTheText(context.getAppState().toolPermissionContext)) return asSent
   const byPath = await decide({ ...input, command }, context, getCommandSubcommandPrefixFn)
   return byPath.behavior === 'allow' ? { ...byPath, updatedInput: input } : byPath
+}
+
+/**
+ * What a rule or a protected path says of one of the subcommands, when `decide`
+ * asked without getting to it. Its gates (a comment, a subshell, a quote the
+ * splitter cannot trust) come first, and their ask is not the last word:
+ * bypassPermissions and a tool-wide Bash allow run it. So a deny holds behind
+ * any ask, and an ask those two respect behind one they do not.
+ */
+function ruledBehindTheAsk(
+  { command }: z.infer<typeof BashTool.inputSchema>,
+  asked: PermissionResult,
+  toolPermissionContext: ToolPermissionContext,
+): PermissionResult | undefined {
+  // For one `${a.b()}` in a heredoc body it could not set apart, the parser
+  // refuses the whole text. Each line is read on its own then.
+  const parsed = tryParseShellCommand(extractHeredocs(command).processedCommand, name => `$${name}`)
+  const texts = parsed.success ? [command] : command.split('\n')
+  const hasCd = texts.some(text => commandHasAnyCd(text))
+  const results = texts.flatMap(text => [
+    ...splitCommand(text).map(each => bashToolCheckPermission({ command: each }, toolPermissionContext, hasCd)),
+    checkPathConstraints({ command: text }, getCwd(), toolPermissionContext, hasCd),
+  ])
+  const denied = results.find(result => result.behavior === 'deny')
+  if (denied !== undefined || asked.decisionReason?.type !== 'other') return denied
+  return results.find(
+    ({ behavior, decisionReason: reason }) =>
+      behavior === 'ask' && (reason?.type === 'rule' || reason?.type === 'safetyCheck'),
+  )
 }
 
 /** Shell syntax, or a description for a classifier to match (`prompt:`), in the content of a rule. */

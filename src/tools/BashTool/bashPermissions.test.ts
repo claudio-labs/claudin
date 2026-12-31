@@ -23,6 +23,7 @@ import {
   overrideSandbox,
   resetPermissionState,
   stubMacroVersion,
+  type PermissionRules,
 } from 'src/tools/BashTool/__testutils__/permissionContext.js'
 
 /**
@@ -376,5 +377,113 @@ describe('bashToolHasPermission', () => {
       )
       expect(result.behavior).not.toBe('allow')
     }
+  })
+
+  // A comment, a subshell or a quote the splitter cannot trust makes a gate
+  // ask before the rules of each subcommand are read. bypassPermissions, and a
+  // tool-wide Bash allow, run a command whose ask no rule made.
+  describe.each([
+    '# note\nCMD',
+    '# note\n\nCMD\nls',
+    'ls # note\nCMD',
+    'CMD # note',
+    'ls\n\nCMD',
+    'ls &&\nCMD',
+    '(CMD)',
+    "ls | CMD; echo 'a'#b",
+    // The `$'` keeps the heredoc in the text, and the parser refuses its body.
+    "cat > a.ts <<'EOF'\n$'x' `${b.map(c => c)}`\nEOF\nCMD",
+  ])('what the user ruled holds in %j', shape => {
+    const decide = (command: string, rules: PermissionRules) =>
+      bashToolHasPermission(
+        { command: shape.replace('CMD', command) },
+        makeToolUseContext(makePermissionContext(rules)),
+      )
+
+    test('a deny rule', async () => {
+      const result = await decide('rm -rf x', { deny: ['Bash(rm:*)'] })
+      expect(result.behavior).toBe('deny')
+    })
+
+    test('a deny of the path it reads', async () => {
+      const result = await decide('cat package.json', { deny: ['Read(package.json)'] })
+      expect(result.behavior).toBe('deny')
+    })
+
+    test('a deny of the path it writes', async () => {
+      const result = await decide('echo x > package.json', { deny: ['Edit(package.json)'] })
+      expect(result.behavior).toBe('deny')
+    })
+
+    test('no rule on it: asked about, never denied', async () => {
+      const result = await decide('rm -rf x', { deny: ['Bash(curl:*)'] })
+      expect(['ask', 'passthrough']).toContain(result.behavior)
+    })
+  })
+
+  test.each(['# note\ngit push', '(git push)', 'git push # note'])(
+    'an ask rule decides %j, not the gate in front of it',
+    async command => {
+      const result = await bashToolHasPermission(
+        { command },
+        makeToolUseContext(makePermissionContext({ ask: ['Bash(git push:*)'] })),
+      )
+      expect(result.behavior).toBe('ask')
+      expect(decidingRule(result)).toBe('git push:*')
+    },
+  )
+
+  test.each(['# note\nCMD', '(CMD)', 'CMD # note'])(
+    'a gate does not hide in %j that the path is a protected one',
+    async shape => {
+      const command = shape.replace('CMD', 'echo x > .git/hooks/pre-commit')
+      const result = await bashToolHasPermission({ command }, makeToolUseContext())
+      expect(result.behavior).toBe('ask')
+      if (result.behavior !== 'ask') return
+      expect(result.decisionReason?.type).toBe('safetyCheck')
+    },
+  )
+
+  test.each([
+    ['a heredoc body set apart is text', "cat > a.ts <<'EOF'\n`${b.map(c => c)}`\nrm -rf x\nEOF"],
+    ['after a cd the path is another one', "S=a; cd /tmp && cat > package.json <<'EOF'\n$'x' `${b.map(c => c)}`\nEOF"],
+  ])('%s, and no deny rule is about it', async (_, command) => {
+    const result = await bashToolHasPermission(
+      { command },
+      makeToolUseContext(makePermissionContext({ deny: ['Bash(rm:*)', 'Edit(package.json)'] })),
+    )
+    expect(result.behavior).toBe('ask')
+  })
+
+  test('a deny rule holds past the subcommand fanout cap', async () => {
+    const echoes = Array.from(
+      { length: MAX_SUBCOMMANDS_FOR_SECURITY_CHECK + 5 },
+      (_, i) => `echo ${i}`,
+    )
+    const result = await bashToolHasPermission(
+      { command: [...echoes, 'rm -rf x'].join(' && ') },
+      makeToolUseContext(makePermissionContext({ deny: ['Bash(rm:*)'] })),
+    )
+    expect(result.behavior).toBe('deny')
+  })
+
+  // The rules were read here, so the ask stays the one that offers to save the
+  // other arm.
+  test('an ask rule on one arm leaves the suggestion for the other', async () => {
+    const result = await bashToolHasPermission(
+      { command: 'git push && npm run build' },
+      makeToolUseContext(makePermissionContext({ ask: ['Bash(git push:*)'] })),
+    )
+    if (result.behavior !== 'ask') throw new Error('expected an ask decision')
+    expect(result.decisionReason?.type).toBe('subcommandResults')
+    expect(suggestedRules(result.suggestions)).toEqual(['npm run:*'])
+  })
+
+  test('an escaped backtick in a message is not a command to ask about', async () => {
+    const result = await bashToolHasPermission(
+      { command: 'git commit -m "fix: guard \\`render()\\` and it\'s fine"' },
+      makeToolUseContext(makePermissionContext({ allow: ['Bash(git commit:*)'] })),
+    )
+    expect(result.behavior).toBe('allow')
   })
 })
