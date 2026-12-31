@@ -246,6 +246,12 @@ const result = await Bun.build({
           outfile: compileOutfile,
           autoloadDotenv: false,
           autoloadBunfig: false,
+          // Leaves out what the program never calls, above all the `bun`
+          // command line: 206 MB become 132, and the download 95 MB become 58
+          // (macOS arm64, Bun 1.5.0). Calling something it left out throws
+          // ERR_FEATURE_REMOVED, and only the executable can show that, which
+          // is what `smoke:binary` runs.
+          trim: true,
         },
         // Embed JSC bytecode so startup skips the JS parse entirely.
         bytecode: true,
