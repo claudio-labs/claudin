@@ -18,7 +18,7 @@ import {
 } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
 import { groupMatchLines, printsMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 import { modelDirectedRead, type ReadKind } from "src/tools/shared/outputFilter/Bash/readLane.js";
-import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
+import { dropNoise, nameDiffFilesOnce } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { dropProgress } from "src/tools/shared/outputFilter/Bash/progress.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import type { FilterPlan } from "src/tools/shared/outputFilter/Bash/types.js";
@@ -218,7 +218,8 @@ export function filterBashOutput(
       //
       // Matches alone are no file's text, and grouping them loses no line.
       const read = uncutRead(rawStdout, plan);
-      if (read === "files" || read === "diff") return whole(rawStdout);
+      if (read === "files") return whole(rawStdout);
+      if (read === "diff") return whole(nameDiffFilesOnce(rawStdout));
       if (read === "matches") return whole(groupMatchLines(rawStdout) ?? rawStdout);
 
       // Ahead of the pipeline rather than a stage of it: from here on the

@@ -12,6 +12,7 @@ import {
 } from 'src/tools/GitTool/parsers/diff.js'
 import { renderRunLog } from 'src/tools/GitTool/parsers/gh.js'
 import { renderStatusShort } from 'src/tools/GitTool/parsers/status.js'
+import { nameDiffFilesOnce } from 'src/tools/shared/outputFilter/Bash/noise.js'
 
 /** A unified diff for `path` with `hunks` hunks of `linesPerHunk` added lines. */
 function makeDiff(path: string, hunks: number, linesPerHunk: number): string {
@@ -232,6 +233,21 @@ describe('diff rendering', () => {
     expect(summarizeGitOutput('git show HEAD', diff)).toBe(
       summarizeGitOutput('git diff', diff),
     )
+  })
+
+  // The output filter takes out what a header says again (`noise.ts`) before
+  // this budget reads it.
+  test('a diff that names each file once renders as the one git printed', () => {
+    for (const [hunks, lines] of [[2, 40], [40, 6]] as const) {
+      const printed = `${makeDiff('src/a.ts', hunks, lines)}\n${makeDiff('src/b.ts', 1, 3)}\n`.replace(
+        /^diff --git .*$/gm,
+        '$&\nindex 1a2b3c4..5d6e7f8 100644',
+      )
+      const once = nameDiffFilesOnce(printed)
+      expect(once.length).toBeLessThan(printed.length)
+      expect(summarizeGitOutput('git diff', once)).toBe(summarizeGitOutput('git diff', printed))
+      expect(summarizeDiffFiles(once)).toEqual(summarizeDiffFiles(printed))
+    }
   })
 })
 

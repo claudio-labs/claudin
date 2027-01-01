@@ -241,7 +241,7 @@ describe('`gh pr checks` before the checks exist', () => {
     fakeGh.setRules([{ ...NO_CHECKS, times: 2 }, { match: 'pr checks', stdout: FINAL }])
     const result = await run(['gh pr checks 5 --watch'], { noChecksGraceMs: 10_000, noChecksRetryMs: 100 })
     expect(result.outcomes[0]?.exitCode).toBe(0)
-    expect(result.outcomes[0]?.output).toContain('FINAL')
+    expect(result.outcomes[0]?.output).toContain('CI\tpass\t9m9s')
     expect(checksCalls()).toBe(3)
   }, 30_000)
 
@@ -300,7 +300,7 @@ describe('a watch that outran the stdout cap', () => {
     const result = await run(['gh pr checks 4 --watch'], { timeoutMs: 30_000 })
     const outcome = result.outcomes[0]
     expect(outcome?.exitCode).toBe(0)
-    expect(outcome?.output).toContain('FINAL')
+    expect(outcome?.output).toContain('CI\tpass\t9m9s')
     // And the 1200 refreshes before it do not come along with it.
     expect(outcome?.output.length).toBeLessThan(2_000)
   }, 60_000)

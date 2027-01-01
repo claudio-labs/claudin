@@ -11,6 +11,13 @@
  * - counts git redraws with `\r`, `Updating files:  12% (2715/22627)`: 79k
  *   chars, about 3k for each `git worktree add`.
  * - gh's hint to agents: 730 chars, 529 times, up to 34 in one session.
+ *
+ * And of 2026-12-07..2027-01-01, 17,394 Bash and 2,412 Git calls:
+ *
+ * - the columns and the bars of a diffstat: 209k.
+ * - the link of every check that passed: 173k, half of each row.
+ * - the header of a file's diff, which names the file three times: 77k.
+ * - the refs of a fetch, each named twice: 66k.
  */
 
 /** A label and how far its count has come: `Updating files:  12% (34/567)`, `Rebasing (1/5)`. */
@@ -58,11 +65,54 @@ const LISTEN_HINT = "hint: to wait for this pull request instead of polling: $1 
 /** Blank lines ahead of the first word. A read keeps its own: they count towards the number of every line after. */
 const LEADING_BLANK_LINES_RE = /^(?:[^\S\n]*\n)+/;
 
+/** A file of a diffstat: its name, its count or what git says of a binary, and a bar. */
+const STAT_ROW_RE = /^( \S.*?) +\| +(\d+|Bin\b.*?)(?: (\+?)\+*(-?)-*)?$/;
+const STAT_TOTAL_RE = /^ \d+ files? changed(?:,|$)/;
+
+/**
+ * ` src/a.ts      |  12 ++++++++----` as ` src/a.ts | 12 +-`: the count says how
+ * much, the signs which way. The total under the rows is what tells a diffstat
+ * from any other table.
+ */
+function plainStats(lines: string[]): void {
+  lines.forEach((line, total) => {
+    if (!STAT_TOTAL_RE.test(line)) return;
+    for (let i = total - 1; i >= 0; i--) {
+      const [row, name, count, added = "", removed = ""] = STAT_ROW_RE.exec(lines[i]!) ?? [];
+      if (row === undefined) return;
+      lines[i] = `${name} | ${count} ${added}${removed}`.trimEnd();
+    }
+  });
+}
+
+/** A ref that came from a remote, when it has one name on both sides: `a1b2..c3d4  main  -> origin/main`. */
+const FETCHED_REF_RE = /^( [ +*=!t-] (?:\[[^\]]+\]|[0-9a-f]+\.{2,3}[0-9a-f]+)) +(\S+) +-> (?:[\w.-]+\/)?\2(?= |$)/;
+
+/** Refs named once under `From <remote>`. What a push sent, under `To <remote>`, is read by the transcript. */
+function nameFetchedRefsOnce(lines: string[]): void {
+  let fetched = false;
+  lines.forEach((line, i) => {
+    if (line.startsWith("From ")) fetched = true;
+    else if (line.startsWith("To ")) fetched = false;
+    else if (fetched) lines[i] = line.replace(FETCHED_REF_RE, "$1 $2");
+  });
+}
+
+/** A row of `gh pr checks` with nothing to open its link for: `name  pass  5m48s  <link>`, and no word of the check's own. */
+const PASSED_CHECK_RE = /^([^\t\n]+\t(?:pass|skipping)\t[^\t\n]*)\thttps:\/\/\S+\t?$/gm;
+
+/** A changed file's header. One that says more, a new mode or another name, has other lines in it. */
+const DIFF_HEADER_RE =
+  /^(diff --git a\/(.+) b\/\2)\nindex [0-9a-f]+\.\.[0-9a-f]+(?: \d+)?\n--- a\/\2\t?\n\+\+\+ b\/\2\t?\n(?=@@ )/gm;
+
+/** A diff with each file named once. Alone among these it is safe on a diff the model reads: a hunk's lines are never at the margin. */
+export function nameDiffFilesOnce(text: string): string {
+  return text.replace(DIFF_HEADER_RE, "$1\n");
+}
+
 export function dropNoise(text: string): string {
-  return text
-    .replace(LEADING_BLANK_LINES_RE, "")
-    .split("\n")
-    .map(dropOvertakenCounts)
-    .join("\n")
-    .replace(LISTEN_HINT_RE, LISTEN_HINT);
+  const lines = text.replace(LEADING_BLANK_LINES_RE, "").split("\n").map(dropOvertakenCounts);
+  plainStats(lines);
+  nameFetchedRefsOnce(lines);
+  return nameDiffFilesOnce(lines.join("\n")).replace(PASSED_CHECK_RE, "$1").replace(LISTEN_HINT_RE, LISTEN_HINT);
 }
