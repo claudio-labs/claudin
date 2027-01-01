@@ -12,7 +12,7 @@
     "src/providers/shims/openaiErrorClassification.characterization.test.ts",
     "src/providers/transport/errors.characterization.test.ts",
     "src/providers/model/openaiModelDiscovery.test.ts",
-    "src/permissions/classifierDecision.test.ts",
+    "src/permissions/PermissionResult.test.ts",
     "src/permissions/filePermissions.test.ts",
     "src/permissions/checkBatchReadPermission.test.ts",
     "src/tools/BashTool/pathValidation.test.ts",
@@ -127,9 +127,9 @@
     },
     {
       "name": "auto mode: the predicate lets every ask take the fast path",
-      "source": "src/permissions/classifierDecision.ts",
-      "find": "  return decisionReason?.type !== 'rule' && decisionReason?.type !== 'safetyCheck'",
-      "replace": "  return true"
+      "source": "src/permissions/PermissionResult.ts",
+      "find": "      behavior === 'ask' &&\n",
+      "replace": "      behavior === 'deny' &&\n"
     },
     {
       "name": "auto mode: the allowlist fast path stops consulting the predicate",

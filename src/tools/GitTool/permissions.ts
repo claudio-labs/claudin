@@ -1,5 +1,6 @@
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import type { PermissionResult } from 'src/shared/types/permissions.js'
+import { strictest } from 'src/permissions/PermissionResult.js'
 import { createPermissionRequestMessage } from 'src/permissions/permissions.js'
 import { bashToolHasPermission } from 'src/tools/BashTool/bashPermissions.js'
 import { MAX_SUBCOMMANDS_FOR_SECURITY_CHECK } from 'src/tools/BashTool/bashPermissions/decide.js'
@@ -51,13 +52,10 @@ export async function checkGitBatchPermission(
     ),
   )
 
-  // Deny wins over ask wherever it appears in the list, not just first.
-  const denied = decisions.find(d => d.behavior === 'deny')
-  if (denied) return denied
-
-  const needsUser = decisions.find(d => d.behavior !== 'allow')
+  // The strictest wins wherever it appears in the list, not just first.
   // Returned verbatim so the dialog gets Bash's own rule suggestions
   // (`Bash(git push:*)`) instead of a tool-wide grant.
+  const needsUser = strictest(decisions)
   if (needsUser) return needsUser
 
   // NEVER Bash's `updatedInput`: it is `{ command }`-shaped and the harness

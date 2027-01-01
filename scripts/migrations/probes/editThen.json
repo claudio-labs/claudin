@@ -122,18 +122,20 @@
     },
     {
       "name": "edit-then: a plain ask runs in modes that open a dialog",
-      "find": "    if (!unattended || promptsInAnyMode(decision)) {",
-      "replace": "    if (promptsInAnyMode(decision)) {"
+      "find": "    if (!unattended || asksInEveryMode(decision)) {",
+      "replace": "    if (asksInEveryMode(decision)) {"
     },
     {
       "name": "edit-then: a safety-check ask runs in bypass and auto",
-      "find": "  if (reason?.type === 'safetyCheck') return true\n",
-      "replace": ""
+      "find": "reason?.type === 'safetyCheck' || ",
+      "replace": "",
+      "source": "src/permissions/PermissionResult.ts"
     },
     {
       "name": "edit-then: an ask rule does not prompt in bypass and auto",
-      "find": "  return reason?.type === 'rule' && reason.rule.ruleBehavior === 'ask'",
-      "replace": "  return false"
+      "find": " || (reason?.type === 'rule' && reason.rule.ruleBehavior === 'ask')",
+      "replace": "",
+      "source": "src/permissions/PermissionResult.ts"
     },
     {
       "name": "edit-then: a denied command is not dropped",
