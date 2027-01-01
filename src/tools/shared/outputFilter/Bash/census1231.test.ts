@@ -28,7 +28,7 @@ afterAll(() => {
 });
 
 const run = (command: string, raw: string): string =>
-  applyBashFilterToStdout(raw, false, planBashFilter(command, { allowRewrite: false }));
+  applyBashFilterToStdout(raw, false, planBashFilter(command));
 
 /** Exactly `chars` chars in lines of 50, all different, none a path or an error. */
 function text(chars: number): string {
@@ -100,7 +100,7 @@ describe("a read that names its directory in a variable comes back whole", () =>
   });
 
   test("census 12-31: past the lane's size, its files are known by their paths, for the whole ones that fit to stay", () => {
-    const plan = planBashFilter("S=/tmp/x; cat $S/a.log $S/b.log", { allowRewrite: false });
+    const plan = planBashFilter("S=/tmp/x; cat $S/a.log $S/b.log");
     expect(overBudgetFileRead(text(40_000), plan, false)?.map((word) => word.text)).toEqual(["/tmp/x/a.log", "/tmp/x/b.log"]);
   });
 
@@ -117,30 +117,5 @@ describe("a read that names its directory in a variable comes back whole", () =>
     ["another program beside the read", "S=/tmp/x; python3 $S/a.py; cat $S/a.log"],
   ])("control: still cut: %s", (_, command) => {
     expect(run(command, FILE)).toContain("lines omitted…");
-  });
-});
-
-describe("a `| tail` on the last step of a chain is about that step alone", () => {
-  // Five times in one session the model looked for DONE this way, and got the percentage.
-  test.each([
-    ["a search", "grep -E '^DONE' run.log; grep -oE '[0-9]+%' run.log | tail -1"],
-    ["a label", "echo '== tests'; bun test | tail -1"],
-    ["another program", "bash run.sh && bun test 2>&1 | tail -1"],
-    ["one more behind a cd", "cd src; ls; bun test | tail -1"],
-  ])("census 12-31: what the steps before it print is kept: %s", (_, command) => {
-    const plan = planBashFilter(command);
-    expect(plan.effectiveCommand).toBe(command);
-    expect(applyBashFilterToStdout("DONE 3 failed\n98%\n", false, plan)).toBe("DONE 3 failed\n98%\n");
-  });
-
-  test.each([
-    ["nothing", "bun test | tail -1"],
-    ["a cd", "cd src && bun test 2>&1 | tail -1"],
-    ["an assignment and an export", "S=/tmp/x; export CI=1; bun test $S | tail -1"],
-    ["a file it loads", "source .env && bun test | tail -1"],
-  ])("control: behind steps that print nothing the filter still takes it over: %s", (_, command) => {
-    const plan = planBashFilter(command);
-    expect(plan.effectiveCommand).toBe(command.replace(" | tail -1", ""));
-    expect(plan.droppedReducer?.lines).toBe(1);
   });
 });

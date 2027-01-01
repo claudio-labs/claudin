@@ -296,43 +296,43 @@ describe('isQueryAnswer — the real exit gates judge (then, the response-chain 
 // gives the earlier commands' statuses back.
 describe('hiddenPipeExit — an earlier command of the last pipeline that failed', () => {
   test('linux 56ab0905: a red runner behind a grep is a failure, not an answer', () => {
-    expect(hiddenPipeExit(`bun test x 2>&1 | grep -E 'pass|fail'`, [1, 0])).toEqual({ code: 1, answer: false })
-    expect(hiddenPipeExit('cd /tmp && bun test | grep fail', [1, 0])).toEqual({ code: 1, answer: false })
-    expect(hiddenPipeExit('bun test 2>&1 |& tee log | grep fail', [1, 0, 0])).toEqual({ code: 1, answer: false })
-    expect(hiddenPipeExit('make; bun test | head -5', [2, 0])).toEqual({ code: 2, answer: false })
-    expect(hiddenPipeExit('git log nosuchref | head -2', [128, 0])).toEqual({ code: 128, answer: false })
+    expect(hiddenPipeExit(`bun test x 2>&1 | grep -E 'pass|fail'`, [1, 0])).toEqual({ code: 1, answer: false, command: 'bun test' })
+    expect(hiddenPipeExit('cd /tmp && bun test | grep fail', [1, 0])).toEqual({ code: 1, answer: false, command: 'bun test' })
+    expect(hiddenPipeExit('bun test 2>&1 |& tee log | grep fail', [1, 0, 0])).toEqual({ code: 1, answer: false, command: 'bun test' })
+    expect(hiddenPipeExit('make; bun test | head -5', [2, 0])).toEqual({ code: 2, answer: false, command: 'bun test' })
+    expect(hiddenPipeExit('git log nosuchref | head -2', [128, 0])).toEqual({ code: 128, answer: false, command: 'git log' })
   })
 
   test("a query's exit is its answer, read by the query's own row", () => {
-    expect(hiddenPipeExit("printf 'a\\n' | grep zz | wc -l", [0, 1, 0])).toEqual({ code: 1, answer: true })
-    expect(hiddenPipeExit('diff <(sort a) <(sort b) | head', [1, 0])).toEqual({ code: 1, answer: true })
-    expect(hiddenPipeExit('git grep nope | wc -l', [1, 0])).toEqual({ code: 1, answer: true })
-    expect(hiddenPipeExit('for f in a b; do cat $f; done | grep x | wc -l', [0, 1, 0])).toEqual({ code: 1, answer: true })
+    expect(hiddenPipeExit("printf 'a\\n' | grep zz | wc -l", [0, 1, 0])).toEqual({ code: 1, answer: true, command: 'grep zz' })
+    expect(hiddenPipeExit('diff <(sort a) <(sort b) | head', [1, 0])).toEqual({ code: 1, answer: true, command: 'diff' })
+    expect(hiddenPipeExit('git grep nope | wc -l', [1, 0])).toEqual({ code: 1, answer: true, command: 'git grep' })
+    expect(hiddenPipeExit('for f in a b; do cat $f; done | grep x | wc -l', [0, 1, 0])).toEqual({ code: 1, answer: true, command: 'grep x' })
   })
 
   // merge-base --is-ancestor exit 1 is no error, but not a query either: the
   // writes queued behind its "no" must not run.
   test("a condition's no behind a pipe is a failure, not an answer", () => {
-    expect(hiddenPipeExit('git merge-base --is-ancestor A B | cat', [1, 0])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('git merge-base --is-ancestor A B | cat', [1, 0])).toEqual({ code: 1, answer: false, command: 'git merge-base' })
   })
 
   test('a failure wins over an answer before it', () => {
-    expect(hiddenPipeExit('grep zz f | bun test | cat', [1, 2, 0])).toEqual({ code: 2, answer: false })
-    expect(hiddenPipeExit('bun test | grep zz | cat', [1, 1, 0])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('grep zz f | bun test | cat', [1, 2, 0])).toEqual({ code: 2, answer: false, command: 'bun test' })
+    expect(hiddenPipeExit('bun test | grep zz | cat', [1, 1, 0])).toEqual({ code: 1, answer: false, command: 'bun test' })
   })
 
   test("the reader's cut is no failure: SIGPIPE, and a 120 (python's EPIPE) right before head", () => {
     expect(hiddenPipeExit('yes | head -1', [141, 0])).toBeUndefined()
     expect(hiddenPipeExit('python3 gen.py | head -1', [120, 0])).toBeUndefined()
-    expect(hiddenPipeExit('python3 gen.py | tail -1', [120, 0])).toEqual({ code: 120, answer: false })
-    expect(hiddenPipeExit('python3 gen.py | grep x | head -1', [120, 0, 0])).toEqual({ code: 120, answer: false })
+    expect(hiddenPipeExit('python3 gen.py | tail -1', [120, 0])).toEqual({ code: 120, answer: false, command: 'python3 gen.py' })
+    expect(hiddenPipeExit('python3 gen.py | grep x | head -1', [120, 0, 0])).toEqual({ code: 120, answer: false, command: 'python3 gen.py' })
     expect(hiddenPipeExit('echo a | cat', [0, 0])).toBeUndefined()
   })
 
   test('an xargs whose command head cut off (125) is no failure; a docker 125 is', () => {
     expect(hiddenPipeExit('seq 1 100000 | xargs -n1 echo | head -1', [141, 125, 0])).toBeUndefined()
-    expect(hiddenPipeExit('ls | xargs -n1 echo | sort', [0, 125, 0])).toEqual({ code: 125, answer: false })
-    expect(hiddenPipeExit('docker run img | head -5', [125, 0])).toEqual({ code: 125, answer: false })
+    expect(hiddenPipeExit('ls | xargs -n1 echo | sort', [0, 125, 0])).toEqual({ code: 125, answer: false, command: 'xargs -n1' })
+    expect(hiddenPipeExit('docker run img | head -5', [125, 0])).toEqual({ code: 125, answer: false, command: 'docker run' })
   })
 
   test("the last status is the line's own, which the verdict already read", () => {

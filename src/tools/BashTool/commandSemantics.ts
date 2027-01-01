@@ -14,6 +14,7 @@ import { SIGPIPE_EXIT } from 'src/platform/bash/bashPipeCommand.js'
 import { LEFTOVER_NEW_LINE_RE, splitCommandWithOperators } from 'src/platform/bash/commands.js'
 import { readOnlyAnswer } from 'src/tools/GitTool/errors.js'
 import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
+import { parseBashCommand } from 'src/tools/shared/outputFilter/Bash/pipeline.js'
 
 export type CommandSemantic = (
   exitCode: number,
@@ -305,6 +306,9 @@ type ChainedCommand = {
   joinedBy: string | null
 }
 
+/** The file descriptor of a redirection, which the tokenizer leaves on the word before it. */
+const REDIRECTED_FD_RE = /\s\d$/
+
 /** A newline the tokenizer left on the word after an operator, split off. */
 const NEWLINE = '\n'
 
@@ -378,6 +382,9 @@ function chainedCommands(command: string): ChainedCommand[] {
       continue
     }
     if (REDIRECTIONS.has(token)) {
+      // `make 2>&1` comes as `make 2`, `>&` and `1`.
+      const redirected = commands.at(-1)
+      if (afterWord && redirected) redirected.words = redirected.words.replace(REDIRECTED_FD_RE, '')
       expectTarget = true
       afterWord = false
       continue
@@ -508,6 +515,22 @@ export function isQueryAnswer(command: string, exitCode: number, stdout = ''): b
   return verdict.query && !verdict.isError
 }
 
+/** What closes a group or a loop, or opens a subshell, where a pipeline has one for a command. */
+const GROUP_NAMES: ReadonlyMap<string, string> = new Map([
+  ['(', '( … )'],
+  ['}', '{ … }'],
+  ['done', '… done'],
+])
+const MAX_NAME_CHARS = 80
+
+/** What to call a command: its name and the word after it, without what runs it. `bun test`, `make big`. */
+function shortName(words: string): string {
+  const group = GROUP_NAMES.get(words)
+  if (group !== undefined) return group
+  const name = parseBashCommand(words).command.split(WHITESPACE_RE, 2).join(' ')
+  return name.length > MAX_NAME_CHARS ? `${name.slice(0, MAX_NAME_CHARS)}…` : name
+}
+
 /**
  * The failure of an earlier command of the pipeline the line ended with,
  * which the line's status lost: nothing sets pipefail, so `bun test 2>&1 |
@@ -521,18 +544,19 @@ export function isQueryAnswer(command: string, exitCode: number, stdout = ''): b
  * The last command's status is the line's own, which the verdict already
  * read. Of the others a SIGPIPE is the reader having had enough (`yes | head
  * -1`), and so is a 120 right before `head`. A real failure wins over a
- * query's answer (`grep zz f | wc -l`), which `answer` marks as such; `stdout`
- * is the raw merged output, which the `ls` and `git` rows read.
+ * query's answer (`grep zz f | wc -l`), which `answer` marks as such, and
+ * `command` names the one that exited so; `stdout` is the raw merged output,
+ * which the `ls` and `git` rows read.
  */
 export function hiddenPipeExit(
   command: string,
   pipeStatus: readonly number[] | undefined,
   stdout = '',
-): { code: number; answer: boolean } | undefined {
+): { code: number; answer: boolean; command: string } | undefined {
   if (pipeStatus === undefined || pipeStatus.length < 2) return undefined
   const pipeline = lastPipeline(lastStatement(chainedCommands(command)))
   if (pipeline.length !== pipeStatus.length) return undefined
-  let answer: { code: number; answer: boolean } | undefined
+  let answer: { code: number; answer: boolean; command: string } | undefined
   for (let i = 0; i < pipeline.length - 1; i++) {
     const code = pipeStatus[i]!
     if (code === 0 || code === SIGPIPE_EXIT) continue
@@ -541,8 +565,8 @@ export function hiddenPipeExit(
       if (code === XARGS_CHILD_SIGNALED_EXIT && pipeline[i]!.name === 'xargs') continue
     }
     const verdict = verdictOf(pipeline[i]!, code, stdout, '')
-    if (verdict.isError || !verdict.query) return { code, answer: false }
-    answer ??= { code, answer: true }
+    if (verdict.isError || !verdict.query) return { code, answer: false, command: shortName(pipeline[i]!.words) }
+    answer ??= { code, answer: true, command: shortName(pipeline[i]!.words) }
   }
   return answer
 }

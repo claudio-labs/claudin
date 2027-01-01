@@ -163,7 +163,7 @@ describe("prefix routing", () => {
     // which is what `matchCommandReject` patterns read.
     const ctx = parseBashCommand("./node_modules/.bin/eslint src/a.ts --fix");
     expect(ctx.verb).toBe("eslint");
-    expect(ctx.args).toEqual(["src/a.ts", "--fix"]);
+    expect(ctx.command).toBe("eslint src/a.ts --fix");
   });
 
   test("bare `env` reporting its own environment is not a wrapper", () => {

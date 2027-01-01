@@ -105,7 +105,6 @@ describe("withGenericFloor", () => {
     expect(GENERIC_FLOOR.headLines).toBeUndefined();
     expect(GENERIC_FLOOR.tailLines).toBeUndefined();
     expect(GENERIC_FLOOR.matchOutput).toBeUndefined();
-    expect(GENERIC_FLOOR.rewriteCommand).toBeUndefined();
   });
 
   // The floor is applied directly by applyBashFilterToStdout. If the registry
@@ -349,7 +348,7 @@ describe("isFloorCapEnabled", () => {
       { length: FLOOR_CAP_LINES * 2 },
       (_, i) => `${"abcdefghij"[i % 10]}-item-${i}`,
     ).join("\n");
-    const plan = planBashFilter("some-unregistered-command", { allowRewrite: false });
+    const plan = planBashFilter("some-unregistered-command");
     const out = applyBashFilterToStdout(body, false, plan);
     for (const i of [0, FLOOR_CAP_LINES, FLOOR_CAP_LINES * 2 - 1]) {
       expect(out).toContain(`${"abcdefghij"[i % 10]}-item-${i}`);
@@ -436,7 +435,7 @@ describe("CLAUDIN_CAP_KEEP_PATHS — the cut keeps the listing", () => {
   let savedCap: boolean | undefined;
 
   const filter = (body: string, command = COMMAND): string =>
-    applyBashFilterToStdout(body, false, planBashFilter(command, { allowRewrite: false }));
+    applyBashFilterToStdout(body, false, planBashFilter(command));
 
   beforeEach(() => {
     savedFlag = process.env[FLAG];
@@ -584,7 +583,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
   });
 
   const planFor = (filter: BashFilter, command: string) =>
-    filter.planBashFilter(command, { allowRewrite: false });
+    filter.planBashFilter(command);
 
   test("the fixtures are the size they claim", () => {
     expect(UNDER.trimEnd().split("\n")).toHaveLength(665);
@@ -878,7 +877,7 @@ describe("the read lane — a read the command bounded keeps every line", () => 
   });
 
   const filter = (body: string, command: string): string =>
-    applyBashFilterToStdout(body, false, planBashFilter(command, { allowRewrite: false }));
+    applyBashFilterToStdout(body, false, planBashFilter(command));
 
   beforeEach(() => {
     savedCap = getGlobalConfig().bashOutputFilterCapEnabled;
@@ -923,7 +922,7 @@ describe("the read lane — a read the command bounded keeps every line", () => 
   });
 
   test("CLAUDIN_BASH_READ_LANE=0: the plain cut", () => {
-    expect(off.applyBashFilterToStdout(BODY, false, off.planBashFilter(RANGE, { allowRewrite: false }))).toContain(
+    expect(off.applyBashFilterToStdout(BODY, false, off.planBashFilter(RANGE))).toContain(
       "lines omitted",
     );
   });
@@ -954,17 +953,17 @@ describe("the read lane — a read the command bounded keeps every line", () => 
   });
 
   test("a matched spec keeps its own say", () => {
-    const plan = { ...planBashFilter(RANGE, { allowRewrite: false }), filter: BARE };
+    const plan = { ...planBashFilter(RANGE), filter: BARE };
     expect(applyBashFilterToStdout(BODY, false, plan)).not.toStartWith("<bash-output-read>");
   });
 
   test("a caller that budgets the result itself gets it unwrapped", () => {
-    const plan = planBashFilter(RANGE, { allowRewrite: false, callerBudgets: true });
+    const plan = planBashFilter(RANGE, { callerBudgets: true });
     expect(applyBashFilterToStdout(BODY, false, plan)).not.toStartWith("<bash-output-read>");
   });
 
   test("a failing command keeps the error floor", () => {
-    const plan = planBashFilter(RANGE, { allowRewrite: false });
+    const plan = planBashFilter(RANGE);
     expect(applyBashFilterToStdout(BODY, true, plan)).not.toContain("<bash-output-read>");
   });
 
@@ -1018,7 +1017,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
   });
 
   const run = (filter: BashFilter, command: string) =>
-    filter.applyBashFilterToStdout(BODY, false, filter.planBashFilter(command, { allowRewrite: false }));
+    filter.applyBashFilterToStdout(BODY, false, filter.planBashFilter(command));
 
   test("the fixture crosses both cutters", () => {
     expect(BODY.trimEnd().split("\n").length).toBeGreaterThan(FLOOR_CAP_LINES);
@@ -1045,7 +1044,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
 
   // GitTool budgets its own result and keeps a delta lane over what it sent.
   test("a caller that budgets the result itself gets no lane", () => {
-    const plan = on.planBashFilter(MIXED_READS_2026_10_09[0]!, { allowRewrite: false, callerBudgets: true });
+    const plan = on.planBashFilter(MIXED_READS_2026_10_09[0]!, { callerBudgets: true });
     expect(on.applyBashFilterToStdout(BODY, false, plan)).not.toStartWith("<bash-output-read>");
   });
 });
@@ -1063,7 +1062,7 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
   let savedCap: boolean | undefined;
 
   const filter = (body: string): string =>
-    applyBashFilterToStdout(body, false, planBashFilter(COMMAND, { allowRewrite: false }));
+    applyBashFilterToStdout(body, false, planBashFilter(COMMAND));
   /** `count` log lines, adjacent ones differing by a word, with the given ones replaced. Wide, so no test here is spared for its size. */
   const log = (count: number, at: Record<number, string> = {}): string =>
     `${Array.from({ length: count }, (_, i) => at[i] ?? `step ${WORDS[i % WORDS.length]} ${"·".repeat(150)} ${i}`).join("\n")}\n`;

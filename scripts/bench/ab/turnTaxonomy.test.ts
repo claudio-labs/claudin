@@ -184,7 +184,12 @@ describe('mechanism metrics', () => {
       prompt('go'),
       // counted: RunTests exits 1, which never sets is_error
       ...response('r1', [runTests(1, '✗ bun · 2 passed, 1 failed (3 total)'), commit('r1')]),
-      // counted: a stripped `| tail` whose base failed, disclosed only on the filter marker
+      // counted: a failure behind a `| tail`, said on the line under the output…
+      ...response('r2b', [
+        { name: 'Bash', input: { command: 'bun test 2>&1 | tail -5' }, result: 'Ran 9 tests\nExit code 1 from `bun test`, behind the pipe.' },
+        { name: 'Bash', input: { command: 'git commit -am "r2b"' } },
+      ]),
+      // …or, before 2027-01-02, on the filter's marker
       ...response('r2', [
         { name: 'Bash', input: { command: 'bun test 2>&1 | tail -5' }, result: '<bash-output-filtered original="bun test 2&gt;&amp;1 | tail -5" actual="bun test 2&gt;&amp;1" exit="1" lines="5/9" reduction="40%">Ran 9 tests</bash-output-filtered>' },
         { name: 'Bash', input: { command: 'git commit -am "r2"' } },
@@ -218,7 +223,7 @@ describe('mechanism metrics', () => {
       // not counted: everything before it passed
       ...response('r10', [runTests(0), commit('r10')]),
     )
-    expect(infos.map(ci => mechanismOf([ci]).commitAfterFailure)).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 0, 0])
+    expect(infos.map(ci => mechanismOf([ci]).commitAfterFailure)).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0])
   })
 
   test('gitOnlyCalls: responses of git calls only, a head/tail piped after git allowed, none that edits', () => {

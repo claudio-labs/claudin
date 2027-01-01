@@ -22,16 +22,8 @@
  *
  * ## What a replay can and cannot measure
  *
- * The transcript holds the output of the command as it RAN. So the pre-exec
- * rewrite arms — `rewriteCommand` and the trailing-reducer strip — cannot be
- * measured here at all: stripping `| tail -40` means the base command would have
- * printed MORE, and that text was never recorded. The plan is therefore built
- * with `allowRewrite: false`, which is also what keeps the numbers honest: a
- * plan claiming a rewrite that never happened would apply the dropped reducer's
- * line cap to output that already went through `tail`, and count the same lines
- * as a saving twice.
- *
- * The second blind spot is bigger and needs its own lane. A result that already
+ * The transcript holds the output of the command as it ran, filter included,
+ * and that needs a lane of its own. A result that already
  * carries the production marker IS the filter's output, so
  * `applyBashFilterToStdout` refuses to touch it again (`ALREADY_WRAPPED_RE`) and
  * the replay reports zero for it. How much traffic that is per spec is no longer
@@ -46,7 +38,7 @@
  * ESTIMATE and a conservative one: the body it sees has already lost whatever
  * the old filter took.
  *
- * The third lane is the `registry-only` arm, which replays the same corpus with
+ * The other lane is the `registry-only` arm, which replays the same corpus with
  * the floor removed so the "before" number is one run away instead of one
  * checkout away. Read its label: it is the floor's marginal share against
  * TODAY's registry, not a re-derivation of the pre-floor build.
@@ -56,7 +48,7 @@ import { existsSync, readFileSync } from 'fs'
 import {
   applyBashFilterToStdout,
   planBashFilter,
-  type PreExecPlan,
+  type FilterPlan,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 import {
   canonicalizeForMatching,
@@ -66,7 +58,6 @@ import {
   applyPipeline,
   hasCompound,
   splitTopLevelSegments,
-  splitTrailingReducerPipe,
 } from 'src/tools/shared/outputFilter/Bash/pipeline.js'
 import {
   ALREADY_WRAPPED_RE,
@@ -111,7 +102,6 @@ const TWO_TOKEN_HEADS = new Set([
 /** Why no filter matched — the census buckets, decided by the real helpers. */
 type Gate =
   | 'filtered'
-  | 'reducer pipe, base has no filter'
   | 'non-reducer pipe'
   | 'chain with disagreeing heads'
   | 'subshell or control flow'
@@ -120,7 +110,6 @@ type Gate =
 function classify(command: string): Gate {
   if (findFilterForCommand(command)) return 'filtered'
   const canon = canonicalizeForMatching(command)
-  if (splitTrailingReducerPipe(canon)) return 'reducer pipe, base has no filter'
   if (!hasCompound(canon)) return 'atomic, no filter registered'
   // `splitTopLevelSegments` returns null for everything it cannot split safely:
   // pipes, subshells, backgrounding and control-flow keywords alike. A non-null
@@ -229,17 +218,16 @@ function carriesPathPrefix(body: string): boolean {
  * that resolve a spec here resolved none back then. Re-deriving that number
  * needs a checkout of `main`; this arm cannot substitute for it.
  */
-function registryOnlyOutput(entry: CorpusEntry, plan: PreExecPlan): string {
+function registryOnlyOutput(entry: CorpusEntry, plan: FilterPlan): string {
   if (entry.text === '') return ''
   if (entry.isError) return entry.text
   if (ALREADY_WRAPPED_RE.test(entry.text)) return entry.text
   if (!plan.filter) return entry.text
   const result = applyPipeline(plan.filter, entry.text, {
     allowShortCircuit: !plan.isCompound,
-    capLines: plan.droppedReducer?.lines ?? null,
     allowRenderBody: plan.callerBudgets !== true,
   })
-  return wrapStdoutWithMarkers(entry.text, plan, result)
+  return wrapStdoutWithMarkers(entry.text, result)
 }
 
 test('bash filter replay over recorded sessions', () => {
@@ -276,7 +264,7 @@ test('bash filter replay over recorded sessions', () => {
   let grepWithPrefix = 0
 
   for (const entry of entries) {
-    const plan = planBashFilter(entry.command, { allowRewrite: false })
+    const plan = planBashFilter(entry.command)
     const out = applyBashFilterToStdout(entry.text, entry.isError, plan)
     const didFilter = out !== entry.text
     const raw = entry.text.length

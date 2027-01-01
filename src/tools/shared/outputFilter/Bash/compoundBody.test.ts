@@ -371,11 +371,10 @@ describe("the floor declines where a stage would corrupt rather than shorten", (
 });
 
 describe("compound commands — matchOutput short-circuit is disabled", () => {
-  test("plan marks compound vs atomic vs reducer-stripped commands", () => {
+  test("plan marks compound vs atomic commands", () => {
     expect(planBashFilter("cd /tmp && git pull").isCompound).toBe(true);
     expect(planBashFilter("git pull").isCompound).toBe(false);
-    // Reducer-stripped pipe resolves to an atomic base.
-    expect(planBashFilter("git status | tail -40").isCompound).toBe(false);
+    expect(planBashFilter("git pull | tail -40").isCompound).toBe(true);
   });
 
   test("sentinel from one segment does not swallow the other segment's output", () => {

@@ -7,7 +7,6 @@ import {
   hasCompound,
   matchesAtomicCommand,
   splitTopLevelSegments,
-  splitTrailingReducerPipe,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
 import { loadUserFilters } from "src/tools/shared/outputFilter/Bash/userFilters.js";
@@ -66,11 +65,6 @@ function isGlueSegment(segCanon: string): boolean {
  */
 export function findFilterForCommand(command: string): FilterSpec | null {
   const canon = canonicalizeForMatching(command);
-
-  // `BASE | tail -N` / `BASE | cat` is a manual reducer the filter does better — resolve the
-  // filter against BASE so the trailing pipe doesn't bypass it (see plan / pipeline helper).
-  const reducer = splitTrailingReducerPipe(canon);
-  if (reducer) return findFilterForCommand(reducer.base);
 
   if (hasCompound(canon)) {
     const segments = splitTopLevelSegments(canon);

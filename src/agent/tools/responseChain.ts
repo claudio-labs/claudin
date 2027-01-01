@@ -12,10 +12,10 @@
  * - A failure is a call that is not read-only coming back `is_error`; a
  *   RunTests, Typecheck or Build result with a non-zero `exitCode` (those three
  *   report a red run without `is_error`); a Bash command whose real non-zero
- *   exit the verdict hid (`hiddenExit`, BashTool: a stripped trailing
- *   `| tail -N`, a `find` partial, or an earlier command of the pipeline
- *   that failed, `bun test | grep fail`) unless that exit is a query's answer
- *   (`grep` no match, `test` false — commandSemantics.ts says which); or any
+ *   exit the verdict hid (`hiddenExit`, BashTool: a `find` partial, or an
+ *   earlier command of the pipeline that failed, `bun test | tail`) unless
+ *   that exit is a query's answer (`grep` no match, `test` false —
+ *   commandSemantics.ts says which); or any
  *   call whose `then` check failed (CLAUDIN_EDIT_THEN, which also arms this
  *   guard: the edit landed, its check did not pass). That last one is read
  *   from the result's shape, not from a list of the tools that take `then`:

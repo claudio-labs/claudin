@@ -211,12 +211,7 @@ describe('a bare git commit, after the Bash output filter', () => {
   // trip that breaks if either stops speaking the other's form.
   const command = 'git commit -m "fix: thing"'
   const raw = '[main 1a2b3c4] fix: thing\n 2 files changed, 5 insertions(+), 1 deletion(-)\n'
-  const filtered = applyBashFilterToStdout(
-    raw,
-    false,
-    planBashFilter(command, { allowRewrite: true }),
-    0,
-  )
+  const filtered = applyBashFilterToStdout(raw, false, planBashFilter(command))
 
   test('the filter does rewrite the header (or the next test proves nothing)', () => {
     expect(filtered).not.toContain('[main')

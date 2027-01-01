@@ -55,8 +55,6 @@ import {
 import { lsLa } from 'src/tools/shared/outputFilter/Bash/filters/ls.js'
 import { grepRg } from 'src/tools/shared/outputFilter/Bash/filters/grep-rg.js'
 import {
-  gitLog,
-  gitStatus,
   gitBlame,
   gitPull,
   gitAdd,
@@ -70,7 +68,6 @@ import {
   gitWorktree,
 } from 'src/tools/shared/outputFilter/Bash/filters/git.js'
 import { glabList, gt, jj } from 'src/tools/shared/outputFilter/Bash/filters/vcs.js'
-import { ghPrList, ghIssueList, ghRunList } from 'src/tools/shared/outputFilter/Bash/filters/gh.js'
 import { gradle, mvn } from 'src/tools/shared/outputFilter/Bash/filters/java-build.js'
 // Phase 13 — Java extras (spring-boot). The gradle/mvn specs above now reject
 // bootRun/spring-boot:run, so spring-boot claims those without an order
@@ -135,12 +132,7 @@ export const builtInFilters: FilterSpec[] = [
   // Code search
   grepRg,
   // Git — Phase 6.1.4 (rewrite specs)
-  gitLog,
-  gitStatus,
   // GitHub CLI — Phase 6.1.4
-  ghPrList,
-  ghIssueList,
-  ghRunList,
   // Git — Phase 6.1.5 (pipeline-only specs)
   gitBlame,
   gitPull,

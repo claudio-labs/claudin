@@ -61,16 +61,15 @@ describe('filterBashTaskOutput', () => {
   })
 
   test('a matched spec still applies — the chain lands here too', () => {
-    // `cd X && CMD | tail -N` resolves to CMD's spec since the reducer split
-    // crosses the top-level `&&`; a backgrounded run of that shape reaches the
-    // model through this function alone.
+    // `cd X && CMD` resolves to CMD's spec; a backgrounded run of that shape
+    // reaches the model through this function alone.
     const lsOutput = [
       'total 8',
       'drwxr-xr-x 2 user group 4096 Aug 24 10:00 .',
       'drwxr-xr-x 9 user group 4096 Aug 24 10:00 ..',
       '-rw-r--r-- 1 user group    0 Aug 24 10:00 a.txt',
     ].join('\n')
-    const filtered = filterBashTaskOutput(lsOutput, 'cd /tmp && ls -la | tail -40', 0)
+    const filtered = filterBashTaskOutput(lsOutput, 'cd /tmp && ls -la', 0)
     expect(filtered).toStartWith('<bash-output-filtered')
     expect(filtered).toContain('a.txt')
   })

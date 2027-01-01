@@ -124,8 +124,6 @@ const FIXTURE_MAP: Record<string, [string, string]> = {
   grep: ["grep-rg", "grep -r foo ."],
 
   // --- git ------------------------------------------------------------------
-  "git-log-default": ["git-log", cmd("git-log")],
-  "git-status": ["git-status", cmd("git-status")],
   "git-blame": ["git-blame", cmd("git-blame")],
   "git-pull-synthetic": ["git-pull", cmd("git-pull")],
   "git-diff": ["git-diff", cmd("git-diff")],
@@ -141,9 +139,6 @@ const FIXTURE_MAP: Record<string, [string, string]> = {
   "git-worktree-list": ["git-worktree", cmd("git-worktree")],
 
   // --- other VCS / forges ---------------------------------------------------
-  "gh-pr-list": ["gh-pr-list", cmd("gh-pr-list")],
-  "gh-issue-list": ["gh-issue-list", cmd("gh-issue-list")],
-  "gh-run-list": ["gh-run-list", cmd("gh-run-list")],
   "glab-pr-list": ["glab-list", cmd("glab-list")],
   "gt-log": ["gt", cmd("gt")],
   "jj-log": ["jj", cmd("jj")],
@@ -220,7 +215,12 @@ const UNFILTERED: Record<string, string> = {
   "git-status-porcelain": "git-status rejects --porcelain — machine-readable already",
   "git-pull-dryrun": "git-pull rejects --dry-run — nothing transferred, nothing to strip",
   "git-push-dryrun": "git-push rejects --dry-run — no transfer progress to strip",
-  "git-log-oneline": "git-log rejects --oneline — that IS the form its rewrite produces",
+  "git-log-default": "git log runs as written",
+  "git-log-oneline": "git log runs as written",
+  "git-status": "git status runs as written",
+  "gh-pr-list": "gh's lists run as written",
+  "gh-issue-list": "gh's lists run as written",
+  "gh-run-list": "gh's lists run as written",
   // Was mapped to `cargo-test` and printed 0.0% for it: the filter name existed,
   // so the old skip-on-unknown check passed it through while planBashFilter
   // resolved nothing. CARGO_TEST_PASSTHROUGH names the reason in its own comment.
@@ -339,9 +339,8 @@ test("Bash filter ROI report", () => {
     }
     const [filterName, command] = mapping;
     const raw = readFileSync(resolve(SAMPLES_DIR, `${fx}.txt`), "utf8");
-    // The real plan, so rewrite-bearing filters (gh-*, git-log, git-status) see
-    // their effective command. It resolves the filter from the command; the
-    // integrity block is what guarantees that is the filter named here.
+    // The real plan, which resolves the filter from the command; the integrity
+    // block is what guarantees that is the filter named here.
     const plan = planBashFilter(command);
     const wrapped = applyBashFilterToStdout(raw, false, plan);
     // Strip the <bash-output-filtered …>BODY</bash-output-filtered> marker

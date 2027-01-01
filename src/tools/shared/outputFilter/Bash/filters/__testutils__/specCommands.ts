@@ -58,13 +58,8 @@ export const SPEC_COMMANDS: Record<string, string> = {
 
   // Git — rewrite specs. `git log -5` would be REJECTED: `-[1-9]` is in
   // GIT_LOG_REJECT, since a count flag means the model already trimmed it.
-  'git-log': 'git log',
-  'git-status': 'git status',
 
   // GitHub CLI
-  'gh-pr-list': 'gh pr list',
-  'gh-issue-list': 'gh issue list',
-  'gh-run-list': 'gh run list',
 
   // Git — pipeline-only specs
   'git-blame': 'git blame src/tools/Tool.ts',

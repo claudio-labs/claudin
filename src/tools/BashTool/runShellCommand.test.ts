@@ -13,16 +13,7 @@ import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { resetCommandQueue } from 'src/agent/messageQueueManager.js'
 import { drainSdkEvents } from 'src/agent/sdkEventQueue.js'
 import type { ExecResult } from 'src/shared/proc/ShellCommand.js'
-import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js'
-import {
-  exitCodeAfterRewrite,
-  exitCodeHiddenByRewrite,
-} from 'src/tools/shared/outputFilter/Bash/index.js'
-import {
-  applyBashOutputFilter,
-  planBashFilterForExecution,
-  runShellCommand,
-} from 'src/tools/BashTool/runShellCommand.js'
+import { runShellCommand } from 'src/tools/BashTool/runShellCommand.js'
 import type { BashToolInput } from 'src/tools/BashTool/bashSchemas.js'
 
 type SetAppStateFn = (f: (prev: AppState) => AppState) => void
@@ -196,107 +187,6 @@ describe('runShellCommand — happy paths', () => {
 // the marker then describes the command that actually ran. Uses this repo's
 // own git history, so no fixture setup is needed.
 // ---------------------------------------------------------------------------
-
-describe('bash output filter — pre-exec rewrite integration', () => {
-  test(
-    'git log executes as git log --oneline and the marker reports it',
-    async () => {
-      const savedFlag = getGlobalConfig().bashOutputFilterEnabled
-      saveGlobalConfig(c => ({ ...c, bashOutputFilterEnabled: true }))
-      try {
-        const input: BashToolInput = { command: 'git log' }
-        const plan = planBashFilterForExecution(input)
-        expect(plan.rewrite?.to).toBe('git log --oneline')
-
-        const harness = makeStateHarness()
-        // The persistent shell is a shared singleton; an earlier test in the
-        // suite can leave its cwd outside the repo (observed on CI as
-        // `git log` → 128 "fatal: not a git repository"). Pin it to the repo
-        // root first so the rewrite runs inside a git repository regardless of
-        // file order.
-        await consume(
-          runShellCommand({
-            input: { command: `cd ${JSON.stringify(process.cwd())}` },
-            abortController: new AbortController(),
-            setAppState: harness.setAppState,
-            setToolJSX: () => {},
-            isMainThread: true,
-          }),
-        )
-        const gen = runShellCommand({
-          input: { ...input, command: plan.effectiveCommand },
-          abortController: new AbortController(),
-          setAppState: harness.setAppState,
-          setToolJSX: () => {},
-          isMainThread: true,
-        })
-        const result = await consume(gen)
-        expect(result.code).toBe(0)
-        // Nothing was stripped, so nothing is hidden for the chain guard.
-        expect(exitCodeHiddenByRewrite(plan, result.code)).toBeUndefined()
-        // Nor on a failure: without a stripped reducer the verdict already
-        // carries the code, and BashTool's own error handling reports it.
-        expect(exitCodeHiddenByRewrite(plan, 1)).toBeUndefined()
-        // Real proof the rewrite executed: oneline format has no Author: header.
-        expect(result.stdout).not.toContain('Author:')
-        expect(result.stdout).toMatch(/^[0-9a-f]{7,}\s/m)
-
-        applyBashOutputFilter(result, input.command, plan)
-        // The marker names what ran; the model has the command it sent.
-        expect(result.stdout).not.toContain('original=')
-        expect(result.stdout).toContain('actual="git log --oneline"')
-      } finally {
-        saveGlobalConfig(c => ({ ...c, bashOutputFilterEnabled: savedFlag }))
-      }
-    },
-    TEST_TIMEOUT_MS,
-  )
-
-  test(
-    'a failing command whose `| tail -N` was stripped stays a success, capped and with the real code disclosed',
-    async () => {
-      // Reproduces the sequence call() runs — the tool entry is a .tsx and so
-      // unimportable here (it reaches ink), which is why the rewrite test above
-      // is written the same way. What this pins is the OUTCOME the wiring has to
-      // produce: `git log --bogus-flag | tail -5` exits 0 as a pipeline, so the
-      // verdict must be a success, the filter must run, and git's real 129 must
-      // survive as an attribute rather than as a tool error.
-      const savedFlag = getGlobalConfig().bashOutputFilterEnabled
-      saveGlobalConfig(c => ({ ...c, bashOutputFilterEnabled: true }))
-      try {
-        const input: BashToolInput = { command: 'git log --bogus-flag | tail -5' }
-        const plan = planBashFilterForExecution(input)
-        expect(plan.effectiveCommand).toBe('git log --bogus-flag')
-        expect(plan.droppedReducer).toEqual({ text: 'tail -5', lines: 5 })
-
-        const harness = makeStateHarness()
-        const gen = runShellCommand({
-          input: { ...input, command: plan.effectiveCommand },
-          abortController: new AbortController(),
-          setAppState: harness.setAppState,
-          setToolJSX: () => {},
-          isMainThread: true,
-        })
-        const result = await consume(gen)
-        expect(result.code).not.toBe(0)
-
-        const verdictCode = exitCodeAfterRewrite(plan, result.code)
-        expect(verdictCode).toBe(0)
-        const realCode = result.code
-        // What BashTool keeps as `hiddenExit.code` for `then` and the response-chain guard.
-        expect(exitCodeHiddenByRewrite(plan, realCode)).toBe(realCode)
-        expect(exitCodeHiddenByRewrite(plan, 0)).toBeUndefined()
-        applyBashOutputFilter(result, input.command, plan, verdictCode !== 0)
-        // Not an error → wrapped, not noted, and the failure is still visible.
-        expect(result.stdout).toContain('<bash-output-')
-        expect(result.stdout).toContain(`exit="${realCode}"`)
-      } finally {
-        saveGlobalConfig(c => ({ ...c, bashOutputFilterEnabled: savedFlag }))
-      }
-    },
-    TEST_TIMEOUT_MS,
-  )
-})
 
 describe('runShellCommand — interrupt-backgrounding (regression for shells-stuck bug)', () => {
   test.skipIf(BG_DISABLED_AT_LOAD)(

@@ -119,7 +119,7 @@ async function runWithBash(
     const output = blockText(bash.mapToolResultToToolResultBlockParam(data, context.toolUseId ?? 'then'))
     if (data.interrupted || data.backgroundTaskId !== undefined) return { exitCode: null, output, data }
     // A check is judged by its exit code. The verdict can hide a non-zero one
-    // — a stripped `| tail -N` reports 0, and `test -f x && echo ok` or a
+    // — `bun test | tail` exits with tail's 0, and `test -f x && echo ok` or a
     // `grep` with no match is an answer, not an error — so read the real one.
     return { exitCode: data.hiddenExit?.code ?? 0, output, data }
   } catch (e) {

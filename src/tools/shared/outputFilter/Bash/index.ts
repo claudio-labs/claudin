@@ -4,18 +4,10 @@ import { logError } from "src/shared/log.js";
 import { writeOutShortVariables } from "src/platform/bash/shortVariables.js";
 import {
   ALREADY_WRAPPED_RE,
-  keepLastLines,
-  prependRewriteNote,
   wrapFileRead,
   wrapStdoutWithMarkers,
 } from "src/tools/shared/outputFilter/Bash/markers.js";
-import {
-  applyPipeline,
-  hasCompound,
-  maybeRewrite,
-  onlyLastStepPrints,
-  splitTrailingReducerPipe,
-} from "src/tools/shared/outputFilter/Bash/pipeline.js";
+import { applyPipeline, hasCompound } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import {
   ERROR_FLOOR,
   isCappableBody,
@@ -32,10 +24,10 @@ import { groupMatchLines, printsMatchLines } from "src/tools/shared/outputFilter
 import { modelDirectedRead, type ReadKind } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
-import type { PipelineResult, PreExecPlan } from "src/tools/shared/outputFilter/Bash/types.js";
+import type { FilterPlan } from "src/tools/shared/outputFilter/Bash/types.js";
 
-export type { MatchOutputRule, ReplaceRule, RewriteContext } from "src/tools/shared/outputFilter/types.js";
-export type { DroppedReducer, FilterSpec, PipelineResult, PreExecPlan } from "src/tools/shared/outputFilter/Bash/types.js";
+export type { MatchOutputRule, ReplaceRule } from "src/tools/shared/outputFilter/types.js";
+export type { FilterPlan, FilterSpec, PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js";
 
 // ---------------------------------------------------------------------------
 // Safe apply — fail-open wrapper (architecture §13)
@@ -81,18 +73,15 @@ const READ_LANE = !isEnvDefinedFalsy(process.env.CLAUDIN_BASH_READ_LANE);
 export const FILE_READ_PASSTHROUGH_MAX_CHARS = 28_000;
 
 /**
- * Whether this result is a read the read lane leaves whole.
- *
- * Never after a rewrite: its marker names the command that actually ran, which
- * the model cannot infer from the output, and the read's own wrapper would
- * replace it. Nor for a caller that budgets the result itself (`GitTool`).
+ * Whether this result is a read the read lane leaves whole. Never for a caller
+ * that budgets the result itself (`GitTool`).
  */
-function uncutRead(rawStdout: string, plan: PreExecPlan): ReadKind | null {
+function uncutRead(rawStdout: string, plan: FilterPlan): ReadKind | null {
   if (!READ_LANE || rawStdout.length > FILE_READ_PASSTHROUGH_MAX_CHARS) return null;
-  if (plan.rewrite !== null || plan.callerBudgets === true) return null;
+  if (plan.callerBudgets === true) return null;
   // A matched spec keeps its say over a mixed read, as it had over a
   // bounded one; a pure print of files was never a spec's to cut.
-  const command = writeOutShortVariables(plan.effectiveCommand);
+  const command = writeOutShortVariables(plan.command);
   if (plan.filter !== null && parsePureFileRead(command) === null) return null;
   return modelDirectedRead(command);
 }
@@ -112,15 +101,15 @@ function uncutRead(rawStdout: string, plan: PreExecPlan): ReadKind | null {
  */
 export function overBudgetFileRead(
   rawStdout: string,
-  plan: PreExecPlan,
+  plan: FilterPlan,
   spilled: boolean,
 ): readonly ReadWord[] | null {
   return safeApply(
     "overBudgetFileRead",
     () => {
-      if (!READ_LANE || plan.rewrite !== null) return null;
+      if (!READ_LANE) return null;
       if (!spilled && rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS) return null;
-      const read = parsePureFileRead(writeOutShortVariables(plan.effectiveCommand));
+      const read = parsePureFileRead(writeOutShortVariables(plan.command));
       return read && !read.lists ? read.reads : null;
     },
     null,
@@ -161,7 +150,7 @@ export function overBudgetFileRead(
  */
 function floorOptionsFor(
   rawStdout: string,
-  plan: PreExecPlan,
+  plan: FilterPlan,
 ): { groupMatches: boolean; cap: boolean } {
   const eligible = plan.callerBudgets !== true && isCappableBody(rawStdout);
   if (!eligible) {
@@ -169,7 +158,7 @@ function floorOptionsFor(
   }
   const cuttable = isOneCutEnabled() || !looksLikeDiagnostics(rawStdout);
   return {
-    groupMatches: printsMatchLines(plan.effectiveCommand),
+    groupMatches: printsMatchLines(plan.command),
     cap: cuttable && isFloorCapEnabled(),
   };
 }
@@ -178,139 +167,46 @@ function floorOptionsFor(
 // Public API
 // ---------------------------------------------------------------------------
 
-/** Resolves a filter for the command, runs rewrite if applicable, and returns an execution plan — all wrapped in `safeApply` so failures fall back to a no-op plan.
- *
- * `allowRewrite` (default true) gates every path that changes the executed command
- * (rewriteCommand and reducer-pipe stripping). Callers that did NOT execute
- * `plan.effectiveCommand` — or could not (rewrite disabled, background run) — must
- * pass `allowRewrite: false` so the plan never claims a rewrite that didn't happen:
- * the rewrite markers tell the model which command actually ran.
+/** What the command alone says about its output: the filter it resolves to, and whether it chains.
  *
  * `callerBudgets` (default false) is for a caller that budgets the result itself
- * and needs the filter to stop at noise removal — see `PreExecPlan`. */
-export function planBashFilter(
-  command: string,
-  opts?: { allowRewrite?: boolean; callerBudgets?: boolean },
-): PreExecPlan {
-  const allowRewrite = opts?.allowRewrite ?? true;
+ * and needs the filter to stop at noise removal — see `FilterPlan`. */
+export function planBashFilter(command: string, opts?: { callerBudgets?: boolean }): FilterPlan {
   const callerBudgets = opts?.callerBudgets === true;
   return safeApply(
     "planBashFilter",
-    () => {
-      const filter = findFilterForCommand(command);
-
-      // `BASE | tail -N` / `BASE | cat`: tail/cat consume all stdin, so running BASE alone is
-      // equivalent — strip the trailing reducer pipe and let the filter (resolved against BASE)
-      // run on the full output. The marker reports actual="BASE" when it is worth its bytes.
-      // Behind a step that prints it is not: the tail is the last step's alone.
-      const reducer = allowRewrite && filter ? splitTrailingReducerPipe(command) : null;
-      if (reducer && onlyLastStepPrints(reducer.base)) {
-        return {
-          effectiveCommand: reducer.base,
-          filter,
-          rewrite: { from: command, to: reducer.base },
-          droppedReducer: reducer.reducer,
-          isCompound: hasCompound(reducer.base),
-          callerBudgets,
-        };
-      }
-
-      // Skip rewriteCommand for chained commands — the filter only knows about its
-      // own verb's arguments, so rewriting could mangle adjacent segments.
-      const rewrite =
-        allowRewrite && filter && !hasCompound(command)
-          ? maybeRewrite(filter, command)
-          : null;
-      return {
-        effectiveCommand: rewrite?.rewritten ?? command,
-        filter,
-        rewrite: rewrite
-          ? { from: rewrite.original, to: rewrite.rewritten }
-          : null,
-        isCompound: hasCompound(rewrite?.rewritten ?? command),
-        callerBudgets,
-      };
-    },
-    {
-      effectiveCommand: command,
-      filter: null,
-      rewrite: null,
-      isCompound: false,
+    () => ({
+      command,
+      filter: findFilterForCommand(command),
+      isCompound: hasCompound(command),
       callerBudgets,
-    },
+    }),
+    { command, filter: null, isCompound: false, callerBudgets },
   );
 }
 
-/** The exit status the command the model actually sent would have reported.
- *
- * Stripping a trailing `| tail -N` changes it: a pipeline's status is its LAST
- * command's — nothing in the bash provider sets `pipefail` — so `make lint |
- * tail -40` exits 0 while the `make lint` we ran in its place exits 2. Reporting
- * the base's code turns a run the model wrote as a success into a tool error,
- * and an error skips the filter pipeline, so it also gets the full output
- * instead of the 40 lines it asked for. The real code is not swallowed: it is
- * disclosed as `exit="N"` on the marker. */
-export function exitCodeAfterRewrite(plan: PreExecPlan, code: number): number {
-  return plan.droppedReducer ? 0 : code;
-}
-
-/** The base's non-zero exit code that `exitCodeAfterRewrite` reported as 0,
- * or undefined when nothing was hidden. BashTool keeps it on its result as
- * `hiddenExit`, so a `then` check (editThen.ts) and the response-chain guard
- * (agent/tools/responseChain.ts) do not take `bun test | tail -30` for a pass. */
-export function exitCodeHiddenByRewrite(plan: PreExecPlan, code: number): number | undefined {
-  return plan.droppedReducer && code !== 0 ? code : undefined;
-}
-
-/** Applies the filter pipeline to raw stdout and wraps the result with markers. Returns raw stdout unchanged on empty output, errors, already-wrapped input, or when the pipeline applied nothing. Fail-open: any exception returns `rawStdout`. `exitCode` is the RAW status of what ran, disclosed on the marker when a reducer strip hid it from the caller.
+/** Applies the filter pipeline to raw stdout and wraps the result with markers. Returns raw stdout unchanged on empty output, already-wrapped input, or when the pipeline applied nothing. Fail-open: any exception returns `rawStdout`.
  *
  * The pipeline runs even when NO spec matched: `withGenericFloor` supplies the
  * stages that do not depend on knowing the command (see `floor.ts`), which is
  * what reaches the piped and chained shapes `registry.ts` bypasses — 65% of the
- * recorded output. The floor is applied HERE and never in `planBashFilter`: a
- * plan carrying an always-truthy filter would strip the trailing reducer off
- * every `cmd | tail -20` and execute the untrimmed base instead. */
-export function applyBashFilterToStdout(
-  rawStdout: string,
-  isError: boolean,
-  plan: PreExecPlan,
-  exitCode?: number,
-): string {
+ * recorded output. */
+export function applyBashFilterToStdout(rawStdout: string, isError: boolean, plan: FilterPlan): string {
   return safeApply(
     "applyBashFilterToStdout",
     () => {
       // Empty output — no marker
       if (rawStdout === "") return "";
-      // Error output. Two things are true at once here and they pull apart.
+      // Error output must NOT be marker-wrapped: this string is what the error
+      // renderers print to the user verbatim, so the tag and its escaped
+      // attributes would end up on screen.
       //
-      // It must NOT be marker-wrapped: this string is what the error renderers
-      // print to the user verbatim, so the tag and its escaped attributes end up
-      // on screen. An executed rewrite is still disclosed — as a plain note; see
-      // prependRewriteNote for why the wrapper cannot be used.
-      //
-      // But it is worth filtering, and it was not before: failing builds and
-      // test runs are 2.2% of recorded Bash characters and they are the output
-      // most likely to repeat a line hundreds of times. What runs is
-      // ERROR_FLOOR — not the matched spec, and not even the ordinary floor;
-      // see its doc comment for why colour survives here and nothing lossier
-      // does.
-      if (isError) {
-        const floored = applyPipeline(ERROR_FLOOR, rawStdout, {
-          allowShortCircuit: false,
-          allowRenderBody: false,
-        }).body;
-        // The reducer strip was justified by the pipeline doing better than a
-        // blind line cap. The stages that justify it are the ones that do not
-        // run here, so honour the cap the model actually asked for.
-        const cap = plan.droppedReducer?.lines ?? null;
-        const capped = cap === null ? floored : keepLastLines(floored, cap);
-        if (!plan.rewrite) return capped;
-        return prependRewriteNote(
-          capped,
-          plan.rewrite.to,
-          capped === floored ? undefined : plan.droppedReducer?.text,
-        );
-      }
+      // But it is worth filtering: failing builds and test runs are 2.2% of
+      // recorded Bash characters and they are the output most likely to repeat
+      // a line hundreds of times. What runs is ERROR_FLOOR — not the matched
+      // spec, and not even the ordinary floor; see its doc comment for why
+      // colour survives here and nothing lossier does.
+      if (isError) return applyPipeline(ERROR_FLOOR, rawStdout).body;
       // Already wrapped — don't double-wrap
       if (ALREADY_WRAPPED_RE.test(rawStdout)) {
         return rawStdout;
@@ -331,20 +227,14 @@ export function applyBashFilterToStdout(
       // output is what is left, for the cut, for the marker's line counts and
       // for the size the marker is weighed against.
       const stdout = dropNoise(rawStdout);
-      const pipelineResult: PipelineResult = applyPipeline(
-        withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)),
-        stdout,
-        {
-          allowShortCircuit: !plan.isCompound,
-          // What the model asked for with the `| tail -N` this plan stripped.
-          capLines: plan.droppedReducer?.lines ?? null,
-          // A caller that budgets the result itself already owns the reshape —
-          // see `PreExecPlan.callerBudgets`. Running it here would spend the
-          // same cut twice and hand its delta lane text it never produced.
-          allowRenderBody: plan.callerBudgets !== true,
-        },
-      );
-      return wrapStdoutWithMarkers(stdout, plan, pipelineResult, exitCode);
+      const result = applyPipeline(withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)), stdout, {
+        allowShortCircuit: !plan.isCompound,
+        // A caller that budgets the result itself already owns the reshape —
+        // see `FilterPlan.callerBudgets`. Running it here would spend the
+        // same cut twice and hand its delta lane text it never produced.
+        allowRenderBody: plan.callerBudgets !== true,
+      });
+      return wrapStdoutWithMarkers(stdout, result);
     },
     rawStdout,
   );

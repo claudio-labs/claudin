@@ -23,12 +23,10 @@ import { shellMoveAdvice, shellMoveRefusal } from 'src/tools/RefactorTool/advice
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js';
 import {
   applyBashFilterToStdout,
-  exitCodeAfterRewrite,
-  exitCodeHiddenByRewrite,
   FILE_READ_PASSTHROUGH_MAX_CHARS,
+  type FilterPlan,
   overBudgetFileRead,
   planBashFilter,
-  type PreExecPlan,
 } from 'src/tools/shared/outputFilter/Bash/index.js';
 import { applySedEdit } from 'src/tools/BashTool/applySedEdit.js';
 import { creditShownFiles, fitWholeFiles, renderNotShownNote, type FittedRead } from 'src/tools/BashTool/creditShownFiles.js';
@@ -45,7 +43,7 @@ import { BackgroundHint, renderToolResultMessage, renderToolUseErrorMessage, ren
 import { isImageOutput, resizeShellImageOutput, stripEmptyLines } from 'src/tools/BashTool/utils.js';
 import { settleShellCwd } from 'src/tools/shared/settleShellCwd.js';
 import { mapShellResultToToolResultBlockParam, pageFailedShellRun, saveSpilledRun } from 'src/tools/shellToolResultMappers.js';
-import { applyBashOutputFilter, planBashFilterForExecution, runShellCommand, shouldFilterOutput } from 'src/tools/BashTool/runShellCommand.js';
+import { applyBashOutputFilter, runShellCommand, shouldFilterOutput } from 'src/tools/BashTool/runShellCommand.js';
 const EOL = '\n';
 // Progress display constants
 // In assistant mode, blocking bash auto-backgrounds after this many ms in the
@@ -71,7 +69,7 @@ import { SHELL_RESULT_MAX_CHARS } from 'src/platform/shell/outputLimits.js';
  * Exported for testing; `decide` is the filter's call, injectable because its
  * flag is read at module load.
  */
-export async function fitOverBudgetRead(result: ExecResult, plan: PreExecPlan, cwd: string, decide: typeof overBudgetFileRead = overBudgetFileRead): Promise<{
+export async function fitOverBudgetRead(result: ExecResult, plan: FilterPlan, cwd: string, decide: typeof overBudgetFileRead = overBudgetFileRead): Promise<{
   result: ExecResult;
   fitted: FittedRead;
 } | null> {
@@ -314,28 +312,18 @@ export const BashTool = buildTool({
     // A pure read cut back to its whole files (fitOverBudgetRead).
     let fitted: FittedRead | undefined;
     // The real non-zero exit whenever the verdict did not report it as an
-    // error: the plan stripped a trailing `| tail -N` (the pipeline would have
-    // exited 0), a command-semantics rule read it as an answer (`grep` no
-    // match, `find` partial), or an earlier command of the last pipeline
-    // failed behind the last one's status (`bun test | grep fail`). The model
-    // is told none is an error, but a `then` check (editThen.ts) and
-    // agent/tools/responseChain.ts judge the real exit, so `bun test | tail`,
-    // `bun test | grep fail` and `find -delete && echo cleaned` do not pass
-    // for green.
+    // error: a command-semantics rule read it as an answer (`grep` no match,
+    // `find` partial), or an earlier command of the last pipeline failed
+    // behind the last one's status (`bun test | tail`). Neither is an error to
+    // the model, which is told of the second in a line of its own
+    // (`pipedFailureNote`), but a `then` check (editThen.ts) and
+    // agent/tools/responseChain.ts judge the real exit, so `bun test | tail`
+    // and `find -delete && echo cleaned` do not pass for green.
     let hiddenExit: Out['hiddenExit'];
     try {
-      // Pre-exec filter plan: when a filter defines a rewrite (git log →
-      // git log --oneline, BASE | tail → BASE), the rewritten command is the
-      // one we execute, so the marker's original/actual attributes describe
-      // what really ran. Rewrites only ever add read-only formatting flags.
-      const filterPlan = planBashFilterForExecution(input);
-      const execInput =
-        filterPlan.effectiveCommand === input.command
-          ? input
-          : { ...input, command: filterPlan.effectiveCommand };
       // Use the new async generator version of runShellCommand
       const commandGenerator = runShellCommand({
-        input: execInput,
+        input,
         abortController,
         // Use the always-shared task channel so async agents' background
         // bash tasks are actually registered (and killable on agent exit).
@@ -380,25 +368,18 @@ export const BashTool = buildTool({
       const isInterrupt = result.interrupted && abortController.signal.reason === 'interrupt';
 
       // Interpret the command result using semantic rules (on the raw output).
-      // The verdict is about the command the MODEL sent: when the plan stripped
-      // a trailing `| tail -N`, that pipeline would have exited 0 whatever the
-      // base did, so `result.code` is not the status to judge it by. The base's
-      // real code is disclosed on the marker instead (exitCodeAfterRewrite).
-      const verdictCode = exitCodeAfterRewrite(filterPlan, result.code);
-      interpretationResult = interpretCommandResult(input.command, verdictCode, rawStdout, '');
-      const hiddenCode = exitCodeHiddenByRewrite(filterPlan, result.code)
-        ?? (interpretationResult.isError || verdictCode === 0 ? undefined : verdictCode);
-      if (hiddenCode !== undefined) {
-        // Judged on what ran: a stripped `grep x f | tail` exits with grep's code.
-        hiddenExit = { code: hiddenCode, answer: isQueryAnswer(filterPlan.effectiveCommand, hiddenCode, rawStdout) };
+      interpretationResult = interpretCommandResult(input.command, result.code, rawStdout, '');
+      if (!interpretationResult.isError && result.code !== 0) {
+        hiddenExit = { code: result.code, answer: isQueryAnswer(input.command, result.code, rawStdout) };
       }
       // What the line's status lost, read from the shell's record of the
       // pipeline that ran (Shell.ts `pipeStatus`); a failure wins over an answer.
-      const piped = interpretationResult.isError ? undefined : hiddenPipeExit(filterPlan.effectiveCommand, result.pipeStatus, rawStdout);
+      const piped = interpretationResult.isError ? undefined : hiddenPipeExit(input.command, result.pipeStatus, rawStdout);
       if (piped !== undefined && (hiddenExit === undefined || (hiddenExit.answer && !piped.answer))) {
         hiddenExit = piped;
       }
-      const isError = interpretationResult.isError || verdictCode !== 0;
+      const isError = interpretationResult.isError || result.code !== 0;
+      const filterPlan = planBashFilter(input.command);
       const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);
       if (fit) {
         result = fit.result;

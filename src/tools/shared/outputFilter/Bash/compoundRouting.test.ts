@@ -2,7 +2,7 @@
 // commands, for every registered spec.
 //
 // `registry.test.ts` covers the compound rules with a handful of hand-picked
-// examples. This file covers them for all 104 specs at once, because the rules
+// examples. This file covers them for every spec at once, because the rules
 // are where the traffic is: measured over 19,060 recorded Bash calls, 51.9% of
 // output chars come from a command with a non-reducer pipe, 10.3% from a chain
 // whose segments resolve to different filters, 3.6% from subshells and control
@@ -28,7 +28,7 @@ import { SPEC_COMMANDS } from 'src/tools/shared/outputFilter/Bash/filters/__test
 import { findFilterForCommand } from 'src/tools/shared/outputFilter/Bash/registry.js'
 
 // ---------------------------------------------------------------------------
-// The five shapes, and what today's registry answers for each
+// The shapes, and what today's registry answers for each
 // ---------------------------------------------------------------------------
 
 type Shape = {
@@ -58,21 +58,14 @@ const SHAPES: readonly Shape[] = [
   {
     id: 'CMD | tail -20',
     wrap: command => `${command} | tail -20`,
-    resolves: name => name,
-    because: 'splitTrailingReducerPipe strips the pure reducer and re-resolves against the base',
+    resolves: () => null,
+    because: 'a pipe is a pipe: the lines are the ones tail left, as the model asked',
   },
   {
     id: 'CMD | grep foo',
     wrap: command => `${command} | grep foo`,
     resolves: () => null,
     because: 'a non-reducer pipe transforms the output, so splitTopLevelSegments refuses to split',
-  },
-  {
-    id: 'cd X && CMD | tail -20',
-    wrap: command => `cd /tmp && ${command} | tail -20`,
-    resolves: name => name,
-    because:
-      'splitTrailingReducerPipe crosses the top-level && to reach the trailing reducer, then the chain resolves as the cd shape',
   },
   {
     id: 'CMD && ls -la',
@@ -114,10 +107,6 @@ describe('compound routing — every spec × every shape', () => {
       expect(wrong).toEqual([])
     })
   }
-
-  test('the matrix covers every registered spec', () => {
-    expect(SPEC_ENTRIES.length).toBeGreaterThan(100)
-  })
 
   test('no DEVIATIONS entry has stopped deviating', () => {
     const stale: string[] = []

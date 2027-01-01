@@ -55,6 +55,11 @@ export type ShellToolResultData = {
    */
   readNote?: string | null
   /**
+   * A non-zero exit the verdict did not report as an error (bashSchemas.ts).
+   * The model is told of a failure behind a pipe, which `command` names.
+   */
+  hiddenExit?: { code: number; answer: boolean; command?: string } | null
+  /**
    * The processes a run left in its group, adopted as a task, and how to stop
    * them (`CLAUDIN_ADOPT_LEFTOVERS`, LocalShellTask/leftovers.ts).
    */
@@ -84,6 +89,16 @@ export function buildShellErrorMessage(
     errorMessage += '<error>Command was aborted before completion</error>'
   }
   return errorMessage
+}
+
+/**
+ * The failure a pipe hid. Nothing sets pipefail, so `bun test 2>&1 | tail -5`
+ * over a red run exits with tail's 0: of 409 such runs in 12-07..01-01, 134
+ * gave the model nothing that said so.
+ */
+function pipedFailureNote({ hiddenExit }: ShellToolResultData): string {
+  if (!hiddenExit?.command || hiddenExit.answer) return ''
+  return `Exit code ${hiddenExit.code} from \`${hiddenExit.command}\`, behind the pipe.`
 }
 
 /** What every wording of buildShellBackgroundInfo has in common. */
@@ -172,7 +187,7 @@ export function mapShellResultToToolResultBlockParam(
   const trimmed = trimShellStdout(normalizedStdout)
   const errorMessage = buildShellErrorMessage(normalizedStderr, data.interrupted)
   const backgroundInfo = buildShellBackgroundInfo(data)
-  const after = [data.readNote, errorMessage, backgroundInfo, data.leftoverNote].filter(Boolean)
+  const after = [pipedFailureNote(data), data.readNote, errorMessage, backgroundInfo, data.leftoverNote].filter(Boolean)
 
   let processedStdout = trimmed
   if (data.persistedOutputPath) {

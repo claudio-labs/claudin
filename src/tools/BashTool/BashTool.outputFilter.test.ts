@@ -28,7 +28,6 @@ import { BashTool, fitOverBudgetRead } from 'src/tools/BashTool/BashTool.js'
 import { renderNotShownNote } from 'src/tools/BashTool/creditShownFiles.js'
 import {
   applyBashOutputFilter,
-  planBashFilterForExecution,
   shouldFilterOutput,
 } from 'src/tools/BashTool/runShellCommand.js'
 import type { BashToolInput } from 'src/tools/BashTool/bashSchemas.js'
@@ -181,6 +180,15 @@ describe('bash output filter — guard conditions', () => {
     expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 
+  test('semantic error verdict (even with exit code 0) skips the pipeline', () => {
+    // call() folds interpretCommandResult.isError into the filter's isError —
+    // semantically-failed output must reach the model untouched.
+    const result = makeResult({ stdout: LS_LA_SAMPLE, code: 0 })
+    applyBashOutputFilter(result, 'ls -la', undefined, true)
+    expect(result.stdout).toBe(LS_LA_SAMPLE)
+    expect(result.stdout).not.toContain('<bash-output-filtered')
+  })
+
   test('command with non-zero exit code → no filter marker (isError path in applyBashFilterToStdout)', () => {
     // applyBashFilterToStdout skips the pipeline on errors and does not add
     // a filter marker. With rewrite=null this is a pure passthrough.
@@ -205,87 +213,6 @@ describe('bash output filter — guard conditions', () => {
 
     // date has no registered filter → filter=null + rewrite=null → passthrough
     expect(result.stdout).toBe(output)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
-  })
-})
-
-// ---------------------------------------------------------------------------
-// Suite 2b — pre-exec rewrite plan (planBashFilterForExecution)
-// ---------------------------------------------------------------------------
-
-describe('bash output filter — pre-exec rewrite plan', () => {
-  let savedRewriteEnabled: boolean | undefined
-
-  beforeEach(() => {
-    savedRewriteEnabled = getGlobalConfig().bashOutputFilterRewriteEnabled
-    enableFilter()
-  })
-
-  afterEach(() => {
-    saveGlobalConfig(c => ({
-      ...c,
-      bashOutputFilterRewriteEnabled: savedRewriteEnabled,
-    }))
-  })
-
-  test('foreground git log → plan rewrites to --oneline (the command that will execute)', () => {
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log --oneline')
-    expect(plan.rewrite).toEqual({ from: 'git log', to: 'git log --oneline' })
-  })
-
-  test('run_in_background → no rewrite (output goes to disk, keep the asked-for command)', () => {
-    const plan = planBashFilterForExecution({
-      command: 'git log',
-      run_in_background: true,
-    } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log')
-    expect(plan.rewrite).toBeNull()
-  })
-
-  test('bashOutputFilterRewriteEnabled: false → filter kept, rewrite suppressed', () => {
-    saveGlobalConfig(c => ({ ...c, bashOutputFilterRewriteEnabled: false }))
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log')
-    expect(plan.rewrite).toBeNull()
-    expect(plan.filter?.name).toBe('git-log')
-  })
-
-  test('master flag off → no rewrite either (never execute a command the filter will not annotate)', () => {
-    disableFilter()
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log')
-    expect(plan.rewrite).toBeNull()
-  })
-
-  test('applyBashOutputFilter without a plan never emits a rewrite marker', () => {
-    // Legacy/no-plan callers did not execute a rewritten command — the marker
-    // must not claim one. `git log` would plan a rewrite if allowed.
-    const result = makeResult({ stdout: 'commit abc123\nAuthor: x\n\n    msg\n' })
-    applyBashOutputFilter(result, 'git log')
-    expect(result.stdout).not.toContain('<bash-output-rewritten')
-    expect(result.stdout).not.toContain('actual=')
-  })
-
-  test('backgrounded run with an executed rewrite → disclosure note, no markers', () => {
-    // The background guard skips filtering (output goes to disk), but the
-    // rewritten command IS what's running — the model must learn that before
-    // it reads the task output file.
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.rewrite).not.toBeNull()
-    const result = makeResult({ stdout: 'partial output', backgroundTaskId: 'bg-99' })
-    applyBashOutputFilter(result, 'git log', plan)
-    expect(result.stdout).toContain('partial output')
-    expect(result.stdout).toContain('running: git log --oneline')
-    expect(result.stdout).not.toContain('<bash-output-')
-  })
-
-  test('semantic error verdict (even with exit code 0) skips the pipeline', () => {
-    // call() folds interpretCommandResult.isError into the filter's isError —
-    // semantically-failed output must reach the model untouched.
-    const result = makeResult({ stdout: LS_LA_SAMPLE, code: 0 })
-    applyBashOutputFilter(result, 'ls -la', undefined, true)
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
     expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 })
@@ -597,7 +524,7 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
   test('the whole files that fit, the spill dropped, and no preview of a saved file', async () => {
     enableFilter()
     expect(printed.length).toBeGreaterThan(55_000)
-    const plan = on.planBashFilter(LOOP, { allowRewrite: false })
+    const plan = on.planBashFilter(LOOP)
     const fit = (await fitOverBudgetRead(spilled(), plan, dir, on.overBudgetFileRead))!
     expect(fit).not.toBeNull()
     expect(fit.result.outputFilePath).toBeUndefined()
@@ -630,18 +557,18 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
   test('a read with a listing segment keeps today: nothing fitted', async () => {
     enableFilter()
     const command = `ls dump; ${LOOP}`
-    const plan = on.planBashFilter(command, { allowRewrite: false })
+    const plan = on.planBashFilter(command)
     expect(await fitOverBudgetRead(spilled(), plan, dir, on.overBudgetFileRead)).toBeNull()
   })
 
   test('with the flag off, nothing fitted', async () => {
     enableFilter()
-    const plan = off.planBashFilter(LOOP, { allowRewrite: false })
+    const plan = off.planBashFilter(LOOP)
     expect(await fitOverBudgetRead(spilled(), plan, dir, off.overBudgetFileRead)).toBeNull()
   })
 
   test('where the filter does not run, nor an interrupted run: nothing fitted', async () => {
-    const plan = on.planBashFilter(LOOP, { allowRewrite: false })
+    const plan = on.planBashFilter(LOOP)
     enableFilter()
     expect(
       await fitOverBudgetRead({ ...spilled(), interrupted: true }, plan, dir, on.overBudgetFileRead),

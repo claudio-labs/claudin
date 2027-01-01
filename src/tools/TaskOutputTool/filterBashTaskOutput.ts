@@ -34,10 +34,6 @@ import {
  *   different middle every time — including lines the model has never seen.
  *   That is not a smaller answer, it is an unstable one.
  *
- * `allowRewrite: false` is not a preference: the command already ran. A rewrite
- * marker names the command that was EXECUTED, and claiming one here would
- * describe a run that never happened.
- *
  * Fail-open by construction — both callees wrap themselves in `safeApply` and
  * return the raw string on any throw.
  */
@@ -47,11 +43,8 @@ export function filterBashTaskOutput(
   exitCode: number | null | undefined,
 ): string {
   if (!command || output === '') return output
-  const plan = planBashFilter(command, {
-    allowRewrite: false,
-    callerBudgets: true,
-  })
+  const plan = planBashFilter(command, { callerBudgets: true })
   // A task still running has no exit code yet; that is not a failure.
   const isError = typeof exitCode === 'number' && exitCode !== 0
-  return applyBashFilterToStdout(output, isError, plan, exitCode ?? undefined)
+  return applyBashFilterToStdout(output, isError, plan)
 }

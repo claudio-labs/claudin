@@ -11,9 +11,7 @@ import { describe, expect, test } from "bun:test";
 import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
 import {
   applyPipeline,
-  extractCommandPrefix,
   hasCompound,
-  maybeRewrite,
   parseBashCommand,
   splitTopLevelSegments,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
@@ -51,10 +49,10 @@ describe("corner cases: whitespace variations around operators", () => {
     // bash treats `\<newline>` as line continuation. Splitter keeps the
     // backslash in the segment text but verb parsing splits on whitespace,
     // so the verb is still recognised. The filter assertion depends on
-    // whether `git status` and `git diff` resolve to the same filter — if
+    // whether `git push` and `git diff` resolve to the same filter — if
     // they don't (different filters), bypass is the correct answer; here we
     // only assert the splitter works.
-    const segs = splitTopLevelSegments("git status \\\n  && git diff");
+    const segs = splitTopLevelSegments("git push \\\n  && git diff");
     expect(segs).not.toBeNull();
     expect(segs?.length).toBe(2);
   });
@@ -81,8 +79,8 @@ describe("corner cases: trailing operators", () => {
 
 describe("corner cases: redirects (must NOT bail)", () => {
   test("stdout to file with chain", () => {
-    expect(splitTopLevelSegments("git status > /tmp/out && cat /tmp/out")).toEqual([
-      "git status > /tmp/out",
+    expect(splitTopLevelSegments("git push > /tmp/out && cat /tmp/out")).toEqual([
+      "git push > /tmp/out",
       "cat /tmp/out",
     ]);
   });
@@ -217,12 +215,12 @@ describe("corner cases: escape sequences outside quotes", () => {
   });
 
   test("backslash-newline is line continuation (joined)", () => {
-    // `git \<LF>status` should become `git status` (single segment).
-    const segs = splitTopLevelSegments("git \\\nstatus");
+    // `git \<LF>push` should become `git push` (single segment).
+    const segs = splitTopLevelSegments("git \\\npush");
     expect(segs).not.toBeNull();
     expect(segs?.length).toBe(1);
-    // Verb is recognized as `git` → resolves to git-status filter.
-    expect(filterName("git \\\nstatus")).toBe(filterName("git status"));
+    // Verb is recognized as `git` → resolves to git-push filter.
+    expect(filterName("git \\\npush")).toBe(filterName("git push"));
   });
 });
 
@@ -343,11 +341,11 @@ describe("corner cases: real-world agent commands", () => {
 
   test("'try and fallback' pattern", () => {
     // Both segments have git filters but they may be DIFFERENT filters
-    // (git status vs git diff). When they disagree, we expect bypass.
-    const f1 = filterName("git status");
+    // (git push vs git diff). When they disagree, we expect bypass.
+    const f1 = filterName("git push");
     const f2 = filterName("git diff");
     if (f1 && f2 && f1 !== f2) {
-      expect(filterName("git status && git diff")).toBeNull();
+      expect(filterName("git push && git diff")).toBeNull();
     }
   });
 
@@ -430,27 +428,27 @@ describe("corner cases: subshell groups (...)", () => {
 
 describe("corner cases: newline as statement separator", () => {
   test("bare newline splits like ;", () => {
-    expect(splitTopLevelSegments("git status\ngit diff")).toEqual([
-      "git status",
+    expect(splitTopLevelSegments("git push\ngit diff")).toEqual([
+      "git push",
       "git diff",
     ]);
   });
 
   test("newline + same filter resolves (cd doesn't conflict)", () => {
-    // `cd` has no filter; `git status` does. Chain should resolve to git-status.
-    expect(filterName("cd src\ngit status")).toBe(filterName("git status"));
+    // `cd` has no filter; `git push` does. Chain should resolve to git-push.
+    expect(filterName("cd src\ngit push")).toBe(filterName("git push"));
   });
 
   test("newline + divergent filters bypasses", () => {
-    // git-status and git-diff are distinct filters → divergence → bypass.
-    expect(filterName("git status\ngit diff")).toBeNull();
+    // git-push and git-diff are distinct filters → divergence → bypass.
+    expect(filterName("git push\ngit diff")).toBeNull();
   });
 
   test("CRLF: \\r remains as char inside segment, \\n splits", () => {
     // A raw \r\n shouldn't break the splitter. \r ends up as trailing
     // whitespace on a segment and is trimmed by .trim().
-    const segs = splitTopLevelSegments("git status\r\ngit diff");
-    expect(segs).toEqual(["git status", "git diff"]);
+    const segs = splitTopLevelSegments("git push\r\ngit diff");
+    expect(segs).toEqual(["git push", "git diff"]);
   });
 
   test("newline inside double quotes does NOT split", () => {
@@ -473,9 +471,9 @@ describe("corner cases: heredoc", () => {
 });
 
 describe("corner cases: env assignment with quoted values", () => {
-  test("FOO=\"a b\" git status — verb is git, not git=...", () => {
-    expect(canonicalizeForMatching('FOO="a b" git status')).toBe("git status");
-    expect(filterName('FOO="a b" git status')).toBe(filterName("git status"));
+  test("FOO=\"a b\" git push — verb is git, not git=...", () => {
+    expect(canonicalizeForMatching('FOO="a b" git push')).toBe("git push");
+    expect(filterName('FOO="a b" git push')).toBe(filterName("git push"));
   });
 
   test("multiple quoted env assignments", () => {
@@ -485,10 +483,10 @@ describe("corner cases: env assignment with quoted values", () => {
   });
 
   test("env assignment chained with && (same filter)", () => {
-    // Both segments resolve to git-status → chain resolves to git-status.
+    // Both segments resolve to git-push → chain resolves to git-push.
     expect(
-      filterName('FOO="a b" git status && BAR="c d" git status -uno'),
-    ).toBe(filterName("git status"));
+      filterName('FOO="a b" git push && BAR="c d" git push -u origin main'),
+    ).toBe(filterName("git push"));
   });
 });
 
@@ -550,26 +548,6 @@ describe("corner cases: long chains (perf)", () => {
   });
 });
 
-describe("corner cases: planBashFilter rewrite is suppressed in chains", () => {
-  test("rewrite is null for compound even when atomic would rewrite", () => {
-    // Atomic `git status` may produce a rewrite (e.g. --porcelain). In a
-    // chain, mutating the verb would mangle the surrounding segments.
-    const atomic = planBashFilter("git status");
-    const chain = planBashFilter("git status && git diff");
-    if (atomic.filter && chain.filter) {
-      expect(chain.rewrite).toBeNull();
-    }
-  });
-
-  test("rewrite still applies for true atomics", () => {
-    // Sanity: the suppression is scoped to compounds, not blanket-off.
-    const atomic = planBashFilter("git log");
-    // We don't assert rewrite is non-null (filter may not define one);
-    // we assert at least it isn't suppressed *because* of compound logic.
-    expect(atomic.filter).not.toBeNull();
-  });
-});
-
 describe("corner cases: empty / degenerate inputs", () => {
   test("only operators is handled gracefully", () => {
     // `&& && ` is a bash syntax error, but we must not crash. Splitter
@@ -603,10 +581,10 @@ describe("corner cases: empty / degenerate inputs", () => {
 
 describe("env assignment: subshell values", () => {
   test("FOO=$(date) cmd → cmd canonicalizes correctly", () => {
-    expect(canonicalizeForMatching("FOO=$(date) git status")).toBe(
-      "git status",
+    expect(canonicalizeForMatching("FOO=$(date) git push")).toBe(
+      "git push",
     );
-    expect(filterName("FOO=$(date) git status")).toBe(filterName("git status"));
+    expect(filterName("FOO=$(date) git push")).toBe(filterName("git push"));
   });
 
   test("FOO=$(echo a b) cmd — inner space stays inside subshell", () => {
@@ -622,8 +600,8 @@ describe("env assignment: subshell values", () => {
   });
 
   test("multiple env assignments with subshells", () => {
-    expect(canonicalizeForMatching("A=$(date) B=$(pwd) git status")).toBe(
-      "git status",
+    expect(canonicalizeForMatching("A=$(date) B=$(pwd) git push")).toBe(
+      "git push",
     );
   });
 });
@@ -639,7 +617,7 @@ describe("env assignment: escaped/special values", () => {
   });
 
   test("FOO=\"a b\" cmd — quoted value with space", () => {
-    expect(canonicalizeForMatching('FOO="a b" git status')).toBe("git status");
+    expect(canonicalizeForMatching('FOO="a b" git push')).toBe("git push");
   });
 
   test("FOO='a;b' cmd — single-quoted operator stays in value", () => {
@@ -674,16 +652,16 @@ describe("control-flow detection is quote-aware (post-split)", () => {
 
 describe("backslash-newline line continuation", () => {
   test("line continuation joins verb and args", () => {
-    const segs = splitTopLevelSegments("git \\\nstatus");
+    const segs = splitTopLevelSegments("git \\\npush");
     expect(segs?.length).toBe(1);
-    expect(filterName("git \\\nstatus")).toBe(filterName("git status"));
+    expect(filterName("git \\\npush")).toBe(filterName("git push"));
   });
 
   test("line continuation across multiple lines", () => {
-    const segs = splitTopLevelSegments("git \\\nlog \\\n--oneline");
+    const segs = splitTopLevelSegments("git \\\nfetch \\\n--prune");
     expect(segs?.length).toBe(1);
-    expect(filterName("git \\\nlog \\\n--oneline")).toBe(
-      filterName("git log --oneline"),
+    expect(filterName("git \\\nfetch \\\n--prune")).toBe(
+      filterName("git fetch --prune"),
     );
   });
 
@@ -694,10 +672,10 @@ describe("backslash-newline line continuation", () => {
 });
 
 describe("review-round-2: end-to-end plan invariants", () => {
-  test("FOO=$(date) git status → filter applied (not bypass)", () => {
-    const plan = planBashFilter("FOO=$(date) git status");
+  test("FOO=$(date) git push → filter applied (not bypass)", () => {
+    const plan = planBashFilter("FOO=$(date) git push");
     expect(plan.filter).not.toBeNull();
-    expect(plan.filter?.name).toBe(filterName("git status") ?? "");
+    expect(plan.filter?.name).toBe(filterName("git push") ?? "");
   });
 
   test("quoted control-flow keyword in chain — does not bail on false positive", () => {
@@ -708,10 +686,10 @@ describe("review-round-2: end-to-end plan invariants", () => {
     expect(segs).toEqual(['echo "; then ls"', "pwd"]);
   });
 
-  test("git \\<LF>status → git-status filter applied", () => {
-    const plan = planBashFilter("git \\\nstatus");
+  test("git \\<LF>push → git-push filter applied", () => {
+    const plan = planBashFilter("git \\\npush");
     expect(plan.filter).not.toBeNull();
-    expect(plan.filter?.name).toBe(filterName("git status") ?? "");
+    expect(plan.filter?.name).toBe(filterName("git push") ?? "");
   });
 });
 
@@ -721,44 +699,44 @@ describe("review-round-2: end-to-end plan invariants", () => {
 // ---------------------------------------------------------------------------
 
 describe("parseBashCommand: quoted env value (C1 regression)", () => {
-  test('FOO="a b" git status → verb="git", args=["status"]', () => {
-    const ctx = parseBashCommand('FOO="a b" git status');
+  test('FOO="a b" git push → `git push`', () => {
+    const ctx = parseBashCommand('FOO="a b" git push');
     expect(ctx.verb).toBe("git");
-    expect(ctx.args).toEqual(["status"]);
+    expect(ctx.command).toBe("git push");
   });
 
-  test("FOO=$(date) git status → verb=git, no subshell leakage", () => {
-    const ctx = parseBashCommand("FOO=$(date) git status");
+  test("FOO=$(date) git push → verb=git, no subshell leakage", () => {
+    const ctx = parseBashCommand("FOO=$(date) git push");
     expect(ctx.verb).toBe("git");
-    expect(ctx.args).toEqual(["status"]);
+    expect(ctx.command).toBe("git push");
   });
 
-  test("FOO=a\\ b git status → escaped space stays in value", () => {
-    const ctx = parseBashCommand("FOO=a\\ b git status");
+  test("FOO=a\\ b git push → escaped space stays in value", () => {
+    const ctx = parseBashCommand("FOO=a\\ b git push");
     expect(ctx.verb).toBe("git");
-    expect(ctx.args).toEqual(["status"]);
+    expect(ctx.command).toBe("git push");
   });
 
   test("multiple env assignments stripped in order", () => {
-    const ctx = parseBashCommand('FOO="a b" BAR=c git status');
+    const ctx = parseBashCommand('FOO="a b" BAR=c git push');
     expect(ctx.verb).toBe("git");
-    expect(ctx.args).toEqual(["status"]);
+    expect(ctx.command).toBe("git push");
   });
 
   test("backtick env value advances correctly", () => {
-    const ctx = parseBashCommand("FOO=`date` git status");
+    const ctx = parseBashCommand("FOO=`date` git push");
     expect(ctx.verb).toBe("git");
-    expect(ctx.args).toEqual(["status"]);
+    expect(ctx.command).toBe("git push");
   });
 
-  test("git \\<LF>status atomic → verb=git, args=[status] (line continuation collapsed)", () => {
-    const ctx = parseBashCommand("git \\\nstatus");
+  test("git \\<LF>push atomic → `git push` (line continuation collapsed)", () => {
+    const ctx = parseBashCommand("git \\\npush");
     expect(ctx.verb).toBe("git");
-    expect(ctx.args).toEqual(["status"]);
+    expect(ctx.command).toMatch(/^git +push$/);
   });
 
   test("parseBashCommand and canonicalizeForMatching agree on quoted env", () => {
-    const cmd = 'FOO="a b" git status';
+    const cmd = 'FOO="a b" git push';
     const ctx = parseBashCommand(cmd);
     const canon = canonicalizeForMatching(cmd);
     expect(ctx.command).toBe(canon);
@@ -787,7 +765,7 @@ describe("splitTopLevelSegments: [[ ]] and (( )) bail-out (C2 regression)", () =
   });
 
   test("planBashFilter on [[ ]] chain → null filter (bypass, fail-safe)", () => {
-    const plan = planBashFilter("[[ -f foo && -f bar ]] && git status");
+    const plan = planBashFilter("[[ -f foo && -f bar ]] && git push");
     expect(plan.filter).toBeNull();
   });
 });
@@ -814,8 +792,8 @@ describe("safeApply fail-open (C-defensive)", () => {
     for (const input of inputs) {
       const plan = planBashFilter(input);
       expect(plan).toBeDefined();
-      // Fail-open invariant: effectiveCommand always defined, never throws.
-      expect(typeof plan.effectiveCommand).toBe("string");
+      // Fail-open invariant: the command always defined, never throws.
+      expect(typeof plan.command).toBe("string");
     }
   });
 
@@ -846,199 +824,34 @@ describe("review #4: process substitution is treated as compound", () => {
   test("planBashFilter passthrough for process substitution", () => {
     const plan = planBashFilter("diff <(ls a) <(ls b)");
     expect(plan.filter).toBeNull();
-    expect(plan.rewrite).toBeNull();
   });
 });
 
 describe("review #4: hasCompound is quote-aware", () => {
   test("quoted operators do not trigger compound", () => {
     // `;` `&&` `|` `(` inside single quotes are literal — atomic command.
-    expect(hasCompound("git log --grep='fix; pwd'")).toBe(false);
-    expect(hasCompound("git log --grep='a && b'")).toBe(false);
-    expect(hasCompound("git log --grep='fix $(date)'")).toBe(false);
-    expect(hasCompound("git log --grep='a | b'")).toBe(false);
+    expect(hasCompound("git fetch --grep='fix; pwd'")).toBe(false);
+    expect(hasCompound("git fetch --grep='a && b'")).toBe(false);
+    expect(hasCompound("git fetch --grep='fix $(date)'")).toBe(false);
+    expect(hasCompound("git fetch --grep='a | b'")).toBe(false);
   });
 
   test("quoted operators preserved through to filter resolution", () => {
     // The filter should still resolve to git's filter (atomic, not compound).
-    const name = filterName("git log --grep='fix; pwd'");
+    const name = filterName("git fetch --grep='fix; pwd'");
     expect(name).not.toBeNull();
-    expect(name).toBe(filterName("git log"));
+    expect(name).toBe(filterName("git fetch"));
   });
 
   test("real operators outside quotes still trigger compound", () => {
     // Sanity: don't over-correct.
-    expect(hasCompound("git log; pwd")).toBe(true);
-    expect(hasCompound("git log && pwd")).toBe(true);
-    expect(hasCompound("git log | head")).toBe(true);
+    expect(hasCompound("git fetch; pwd")).toBe(true);
+    expect(hasCompound("git fetch && pwd")).toBe(true);
+    expect(hasCompound("git fetch | head")).toBe(true);
   });
 
   test("real operators after quoted region still trigger compound", () => {
-    expect(hasCompound("git log --grep='fix' && pwd")).toBe(true);
-  });
-});
-
-describe("review #4: maybeRewrite preserves env prefix and sudo", () => {
-  // Mirror git's actual filter rewrite: `git log` → `git log --oneline`.
-  const gitLogFilter: FilterSpec = {
-    name: "test:git log",
-    matchCommand: /^git$/,
-    rewriteCommand: (ctx) => {
-      if (ctx.args[0] !== "log") return null;
-      const extra = ctx.args.slice(1).join(" ");
-      return extra ? `git log --oneline ${extra}` : "git log --oneline";
-    },
-  };
-
-  test("env assignment prefix is re-prepended after rewrite", () => {
-    const result = maybeRewrite(gitLogFilter, "GIT_PAGER=cat git log");
-    expect(result).not.toBeNull();
-    // User's GIT_PAGER override must survive the rewrite.
-    expect(result?.rewritten).toBe("GIT_PAGER=cat git log --oneline");
-    expect(result?.original).toBe("GIT_PAGER=cat git log");
-  });
-
-  test("multiple env assignments preserved", () => {
-    const result = maybeRewrite(gitLogFilter, "GIT_PAGER=cat LANG=C git log");
-    expect(result?.rewritten).toBe("GIT_PAGER=cat LANG=C git log --oneline");
-  });
-
-  test("quoted env value preserved", () => {
-    const result = maybeRewrite(gitLogFilter, 'FOO="a b" git log');
-    expect(result?.rewritten).toBe('FOO="a b" git log --oneline');
-  });
-
-  test("sudo prefix is re-prepended after rewrite", () => {
-    const result = maybeRewrite(gitLogFilter, "sudo git log");
-    expect(result?.rewritten).toBe("sudo git log --oneline");
-  });
-
-  test("env + sudo combo preserved", () => {
-    const result = maybeRewrite(gitLogFilter, "GIT_PAGER=cat sudo git log");
-    expect(result?.rewritten).toBe("GIT_PAGER=cat sudo git log --oneline");
-  });
-
-  test("identity rewrite returns null even with env prefix", () => {
-    // Filter returns identical command — caller must see null (no marker).
-    const identityFilter: FilterSpec = {
-      name: "test:identity",
-      matchCommand: /^echo$/,
-      rewriteCommand: (ctx) => ctx.command,
-    };
-    expect(maybeRewrite(identityFilter, "FOO=bar echo hi")).toBeNull();
-  });
-
-  test("rewrite skipped when filter has no rewriteCommand", () => {
-    const noRewrite: FilterSpec = {
-      name: "test:noop",
-      matchCommand: /^echo$/,
-    };
-    expect(maybeRewrite(noRewrite, "FOO=bar echo hi")).toBeNull();
-  });
-});
-
-describe("review #4: extractCommandPrefix", () => {
-  test("returns empty string when no env or prefix", () => {
-    expect(extractCommandPrefix("git log")).toBe("");
-    expect(extractCommandPrefix("ls -la")).toBe("");
-  });
-
-  test("captures single env assignment + trailing space", () => {
-    expect(extractCommandPrefix("FOO=bar git log")).toBe("FOO=bar ");
-  });
-
-  test("captures multiple env assignments", () => {
-    expect(extractCommandPrefix("FOO=bar BAZ=qux git log")).toBe(
-      "FOO=bar BAZ=qux ",
-    );
-  });
-
-  test("captures quoted env value", () => {
-    expect(extractCommandPrefix('FOO="a b" git log')).toBe('FOO="a b" ');
-  });
-
-  test("captures env + sudo", () => {
-    expect(extractCommandPrefix("FOO=bar sudo git log")).toBe("FOO=bar sudo ");
-  });
-
-  test("captures sudo alone", () => {
-    expect(extractCommandPrefix("sudo git log")).toBe("sudo ");
-  });
-
-  test("captures time prefix", () => {
-    expect(extractCommandPrefix("time git log")).toBe("time ");
-  });
-
-  // --- `timeout` and the lockstep invariant --------------------------------
-  //
-  // This is the one place in the phase where being wrong changes BEHAVIOUR
-  // rather than formatting. `maybeRewrite` re-prepends whatever this returns
-  // onto the rewritten verb, so a prefix that came back short would execute the
-  // command with the timeout silently dropped.
-
-  test("captures timeout with its duration", () => {
-    expect(extractCommandPrefix("timeout 300 git status")).toBe("timeout 300 ");
-    expect(extractCommandPrefix("timeout 1.5h git status")).toBe("timeout 1.5h ");
-  });
-
-  test("captures timeout with its flags and duration", () => {
-    expect(extractCommandPrefix("timeout -k 5s 60 git status")).toBe(
-      "timeout -k 5s 60 ",
-    );
-    expect(extractCommandPrefix("timeout --preserve-status 30 git status")).toBe(
-      "timeout --preserve-status 30 ",
-    );
-  });
-
-  test("captures env + sudo + timeout stacked", () => {
-    expect(extractCommandPrefix("CI=1 sudo timeout 30 git status")).toBe(
-      "CI=1 sudo timeout 30 ",
-    );
-  });
-
-  test("captures nothing when timeout has no duration", () => {
-    expect(extractCommandPrefix("timeout --help")).toBe("");
-  });
-
-  test("lockstep: the prefix is always a real prefix of the command", () => {
-    // The property `consumeExecutionPrefix`'s two callers must agree on: what
-    // `extractCommandPrefix` hands back and what `parseBashCommand` calls the
-    // verb must join back into the original, so a rewrite cannot lose the
-    // wrapper.
-    //
-    // Named for what it pins, which is the STRUCTURE — it survives a
-    // `TIMEOUT_PREFIX_RE` that eats the wrong number of tokens, because the
-    // prefix and the verb still meet. The duration handling is pinned by the
-    // eight tests around it, verified by deleting the duration from the regex
-    // and watching them go red.
-    //
-    // It also holds only for commands with no line continuation: the prefix is
-    // sliced from the COLLAPSED string, so `"timeout \\\n 300 git status"`
-    // yields a prefix that is not a prefix of the input. That is pre-existing
-    // (see "collapses line continuation before scanning" above) and is why no
-    // continuation appears in this list.
-    for (const cmd of [
-      "timeout 300 git status",
-      "timeout -k 5s 60 git status",
-      "CI=1 sudo timeout 30 git status",
-      "timeout --help",
-    ]) {
-      const prefix = extractCommandPrefix(cmd);
-      expect(cmd.startsWith(prefix)).toBe(true);
-      // What the parser calls the verb is exactly what sits after the prefix,
-      // so `prefix + rewritten-verb` recreates the command the model approved.
-      expect(cmd.slice(prefix.length).startsWith(parseBashCommand(cmd).verb)).toBe(
-        true,
-      );
-    }
-  });
-
-  test("collapses line continuation before scanning", () => {
-    // `\<LF>` becomes a single space — the resulting string has the env value
-    // followed by that injected space and the original space before `git`.
-    // Both spaces are preserved so a re-prepended prefix exactly recreates
-    // the boundary the parser saw (semantics-preserving).
-    expect(extractCommandPrefix("FOO=bar \\\ngit log")).toBe("FOO=bar  ");
+    expect(hasCompound("git fetch --grep='fix' && pwd")).toBe(true);
   });
 });
 
@@ -1049,8 +862,8 @@ describe("review #4: safeApply fail-open contract", () => {
     const adversarial = [
       "\u0000\u0001\u0002",
       String.fromCharCode(0xfffd).repeat(100),
-      "git log " + "\\\n".repeat(500),
-      'git log --grep="' + "\\".repeat(200),
+      "git fetch " + "\\\n".repeat(500),
+      'git fetch --grep="' + "\\".repeat(200),
       "(((((((((((((((((((((((((((",
       ")))))))))))))))))))))))))))",
       "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
@@ -1060,12 +873,12 @@ describe("review #4: safeApply fail-open contract", () => {
       expect(() => planBashFilter(input)).not.toThrow();
       const plan = planBashFilter(input);
       expect(plan).toBeDefined();
-      expect(typeof plan.effectiveCommand).toBe("string");
+      expect(typeof plan.command).toBe("string");
     }
   });
 
   test("applyBashFilterToStdout never throws and returns raw on adversarial input", () => {
-    const plan = planBashFilter("git log");
+    const plan = planBashFilter("git fetch");
     const adversarialOutput = "\u0000\uFFFD\n".repeat(1000);
     expect(() =>
       applyBashFilterToStdout(adversarialOutput, false, plan),
@@ -1074,7 +887,7 @@ describe("review #4: safeApply fail-open contract", () => {
 
   test("adversarial input never resolves to a real filter", () => {
     // Pin the fail-safe behavior: garbage in must never produce a filter that
-    // would then attempt to rewrite or transform stdout.
+    // would then attempt to transform stdout.
     const garbage = [
       "\u0000\u0001\u0002",
       String.fromCharCode(0xfffd).repeat(100),
@@ -1084,7 +897,6 @@ describe("review #4: safeApply fail-open contract", () => {
     for (const input of garbage) {
       const plan = planBashFilter(input);
       expect(plan.filter).toBeNull();
-      expect(plan.rewrite).toBeNull();
     }
   });
 });
@@ -1094,15 +906,13 @@ describe("convention compliance — round 5 fixes", () => {
     // verb === "" must short-circuit matching to avoid greedy user filters
     // accidentally matching the empty string.
     const plan = planBashFilter("FOO=bar");
-    expect(plan.effectiveCommand).toBe("FOO=bar");
+    expect(plan.command).toBe("FOO=bar");
     expect(plan.filter).toBeNull();
-    expect(plan.rewrite).toBeNull();
   });
 
   test("planBashFilter on env assignment with whitespace tail", () => {
     const plan = planBashFilter("FOO=bar   ");
     expect(plan.filter).toBeNull();
-    expect(plan.rewrite).toBeNull();
   });
 
   test("matchesAtomicCommand rejects empty-verb input even with greedy filter", () => {
@@ -1112,32 +922,22 @@ describe("convention compliance — round 5 fixes", () => {
       stripAnsi: true,
     };
     // Pure env: parseBashCommand strips it, leaving verb="".
-    // Without the verb==="" guard, /.*/ would match and the rewrite path
-    // would run on a no-op command.
+    // Without the verb==="" guard, /.*/ would match a no-op command.
     const plan = planBashFilter("FOO=bar");
     expect(plan.filter).toBeNull();
-    expect(plan.rewrite).toBeNull();
     // Direct API check too:
     // (we don't import matchesAtomicCommand directly; assert via planBashFilter)
     expect(greedy.matchCommand.test("")).toBe(true); // sanity: regex would match
   });
 
-  test("extractCommandPrefix on unclosed quote returns empty (fail-safe)", () => {
-    // findEnvAssignmentEnd returns -1 when quotes are unclosed; the loop
-    // breaks and the prefix collapses to empty — never corrupts the input.
-    expect(extractCommandPrefix('FOO="unclosed git log')).toBe("");
-    expect(extractCommandPrefix("FOO='unclosed git log")).toBe("");
-    expect(extractCommandPrefix("FOO=$(unclosed")).toBe("");
-  });
-
   test("splitTopLevelSegments bails on background &", () => {
     expect(splitTopLevelSegments("ls &")).toBeNull();
-    expect(splitTopLevelSegments("git log & pwd")).toBeNull();
+    expect(splitTopLevelSegments("git fetch & pwd")).toBeNull();
   });
 
   test("splitTopLevelSegments bails on single pipe |", () => {
     expect(splitTopLevelSegments("ls | wc")).toBeNull();
-    expect(splitTopLevelSegments("git log | grep foo")).toBeNull();
+    expect(splitTopLevelSegments("git fetch | grep foo")).toBeNull();
   });
 
   test("planBashFilter bypasses background and pipe (no filter applied)", () => {
@@ -1228,13 +1028,12 @@ describe("review #6: applyPipeline replace stage tracks content, not length", ()
     // wrapStdoutWithMarkers. Even if no other stage fires, the body must be
     // the redacted text, not the raw input.
     const plan = {
-      effectiveCommand: "git log",
+      command: "git fetch",
       filter: {
         name: "redact",
         matchCommand: /^git$/,
         replace: [{ pattern: /secret/g, replacement: "XXXXXX" }],
       } as FilterSpec,
-      rewrite: null,
     };
     const wrapped = applyBashFilterToStdout(
       "commit by secret user",
@@ -1261,22 +1060,6 @@ describe("review #6: applyPipeline replace stage tracks content, not length", ()
 // ===========================================================================
 // review #6 — extractCommandPrefix preserves leading whitespace
 // ===========================================================================
-
-describe("review #6: extractCommandPrefix preserves leading whitespace", () => {
-  test("leading whitespace before env is part of the prefix", () => {
-    // The previous implementation stripped the leading whitespace and
-    // returned only the env+sudo portion, so a rewrite of `  FOO=bar git log`
-    // would lose two leading spaces when re-prepended. While exotic, that
-    // changes the user-visible command. Whitespace is now retained verbatim.
-    expect(extractCommandPrefix("  FOO=bar git log")).toBe("  FOO=bar ");
-    expect(extractCommandPrefix("\tsudo git log")).toBe("\tsudo ");
-    expect(extractCommandPrefix("  git log")).toBe("  ");
-  });
-
-  test("plain leading whitespace returns just the whitespace", () => {
-    expect(extractCommandPrefix("   ls")).toBe("   ");
-  });
-});
 
 // ===========================================================================
 // review #6 — applyPipeline input-size cap

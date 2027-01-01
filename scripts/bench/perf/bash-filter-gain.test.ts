@@ -184,7 +184,6 @@ const showDiff = (name: string): void => {
     txt.split('\n').slice(0, n).join('\n')
 
   console.log(`\n=== ${s.filter} (${s.command}) ===`)
-  if (plan.rewrite) console.log(`rewrite: ${plan.rewrite.from} → ${plan.rewrite.to}`)
   console.log(
     `\n--- RAW (${raw.length.toLocaleString()} B, ~${tokens(raw).toLocaleString()} tok) ---`,
   )

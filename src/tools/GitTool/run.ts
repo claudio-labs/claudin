@@ -410,20 +410,13 @@ export async function runGitBatch(
     // parse — so it comes back as printed, like `full: true`.
     const raw = parsed.ok && parsed.raw
     // Tier B: keep the existing command-aware Bash filter, which already knows
-    // how to strip git noise and rewrite `git log` → `git log --oneline`.
-    // `callerBudgets`: everything below this line is GitTool budgeting the same
+    // how to strip git noise. `callerBudgets`: everything below this line is GitTool budgeting the same
     // text — `budgetFilteredOutput` strips our marker and applies the diff/log
     // budget, and `applyGitDelta` elides against what a previous read produced.
     // The Bash filter's job here is noise removal only; a destructive cut would
     // be spent twice and would leave the delta lane diffing text it never made.
-    const plan = planBashFilter(command, {
-      allowRewrite: !full,
-      callerBudgets: true,
-    })
-    const effectiveCommand =
-      opts.cwd === undefined
-        ? plan.effectiveCommand
-        : `cd ${quote([opts.cwd])} && ${plan.effectiveCommand}`
+    const plan = planBashFilter(command, { callerBudgets: true })
+    const effectiveCommand = opts.cwd === undefined ? command : `cd ${quote([opts.cwd])} && ${command}`
 
     let outcome: GitCommandOutcome
     let stopsBatch = false
@@ -472,10 +465,10 @@ export async function runGitBatch(
       // A stall is the one way a non-zero exit is NOT an error: the command was
       // stopped mid-poll, or reported pending checks. Its output still goes
       // through the summarizer, which is what collapses the stack of refreshes.
-      // A filter does not make one either: `run.code` is git's own status, and
-      // a stripped trailing `| tail -N` reports it too, where Bash reports the
-      // 0 the model's pipeline would have exited with — a git that failed is
-      // an error with its diagnosis, with or without a filter (census 12-18).
+      // A filter does not make one either: `run.code` is git's own status,
+      // where Bash reports the one the model's pipeline exited with — a git
+      // that failed is an error with its diagnosis, with or without a filter
+      // (census 12-18).
       // With git at 0, a non-zero exit is the last filter's: a grep that
       // matched nothing answers, whatever git did in front of it.
       const answer =
@@ -489,7 +482,7 @@ export async function runGitBatch(
       const isError = !stall && answer === null && (run.code !== 0 || run.interrupted)
       const filtered = full
         ? rawStdout
-        : applyBashFilterToStdout(rawStdout, isError, plan, run.code)
+        : applyBashFilterToStdout(rawStdout, isError, plan)
       // This branch IS the guarantee that errors are never budgeted and never
       // delta'd — both lanes are unreachable from a non-zero exit, an answer's
       // included.

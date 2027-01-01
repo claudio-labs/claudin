@@ -69,9 +69,8 @@ export function runFilter(
 ): string {
   const filter = getFilter(filterName);
   return applyBashFilterToStdout(raw, false, {
-    effectiveCommand: command,
+    command,
     filter,
-    rewrite: null,
   });
 }
 
@@ -104,7 +103,7 @@ export function runFilterBody(
  * plan may not claim a rewrite that did not happen.
  */
 export function runCompoundBody(command: string, raw: string): string {
-  const plan = planBashFilter(command, { allowRewrite: false });
+  const plan = planBashFilter(command);
   return stripWrapper(applyBashFilterToStdout(raw, false, plan));
 }
 

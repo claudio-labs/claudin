@@ -10,9 +10,3 @@ export interface MatchOutputRule {
   message: string;
   unless?: RegExp;
 }
-
-export interface RewriteContext {
-  command: string;
-  verb: string;
-  args: string[];
-}

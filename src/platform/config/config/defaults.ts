@@ -128,7 +128,6 @@ export const GLOBAL_CONFIG_KEYS = [
   'remoteDialogSeen',
   'knowledgeGraphEnabled',
   'bashOutputFilterEnabled',
-  'bashOutputFilterRewriteEnabled',
   'bashOutputFilterUserEnabled',
   'bashOutputFilterCapEnabled',
   'autoBackgroundAgentsEnabled',

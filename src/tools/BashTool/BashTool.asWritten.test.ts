@@ -136,16 +136,15 @@ describe('the command runs as the model wrote it', () => {
 
 describe('a failure the pipe hid is said', () => {
   test('by name, after what the command printed', async () => {
-    expect(await received(`sh -c 'echo "1 fail"; exit 3' 2>&1 | cat`)).toBe(
-      "1 fail\nExit code 3 from `sh -c 'echo \"1 fail\"; exit 3'`, behind the pipe.",
-    )
+    expect(await received(`sh -c 'echo "1 fail"; exit 3' 2>&1 | cat`)).toBe('1 fail\nExit code 3 from `sh -c`, behind the pipe.')
   }, T)
 
-  test('a long command by its start, on one line', async () => {
-    const shown = await received(`sh -c 'echo out\nexit 4\n${'# and a comment that goes on '.repeat(10)}' | cat`)
-    const said = shown.split('\n').at(-1)!
-    expect(said).toMatch(/^Exit code 4 from `sh -c 'echo out exit 4 # and .*…`, behind the pipe\.$/)
-    expect(said.length).toBeLessThan(140)
+  test('without what runs it, and a group or a loop as one', async () => {
+    const said = async (command: string): Promise<string> => (await received(command)).split('\n').at(-1)!
+    expect(await said(`CI=1 ${bin} ${join(dir, 'bin', 'make')} -j4 big 2>/dev/null | tail -1`)).toBe('Exit code 2 from `make -j4`, behind the pipe.')
+    expect(await said('(echo a; exit 4) | cat')).toBe('Exit code 4 from `( … )`, behind the pipe.')
+    expect(await said('{ echo a; (exit 5); } | cat')).toBe('Exit code 5 from `{ … }`, behind the pipe.')
+    expect(await said('for i in 1 2; do (exit 6); done | cat')).toBe('Exit code 6 from `… done`, behind the pipe.')
   }, T)
 
   test('control: nothing is said of a clean pipe, a search with no match or a reader that had enough', async () => {

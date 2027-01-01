@@ -1,8 +1,7 @@
 import { logForDebugging } from "src/shared/debug.js";
 import { isEnvTruthy } from "src/shared/envUtils.js";
 import { collapseDigitTemplates, collapseIdenticalRuns } from "src/tools/shared/outputFilter/Bash/collapse.js";
-import type { RewriteContext } from "src/tools/shared/outputFilter/types.js";
-import type { DroppedReducer, FilterSpec, KeepLines, PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js";
+import type { FilterSpec, KeepLines, PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js";
 import { errorWindowMask } from "src/tools/shared/outputFilter/Bash/cutShape.js";
 
 // ---------------------------------------------------------------------------
@@ -124,8 +123,7 @@ export const EXECUTION_PREFIXES: readonly {
   { name: "path", re: PATH_PREFIX_RE },
 ];
 // Bash treats `\<LF>` as line continuation (joins lines into a single command).
-// Used by `parseBashCommand` and `extractCommandPrefix` to collapse continuations
-// before tokenization. Module-level so it is compiled once.
+// Used by `parseBashCommand` to collapse continuations before tokenization.
 const LINE_CONTINUATION_RE = /\\\n/g;
 const WHITESPACE_RE = /\s+/;
 const DIGIT_TEMPLATE_RE = /\d+/g;
@@ -133,8 +131,7 @@ const DIGIT_TEMPLATE_RE = /\d+/g;
 /** Returns the offset where the actual command begins, after consuming — in any
  * interleaving — env assignments (`FOO=bar`), wrapper prefixes (`sudo`, `time`, …)
  * and runner prefixes (`npx`, `poetry run`, …). Single source of truth for
- * `parseBashCommand`, `extractCommandPrefix` and `canonicalizeForMatching`, so
- * stripping and prefix re-prepending (on rewrite) stay in lockstep. */
+ * `parseBashCommand` and `canonicalizeForMatching`. */
 export function consumeExecutionPrefix(s: string): number {
   let i = 0;
   for (;;) {
@@ -164,22 +161,18 @@ export function consumeExecutionPrefix(s: string): number {
 }
 
 /** Strips env assignments, leading prefixes (sudo, time, nice…) and runner prefixes
- * (npx, poetry run, pnpm dlx…) to extract the verb and args.
+ * (npx, poetry run, pnpm dlx…) to extract the command and its verb.
  *
  * Env stripping is quote-, escape-, and subshell-aware via `findEnvAssignmentEnd` so that
  * `FOO="a b" git status`, `FOO=$(date) git status`, `FOO=a\ b git status` all canonicalize
- * to `git status` (verb `git`, args `[status]`). Backslash-newline line continuations are
- * collapsed into a single space before tokenization so `git \<LF>status` parses as
- * verb `git`, args `[status]`.
+ * to `git status`. Backslash-newline line continuations are collapsed into a single space
+ * before tokenization so `git \<LF>status` parses as `git status`.
  */
-export function parseBashCommand(command: string): RewriteContext {
+export function parseBashCommand(command: string): { command: string; verb: string } {
   // Collapse `\<LF>` line continuations into a single space (bash semantics).
   const collapsed = command.replace(LINE_CONTINUATION_RE, " ");
   const trimmed = collapsed.slice(consumeExecutionPrefix(collapsed)).trim();
-  const parts = trimmed.split(WHITESPACE_RE);
-  const verb = parts[0] ?? "";
-  const args = parts.slice(1);
-  return { command: trimmed, verb, args };
+  return { command: trimmed, verb: trimmed.split(WHITESPACE_RE, 1)[0] ?? "" };
 }
 
 /** Returns the index immediately after an env assignment value (start of the next token), or -1
@@ -273,17 +266,6 @@ export function hasCompound(command: string): boolean {
   return segments === null || segments.length > 1;
 }
 
-/** Returns the env-assignment + leading-prefix + runner-prefix slice of a command
- * (e.g. `GIT_PAGER=cat sudo ` for `GIT_PAGER=cat sudo git log`, `poetry run ` for
- * `poetry run pytest`). Used by `maybeRewrite` to re-prepend the prefix onto the
- * rewritten verb so env overrides, `sudo` and runners are not silently dropped.
- * Shares `consumeExecutionPrefix` with `parseBashCommand` so the two stay in
- * lockstep. Always returns a string ending at a token boundary (or empty). */
-export function extractCommandPrefix(command: string): string {
-  const collapsed = command.replace(LINE_CONTINUATION_RE, " ");
-  return collapsed.slice(0, consumeExecutionPrefix(collapsed));
-}
-
 // ---------------------------------------------------------------------------
 // Command matching
 // ---------------------------------------------------------------------------
@@ -302,7 +284,7 @@ export function matchesAtomicCommand(
   const ctx = parseBashCommand(command);
   // No verb means no command to match — pure env assignment, blank, or
   // similar. A greedy user filter (`/.*/`) would otherwise match the empty
-  // string and try to rewrite a no-op.
+  // string.
   if (ctx.verb === "") return false;
   if (
     !filter.matchCommand.test(ctx.verb) &&
@@ -456,222 +438,6 @@ export function splitTopLevelSegments(command: string): string[] | null {
   return cleaned;
 }
 
-/**
- * `tail`/`cat` consume their entire stdin, so `BASE | tail -40` (or `| cat`) runs BASE
- * identically to BASE alone — the trailing pipe is a *manual* version of what the output
- * filter already does, only worse (a blind line cap can drop the failing line above it).
- *
- * `head` is deliberately excluded: it closes the pipe early (SIGPIPE), so stripping it would
- * turn an early-exit command (`grep -r`, `ls -R`, `find`) into a full scan — see plan D3.
- *
- * A "pure" reducer is `tail` with only count flags (`-N`, `-nN`, `-n N`, `-c N`) or bare `cat`
- * (no args). Anything else (`tail -f`, `tail file`, `cat -A`, `cat file`) disqualifies.
- */
-const PURE_TAIL_ARGS_RE = /^(?:-n\s*\d+|-\d+|-c\s*\d+)?$/;
-/** The line-count forms of the above: `-40`, `-n40`, `-n 40`. `-c N` counts
- * bytes, which we do not emulate. */
-const TAIL_LINE_COUNT_RE = /^(?:-n\s*|-)(\d+)$/;
-/** `tail` with no arguments keeps the last 10 lines. */
-const BARE_TAIL_LINES = 10;
-
-function isPureReducer(segment: string): boolean {
-  const trimmed = segment.trim();
-  const verb = trimmed.split(WHITESPACE_RE, 1)[0] ?? "";
-  const rest = trimmed.slice(verb.length).trim();
-  if (verb === "cat") return rest === "";
-  if (verb === "tail") return PURE_TAIL_ARGS_RE.test(rest);
-  return false;
-}
-
-/** How many lines the reducer would have let through, or null when it caps
- * nothing we can reproduce (`cat`, or `tail -c` counting bytes). Only ever
- * called on a segment `isPureReducer` accepted. */
-function reducerLineCap(segment: string): number | null {
-  const trimmed = segment.trim();
-  const verb = trimmed.split(WHITESPACE_RE, 1)[0] ?? "";
-  if (verb !== "tail") return null;
-  const rest = trimmed.slice(verb.length).trim();
-  if (rest === "") return BARE_TAIL_LINES;
-  const match = TAIL_LINE_COUNT_RE.exec(rest);
-  return match ? Number(match[1]) : null;
-}
-
-/**
- * Detects a command shaped exactly as `BASE | <pure reducer>` at the top level and returns
- * the command without the trailing reducer pipe plus what that reducer was, or `null`
- * otherwise. The caller needs the reducer back: dropping it changes both the exit status
- * of the pipeline and the number of lines the model asked for, and it has to make good on
- * each (see `exitCodeAfterRewrite` and the error path of `applyBashFilterToStdout`).
- *
- * Reuses the same quote-/escape-/redirection-aware scan as `splitTopLevelSegments` and bails
- * on every construct that function bails on. Unlike it, a *single* top-level `|` is captured
- * as a split point instead of aborting.
- *
- * ## Why a chain is allowed in front of it
- *
- * `&&`, `||`, `;` and newline START A NEW COMMAND rather than transforming output, and `|`
- * binds tighter than all of them — bash reads `a && b | tail -5` as `a && (b | tail -5)`.
- * So the reducer applies to the LAST command of the chain, and running `a && b` in its place
- * is the same execution. Refusing the whole shape (which is what this did until the chain
- * branches below were added) cost the registry every `cd X && CMD | tail -N`: the atomic
- * `CMD | tail -N` resolved to CMD's spec while the same command behind a `cd` resolved to
- * nothing, because `splitTopLevelSegments` bails on the `|` and this function bailed on the
- * `&&` — each refusing for the reason the other exists.
- *
- * A separator only counts while no pipe has been seen yet. Past one, the pipe was not the
- * trailing one (`a | tail -4 && b | tail -3`) and the shape is refused, as is a second pipe
- * inside the same command (`a | b | tail -5`). Background, subshells and the rest still
- * disqualify wherever they appear.
- *
- * That `pipeIndex >= 0` test in the three separator branches is DEFENCE IN DEPTH, not the
- * thing currently doing the work, and a test written against it passes with it deleted.
- * `reducer` is sliced to the END of the string, so a separator after the pipe always lands
- * inside the reducer text and `isPureReducer` rejects it — `tail -4 && b` is not `tail -4`.
- * It goes load-bearing the moment `isPureReducer` accepts anything laxer, which is exactly
- * the kind of change this file invites (`head` has been proposed for it more than once), so
- * the invariant stays local rather than borrowed from a function three screens away.
- *
- * The caller applies the returned `lines` cap to the output of the WHOLE chain, where the shell
- * applies it to the last command alone. The two agree while the steps before it print nothing,
- * as in `cd X &&`; `onlyLastStepPrints` tells, and `planBashFilter` asks it.
- *
- * `base` and `reducer` are sliced out of the ORIGINAL string rather than rebuilt from the
- * scanner's buffer: the buffer drops the backslash of an escaped character, so a rebuilt
- * `echo a\&b | tail -5` came back as `echo a&b` — which bash then reads as backgrounding
- * `echo a`, in a string this function's caller EXECUTES.
- */
-export function splitTrailingReducerPipe(
-  command: string,
-): { base: string; reducer: DroppedReducer } | null {
-  // Offset of the single top-level `|` inside the last command of the chain.
-  let pipeIndex = -1;
-  let buf = "";
-  let inSingle = false;
-  let inDouble = false;
-  for (let i = 0; i < command.length; i++) {
-    const c = command[i] ?? "";
-    const next = command[i + 1] ?? "";
-    if (inSingle) {
-      if (c === "'") inSingle = false;
-      buf += c;
-      continue;
-    }
-    if (inDouble) {
-      if (c === "\\" && next) {
-        buf += c + next;
-        i++;
-        continue;
-      }
-      if (c === '"') inDouble = false;
-      buf += c;
-      continue;
-    }
-    if (c === "'") {
-      inSingle = true;
-      buf += c;
-      continue;
-    }
-    if (c === '"') {
-      inDouble = true;
-      buf += c;
-      continue;
-    }
-    if (c === "\\" && next) {
-      if (next === "\n") {
-        i++;
-        continue;
-      }
-      buf += next;
-      i++;
-      continue;
-    }
-    // Same bail-outs as splitTopLevelSegments.
-    if (c === "`") return null;
-    if (c === "$" && next === "(") return null;
-    if ((c === "<" || c === ">") && next === "(") return null;
-    if (c === "<" && next === "<") return null;
-    if (c === "[" && next === "[") return null;
-    if (c === "(" && next === "(") return null;
-    if (c === "|" && next === "&") return null;
-    if (c === "|" && next === "|") {
-      if (pipeIndex >= 0) return null; // the pipe was not the trailing one
-      buf = "";
-      i++;
-      continue;
-    }
-    if (c === "|") {
-      // Top-level single pipe — the split point. A second one disqualifies.
-      if (pipeIndex >= 0) return null;
-      pipeIndex = i;
-      buf = "";
-      continue;
-    }
-    if (c === "&" && next === "&") {
-      if (pipeIndex >= 0) return null;
-      buf = "";
-      i++;
-      continue;
-    }
-    if (c === "&") {
-      const lastBufChar = buf.length > 0 ? buf[buf.length - 1] : "";
-      if (lastBufChar === ">" || next === ">") {
-        buf += c;
-        continue;
-      }
-      return null; // background
-    }
-    if (c === ";" || c === "\n") {
-      if (pipeIndex >= 0) return null;
-      buf = "";
-      continue;
-    }
-    buf += c;
-  }
-  if (inSingle || inDouble) return null;
-  if (pipeIndex < 0) return null; // need exactly one top-level pipe
-  const base = command.slice(0, pipeIndex).trim();
-  const reducer = command.slice(pipeIndex + 1).trim();
-  if (base === "" || reducer === "") return null;
-  if (!isPureReducer(reducer)) return null;
-  return { base, reducer: { text: reducer, lines: reducerLineCap(reducer) } };
-}
-
-/** A step that prints nothing: a move, a setting, an assignment. */
-const SILENT_STEP_RE = /^(?:(?:cd|export|set|source|\.|mkdir)\s|[A-Za-z_]\w*=\S*$)/;
-
-/**
- * Whether all the output of a chain is its last step's. Until 2026-12-31 a stripped `| tail -N`
- * cut the output of every step: `grep '^DONE' log; grep -o '[0-9]*%' log | tail -1` came back
- * without its DONE line, and nothing said so.
- */
-export function onlyLastStepPrints(command: string): boolean {
-  const steps = splitTopLevelSegments(command);
-  return steps !== null && steps.slice(0, -1).every((step) => SILENT_STEP_RE.test(step.trim()));
-}
-
-// ---------------------------------------------------------------------------
-// Rewrite
-// ---------------------------------------------------------------------------
-
-/** Invokes the filter's `rewriteCommand` and returns the rewrite pair, or null if unchanged / not applicable.
- *
- * Re-prepends any env-assignment / leading-prefix (sudo, time, …) that `parseBashCommand`
- * stripped before passing the command to the filter, so a rewrite like `git log` →
- * `git log --oneline` does not silently drop a user-supplied `GIT_PAGER=cat` or `sudo`.
- * Identity is checked against the canonicalized command (the form the filter sees), so a
- * filter returning its input unchanged correctly produces no marker. */
-export function maybeRewrite(
-  filter: FilterSpec,
-  command: string,
-): { rewritten: string; original: string } | null {
-  if (!filter.rewriteCommand) return null;
-  const ctx = parseBashCommand(command);
-  const rewritten = filter.rewriteCommand(ctx);
-  if (!rewritten || rewritten === ctx.command) return null;
-  const prefix = extractCommandPrefix(command);
-  return { rewritten: prefix + rewritten, original: command };
-}
-
 // ---------------------------------------------------------------------------
 // Pipeline stages
 // ---------------------------------------------------------------------------
@@ -759,25 +525,17 @@ const PIPELINE_INPUT_MAX_BYTES = 8 * 1024 * 1024;
  * `allowShortCircuit: false` skips the matchOutput stage — used for compound commands,
  * where the output interleaves several commands and a single-command sentinel
  * ("✓ already up to date") would swallow the other segments' output.
- *
- * `capLines` is the line cap of a reducer the plan stripped (`BASE | tail -N` → `BASE`).
- * It is the last cut, on what the filter selected: stripping the pipe is only defensible
- * because the filter trims better than a blind line count, and when the filter turns
- * out to trim nothing — a `make` failure has no `Entering directory` noise to strip —
- * the model would otherwise receive the whole output in place of the N lines it asked
- * for. Measured on a failing `make lint 2>&1 | tail -5`: 14 lines back, 0 stages applied. */
+ */
 export function applyPipeline(
   filter: FilterSpec,
   raw: string,
   opts?: {
     allowShortCircuit?: boolean;
-    capLines?: number | null;
     allowRenderBody?: boolean;
   },
 ): PipelineResult {
   const allowShortCircuit = opts?.allowShortCircuit ?? true;
   const allowRenderBody = opts?.allowRenderBody ?? true;
-  const capLines = opts?.capLines ?? null;
   if (raw.length > PIPELINE_INPUT_MAX_BYTES) {
     debug("input exceeds cap, bypassing pipeline", {
       length: raw.length,
@@ -984,22 +742,6 @@ export function applyPipeline(
           ...tailPart,
         ];
         applied.push("headTailLines");
-      }
-    }
-
-    // 11b. The stripped reducer's own cap, applied to whatever survived above.
-    // A short-circuited body never reaches here, and it is two lines at most
-    // (the sentinel and a runner's summary), so the cap could barely bite it.
-    if (capLines !== null) {
-      // `tail -N` counts newline-terminated lines, so the empty element a
-      // trailing newline leaves behind is not one of them — counting it cost a
-      // line (a `| tail -5` came back with 4) the first time this shipped.
-      const trailingBlank = lines.at(-1) === "";
-      const content = trailingBlank ? lines.slice(0, -1) : lines;
-      if (content.length > capLines) {
-        const kept = content.slice(-capLines);
-        lines = trailingBlank ? [...kept, ""] : kept;
-        applied.push(`reducerCap:${capLines}`);
       }
     }
 

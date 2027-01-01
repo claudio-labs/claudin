@@ -1,9 +1,8 @@
 // Census 12-18, §8b and the decision that git's own failure is an error with
 // or without a filter. `git log … nosuchref 2>&1 | head -2` exited with head's
 // 0, so the `fatal:` line came back as a successful read (mac fc03c313; 6
-// such `git … | filter` calls in the window). And a trailing `| tail -N` the
-// Bash filter strips (run.ts:442, exitCodeAfterRewrite) reported 0 for a git
-// that exited 128. Through runGitBatch, the runner every Git tool call goes
+// such `git … | filter` calls in the window), and a trailing `| tail -N`
+// reported 0 for a git that exited 128. Through runGitBatch, the runner every Git tool call goes
 // through, in a throwaway repository. Red until run.ts reads git's own status.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'child_process'
