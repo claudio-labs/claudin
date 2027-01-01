@@ -18,9 +18,8 @@
  * cap off the tool-result summarizer cut them past 8k, and after either the
  * model fetched the same files again with Read. With both cutters off the
  * session cost 33% less (ranges separated, N=5) and the first edit came two
- * calls sooner. This is the one predicate both cutters answer to: the filter
- * returns such a read in `<bash-output-read>` (`index.ts`), which the
- * summarizer stands aside for.
+ * calls sooner. The summarizer no longer cuts Bash, and this predicate is what
+ * the filter's own cut answers to (`index.ts`).
  *
  * ## What counts
  *

@@ -470,12 +470,14 @@ function omitMarker(cut: readonly string[], keep: KeepLines | null): string {
  * windows `errors` marks, left in place. Each run of cut lines becomes one
  * marker, and a run of one line stays as it was, since the marker would be no
  * shorter. `keep` spares nothing when it would spare more than its `max`; null
- * when nothing is spared at all, which leaves the plain cut.
+ * when nothing is spared at all, which leaves the plain cut. `where` goes on the
+ * first marker.
  */
 function spareMiddle(
   middle: readonly string[],
   keep: KeepLines | null,
   errors: readonly boolean[] | null,
+  where: string,
 ): { lines: string[]; cut: number } | null {
   const byKeep = keep ? middle.map((line) => keep.test(line)) : [];
   const kept = byKeep.filter(Boolean).length;
@@ -488,7 +490,7 @@ function spareMiddle(
   const flush = (): void => {
     if (run.length === 1) out.push(run[0]!);
     else if (run.length > 1) {
-      out.push(omitMarker(run, keep));
+      out.push(omitMarker(run, keep) + (cut === 0 ? where : ""));
       cut += run.length;
     }
     run = [];
@@ -507,7 +509,7 @@ function spareMiddle(
 
 /** Counts lines for the marker's `lines="body/original"` evidence. Empty → 0; a single
  * trailing newline is not counted as an extra line so counts match what a human would say. */
-function countLines(text: string): number {
+export function countLines(text: string): number {
   if (text === "") return 0;
   const trimmed = text.endsWith("\n") ? text.slice(0, -1) : text;
   return trimmed.split("\n").length;
@@ -529,9 +531,14 @@ const PIPELINE_INPUT_MAX_BYTES = 8 * 1024 * 1024;
 export function applyPipeline(
   filter: FilterSpec,
   raw: string,
-  opts?: { allowShortCircuit?: boolean },
+  opts?: {
+    allowShortCircuit?: boolean;
+    /** Where the output is saved, before any of this, and its line count: what a cut names. */
+    whole?: { path: string; lines: number };
+  },
 ): PipelineResult {
   const allowShortCircuit = opts?.allowShortCircuit ?? true;
+  const where = opts?.whole ? ` (all ${opts.whole.lines} in ${opts.whole.path})` : "";
   if (raw.length > PIPELINE_INPUT_MAX_BYTES) {
     debug("input exceeds cap, bypassing pipeline", {
       length: raw.length,
@@ -699,12 +706,12 @@ export function applyPipeline(
         const errors = filter.spareErrors ? errorWindowMask(lines).slice(head, lines.length - tail) : null;
         const spared =
           filter.keepLines || errors
-            ? spareMiddle(lines.slice(head, lines.length - tail), filter.keepLines ?? null, errors)
+            ? spareMiddle(lines.slice(head, lines.length - tail), filter.keepLines ?? null, errors, where)
             : null;
         if (spared === null) {
           lines = [
             ...headPart,
-            omitMarker(lines.slice(head, lines.length - tail), filter.keepLines ?? null),
+            omitMarker(lines.slice(head, lines.length - tail), filter.keepLines ?? null) + where,
             ...tailPart,
           ];
           applied.push("maxLines");
@@ -723,7 +730,7 @@ export function applyPipeline(
         const tailPart = tail > 0 ? lines.slice(-tail) : [];
         lines = [
           ...headPart,
-          HEAD_TAIL_OMIT_MARKER.replace("N", String(omitted)),
+          HEAD_TAIL_OMIT_MARKER.replace("N", String(omitted)) + where,
           ...tailPart,
         ];
         applied.push("headTailLines");

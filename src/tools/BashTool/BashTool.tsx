@@ -40,7 +40,7 @@ import { parseSedEditCommand } from 'src/tools/BashTool/sedEditParser.js';
 import { shouldUseSandbox } from 'src/tools/BashTool/shouldUseSandbox.js';
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js';
 import { BackgroundHint, renderToolResultMessage, renderToolUseErrorMessage, renderToolUseMessage, renderToolUseProgressMessage, renderToolUseQueuedMessage } from 'src/tools/BashTool/UI.js';
-import { isImageOutput, resizeShellImageOutput, stripEmptyLines } from 'src/tools/BashTool/utils.js';
+import { isImageOutput, resizeShellImageOutput } from 'src/tools/BashTool/utils.js';
 import { settleShellCwd } from 'src/tools/shared/settleShellCwd.js';
 import { mapShellResultToToolResultBlockParam, pageFailedShellRun, saveSpilledRun } from 'src/tools/shellToolResultMappers.js';
 import { applyBashOutputFilter, runShellCommand, shouldFilterOutput } from 'src/tools/BashTool/runShellCommand.js';
@@ -389,7 +389,7 @@ export const BashTool = buildTool({
       // Filter last, with the semantic verdict folded in: output that either
       // the exit code or the interpreter deems an error skips the pipeline
       // (errors are sacred).
-      result = applyBashOutputFilter(result, input.command, filterPlan, isError);
+      result = await applyBashOutputFilter(result, input.command, filterPlan, isError, toolUseContext.toolUseId);
 
       stdoutAccumulator.append((result.stdout || '').trimEnd() + EOL);
       if (interpretationResult.isError && !isInterrupt) {
@@ -449,7 +449,8 @@ export const BashTool = buildTool({
 
     // Log code indexing tool usage
     const codeIndexingTool = detectCodeIndexingFromCommand(input.command);
-    let strippedStdout = stripEmptyLines(stdout);
+    // Blank lines at its start are the filter's to drop: a file's count.
+    let strippedStdout = stdout.trimEnd();
 
     // Claude Code hints protocol: CLIs/SDKs gated on CLAUDECODE=1 emit a
     // `<claude-code-hint />` tag to stderr (merged into stdout here). Strip

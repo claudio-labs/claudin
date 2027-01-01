@@ -229,7 +229,7 @@ describe("where the noise is dropped", () => {
   });
 
   test("not a file the model asked to read", () => {
-    expect(run("cat fetch.log", `${CHECKOUT}\n`)).toBe(`<bash-output-read>${CHECKOUT}\n</bash-output-read>`);
+    expect(run("cat fetch.log", `${CHECKOUT}\n`)).toBe(`${CHECKOUT}\n`);
   });
 
   test("a diff the model asked to read too, as no file is shown by it", () => {

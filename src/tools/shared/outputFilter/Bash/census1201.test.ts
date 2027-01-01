@@ -82,14 +82,14 @@ describe("F2 the read lane refuses a plain read over one extra segment", () => {
     ["bounded ls", "ls -la src/providers/ | head -40; sed -n 1,60p src/providers/presets/providerConfig.ts", lsRows + prose(60, "line")],
   ];
 
-  test.each(refused)("census 12-01 F2 (%s): `%s` comes back whole in <bash-output-read>", (_label, cmd, raw) => {
+  test.each(refused)("census 12-01 F2 (%s): `%s` comes back whole", (_label, cmd, raw) => {
     expect(isModelDirectedRead(cmd)).toBe(true);
-    expect(run(cmd, raw)).toBe(`<bash-output-read>${raw}</bash-output-read>`);
+    expect(run(cmd, raw)).toBe(raw);
   });
 
   test("F2 control: the same read without the extra segment comes back whole", () => {
     const raw = prose(200);
-    expect(run("cat .claudin/rules/testing.md | head -200", raw)).toBe(`<bash-output-read>${raw}</bash-output-read>`);
+    expect(run("cat .claudin/rules/testing.md | head -200", raw)).toBe(raw);
   });
 });
 

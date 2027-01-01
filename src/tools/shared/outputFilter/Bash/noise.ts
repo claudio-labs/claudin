@@ -55,6 +55,14 @@ const LISTEN_HINT_RE =
   /^hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:\n +(gh event listen [^\n]+)\n(?: +- [^\n]*\n)*? +- See `gh event listen --help` for other event types\.$/gm;
 const LISTEN_HINT = "hint: to wait for this pull request instead of polling: $1 (details in its --help)";
 
+/** Blank lines ahead of the first word. A read keeps its own: they count towards the number of every line after. */
+const LEADING_BLANK_LINES_RE = /^(?:[^\S\n]*\n)+/;
+
 export function dropNoise(text: string): string {
-  return text.split("\n").map(dropOvertakenCounts).join("\n").replace(LISTEN_HINT_RE, LISTEN_HINT);
+  return text
+    .replace(LEADING_BLANK_LINES_RE, "")
+    .split("\n")
+    .map(dropOvertakenCounts)
+    .join("\n")
+    .replace(LISTEN_HINT_RE, LISTEN_HINT);
 }

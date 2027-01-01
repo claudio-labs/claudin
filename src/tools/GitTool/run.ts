@@ -155,15 +155,12 @@ export type RunGitBatchOptions = {
 /**
  * Run the summarizers over the filtered output.
  *
- * The filter wraps its result in `<bash-output-filtered …>` markers, glued to
- * the first line, and every summarizer here parses a line-anchored format. That
- * one line was enough to make a wide diff lose its FIRST file from the stat
- * table, silently — a stat table that lies is worse than no summary. So parse
- * the bare body.
- *
- * When the summarizer declines, the marker-wrapped text is what goes back, not
- * the bare body: the markers are how the model learns the filter already
- * trimmed this output, and dropping them would invite a `| head` on top.
+ * What a filter of the user's own left comes in a `<bash-output-filtered …>`
+ * tag glued to the first line, and every summarizer here parses a line-anchored
+ * format. That one line was enough to make a wide diff lose its FIRST file from
+ * the stat table, silently — a stat table that lies is worse than no summary.
+ * So parse the bare body. When the summarizer declines, the tagged text is what
+ * goes back, so the model still learns that a filter trimmed it.
  */
 function budgetFilteredOutput(command: string, filtered: string): string {
   const body = stripOutputMarkers(filtered)

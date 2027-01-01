@@ -14,6 +14,7 @@ import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js'
 import type { AppState } from 'src/terminal/state/AppStateStore.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
+import { stripOutputMarkers } from 'src/tools/shared/outputFilter/Bash/markers.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 
 const T = 30_000
@@ -151,6 +152,17 @@ describe('a failure the pipe hid is said', () => {
     expect(await received('echo a | cat')).toBe('a')
     expect(await received("printf 'a\\n' | grep zz | wc -l | tr -d ' '")).toBe('0')
     expect(await received('yes | head -1')).toBe('y')
+  }, T)
+})
+
+describe('blank lines at the start', () => {
+  test('control: of a slice of a file stay, since they number the lines after them', async () => {
+    writeFileSync(join(dir, 'slice.txt'), 'one\n\n\nfour\nfive\n')
+    expect(stripOutputMarkers(await received(`sed -n 2,5p ${join(dir, 'slice.txt')}`))).toStartWith('\n\nfour\nfive')
+  }, T)
+
+  test('control: of any other output go', async () => {
+    expect(await received("sh -c 'echo; echo; echo done'")).toBe('done')
   }, T)
 })
 

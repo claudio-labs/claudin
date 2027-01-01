@@ -209,13 +209,6 @@ describe("grouping and the cut", () => {
     expect(run(files, "git ls-files docs | sort")).toBe(files);
   });
 
-  test("the marker counts the lines the command printed, not the headers", () => {
-    const body = Array.from({ length: 40 }, (_, i) => `src/tools/file${Math.floor(i / 4)}.ts:${i + 1}:match ${i}`).join("\n");
-    const out = applyBashFilterToStdout(body, false, planBashFilter("grep -rn match src | sort"));
-    expect(out).toStartWith('<bash-output-filtered lines="40/40"');
-    expect(out.match(/^--- .* ---$|(?<=>)--- .* ---$/gm)).toHaveLength(10);
-  });
-
   test("an error among the matches keeps its window, and the lines around it their files", () => {
     const said = "(eval):1: command not found: gsed";
     const body = [...MATCHES.slice(0, 150), said, ...MATCHES.slice(150)];
@@ -258,8 +251,8 @@ describe("grouping and the reads that come back whole", () => {
 
   test("a search of named files is grouped, with every line of it", () => {
     const out = run("cd sub && grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; echo done", `${HITS}done\n`);
-    expect(out).toStartWith("<bash-output-read>--- src/tools/file0.ts ---\n1:match 0\n");
-    expect(ungroup(stripOutputMarkers(out))).toEqual(`${HITS}done\n`.split("\n"));
+    expect(out).toStartWith("--- src/tools/file0.ts ---\n1:match 0\n");
+    expect(ungroup(out)).toEqual(`${HITS}done\n`.split("\n"));
   });
 
   // The model edits from these bytes, and the read credit looks for them.
@@ -271,8 +264,8 @@ describe("grouping and the reads that come back whole", () => {
   });
 
   test("a file is never touched, not even one that holds match lines", () => {
-    expect(run("cat notes/hits.md", HITS)).toBe(`<bash-output-read>${HITS}</bash-output-read>`);
+    expect(run("cat notes/hits.md", HITS)).toBe(HITS);
     const both = "grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; sed -n 1,120p notes/hits.md";
-    expect(run(both, HITS + HITS)).toBe(`<bash-output-read>${HITS}${HITS}</bash-output-read>`);
+    expect(run(both, HITS + HITS)).toBe(`${HITS}${HITS}`);
   });
 });

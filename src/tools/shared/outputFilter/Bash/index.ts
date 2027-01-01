@@ -2,12 +2,8 @@ import { ClaudeError } from "src/shared/errors.js";
 import { isEnvDefinedFalsy } from "src/shared/envUtils.js";
 import { logError } from "src/shared/log.js";
 import { writeOutShortVariables } from "src/platform/bash/shortVariables.js";
-import {
-  ALREADY_WRAPPED_RE,
-  wrapFileRead,
-  wrapStdoutWithMarkers,
-} from "src/tools/shared/outputFilter/Bash/markers.js";
-import { applyPipeline, hasCompound } from "src/tools/shared/outputFilter/Bash/pipeline.js";
+import { ALREADY_WRAPPED_RE, wrapStdoutWithMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
+import { applyPipeline, countLines, hasCompound } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import {
   ERROR_FLOOR,
   isCappableBody,
@@ -181,31 +177,38 @@ export function planBashFilter(command: string, opts?: { callerBudgets?: boolean
   );
 }
 
-/** Applies the filter pipeline to raw stdout and wraps the result with markers. Returns raw stdout unchanged on empty output, already-wrapped input, or when the pipeline applied nothing. Fail-open: any exception returns `rawStdout`.
+/** What the model gets for a run, and whether the middle of it was cut out. */
+export type FilteredOutput = { readonly text: string; readonly cut: boolean };
+
+/**
+ * What the model gets for `rawStdout`: the output as printed, less what says
+ * nothing of the run (`noise.ts`, `progress.ts`, `floor.ts`), and cut in the
+ * middle when it is long. The only thing that tells of it is the marker where
+ * lines were cut, which names the file that has all of them when the caller
+ * saved one (`savedIn`). A filter of the user's own can do anything to the
+ * output, so what it leaves comes in a tag that says so.
  *
- * The pipeline runs with or without a filter of the user's: `withGenericFloor`
- * supplies the stages that do not depend on knowing the command (`floor.ts`),
- * which is what reaches a pipe or a chain — 93% of the recorded output. */
-export function applyBashFilterToStdout(rawStdout: string, isError: boolean, plan: FilterPlan): string {
+ * Fail-open: any exception returns `rawStdout`.
+ */
+export function filterBashOutput(
+  rawStdout: string,
+  isError: boolean,
+  plan: FilterPlan,
+  savedIn?: string,
+): FilteredOutput {
+  const whole = (text: string): FilteredOutput => ({ text, cut: false });
   return safeApply(
-    "applyBashFilterToStdout",
+    "filterBashOutput",
     () => {
-      // Empty output — no marker
-      if (rawStdout === "") return "";
-      // Error output must NOT be marker-wrapped: this string is what the error
-      // renderers print to the user verbatim, so the tag and its escaped
-      // attributes would end up on screen.
-      //
-      // But it is worth filtering: failing builds and test runs are 2.2% of
-      // recorded Bash characters and they are the output most likely to repeat
-      // a line hundreds of times. What runs is ERROR_FLOOR — not the user's
+      if (rawStdout === "") return whole("");
+      // A failing build or test run is the output most likely to repeat a line
+      // hundreds of times, and what runs on it is ERROR_FLOOR — not the user's
       // filter, and not even the ordinary floor; see its doc comment for why
-      // colour survives here and nothing lossier does.
-      if (isError) return applyPipeline(ERROR_FLOOR, rawStdout).body;
+      // colour survives here and nothing lossier does. The error renderers
+      // print this string to the user verbatim, so it never has a tag.
+      if (isError) return whole(applyPipeline(ERROR_FLOOR, rawStdout).body);
       // Already wrapped — don't double-wrap
-      if (ALREADY_WRAPPED_RE.test(rawStdout)) {
-        return rawStdout;
-      }
+      if (ALREADY_WRAPPED_RE.test(rawStdout)) return whole(rawStdout);
       // A read the lane leaves whole goes back as the command printed it. No
       // floor stage may touch it — not only the cap: `collapseRuns` folds a
       // run of blank lines and repeats an identical line as `line (×N)`,
@@ -215,20 +218,29 @@ export function applyBashFilterToStdout(rawStdout: string, isError: boolean, pla
       //
       // Matches alone are no file's text, and grouping them loses no line.
       const read = uncutRead(rawStdout, plan);
-      if (read === "files" || read === "diff") return wrapFileRead(rawStdout);
-      if (read === "matches") return wrapFileRead(groupMatchLines(rawStdout) ?? rawStdout);
+      if (read === "files" || read === "diff") return whole(rawStdout);
+      if (read === "matches") return whole(groupMatchLines(rawStdout) ?? rawStdout);
 
       // Ahead of the pipeline rather than a stage of it: from here on the
-      // output is what is left, for the cut, for the marker's line counts and
-      // for the size the marker is weighed against.
+      // output is what is left, for the size of the cut and for the line counts
+      // in the tag of a user's filter.
       const printed = dropNoise(rawStdout);
       // The user's filter for a command says all there is to say about it.
       const stdout = plan.filter ? printed : dropProgress(printed, plan.command);
       const result = applyPipeline(withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)), stdout, {
         allowShortCircuit: !plan.isCompound,
+        ...(savedIn !== undefined && { whole: { path: savedIn, lines: countLines(rawStdout) } }),
       });
-      return wrapStdoutWithMarkers(stdout, result);
+      const cut = result.applied.includes("maxLines") || result.applied.includes("headTailLines");
+      if (plan.filter) return { text: wrapStdoutWithMarkers(stdout, result), cut };
+      // Two short lines folded into `x (×2)` are longer than they were.
+      return { text: result.body.length < stdout.length ? result.body : stdout, cut };
     },
-    rawStdout,
+    whole(rawStdout),
   );
+}
+
+/** `filterBashOutput` for a caller whose output is never cut here (`callerBudgets`). */
+export function applyBashFilterToStdout(rawStdout: string, isError: boolean, plan: FilterPlan): string {
+  return filterBashOutput(rawStdout, isError, plan).text;
 }

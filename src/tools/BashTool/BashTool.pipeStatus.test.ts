@@ -145,7 +145,7 @@ describe('census 12-31: a `| tail` on the last step of a chain', () => {
       const log = join(dir, 'run.log')
       writeFileSync(log, 'DONE 3 failed\n97%\n98%\n')
       const found = await call(`grep '^DONE' ${log}; grep '%' ${log} | tail -1`)
-      expect(found.stdout).toContain('DONE 3 failed\n98%\n')
+      expect(found.stdout.trim()).toBe('DONE 3 failed\n98%')
       expect(found.hiddenExit).toBeUndefined()
 
       const failing = `grep '%' ${join(dir, 'missing.log')} | tail -1`

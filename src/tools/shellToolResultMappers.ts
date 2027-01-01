@@ -67,8 +67,9 @@ export type ShellToolResultData = {
 }
 
 /**
- * Strip leading blank lines and trailing whitespace. Exported for the persisted
- * -output path, which previews the trimmed text rather than the raw capture.
+ * Strip leading blank lines and trailing whitespace, for a tool that shows no
+ * file this way. Bash leaves its leading ones to the output filter, which knows
+ * a read, whose blank lines count, from any other output.
  */
 export function trimShellStdout(stdout: string): string {
   if (!stdout) return ''
@@ -184,12 +185,11 @@ export function mapShellResultToToolResultBlockParam(
     if (block) return block
   }
 
-  const trimmed = trimShellStdout(normalizedStdout)
   const errorMessage = buildShellErrorMessage(normalizedStderr, data.interrupted)
   const backgroundInfo = buildShellBackgroundInfo(data)
   const after = [pipedFailureNote(data), data.readNote, errorMessage, backgroundInfo, data.leftoverNote].filter(Boolean)
 
-  let processedStdout = trimmed
+  let processedStdout = normalizedStdout.trimEnd()
   if (data.persistedOutputPath) {
     // A run too large for its result saved its output whole: page it, leaving
     // room for the lines after the page.

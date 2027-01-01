@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   stripOutputMarkers,
-  wrapFileRead,
   wrapStdoutWithMarkers,
 } from "src/tools/shared/outputFilter/Bash/markers.js";
 import type { PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js";
@@ -63,22 +62,6 @@ describe("wrapStdoutWithMarkers", () => {
   // never runs twice over its own read, so raw output that opens with the tag
   // is a file holding it — a saved tool result the model cats — and it is cut
   // and marked like any other output.
-  test("keeps the cut of output that merely opens with the read tag, and marks it", () => {
-    const lines = Array.from({ length: 40 }, (_, i) => `line ${i} of a saved read`);
-    const raw = `<bash-output-read>${lines.join("\n")}</bash-output-read>`;
-    const body = raw.split("\n").slice(0, 8).join("\n");
-    const pipelineResult: PipelineResult = {
-      body,
-      applied: ["cap"],
-      shortCircuited: false,
-      reductionPct: 80,
-      originalLines: 40,
-      bodyLines: 8,
-    };
-    expect(wrapStdoutWithMarkers(raw, pipelineResult)).toBe(
-      `<bash-output-filtered lines="8/40" reduction="80%">${body}</bash-output-filtered>`,
-    );
-  });
 
   // A filter that trimmed less than the wrapper costs has nothing worth
   // disclosing: the tag exists to tell the model the output was ALREADY trimmed
@@ -160,11 +143,10 @@ describe("stripOutputMarkers", () => {
     expect(stripOutputMarkers(wrapped)).toBe("[d] .");
   });
 
-  // The TUI shows the read, and the read credit matches files against it.
+  // Every read had one until 2027-01-02.
   test("unwraps a bash-output-read wrapper to the bytes it holds", () => {
     const body = "=== src/a.ts\nimport os\n\n\ndef a():\n    return 1\n";
-    expect(stripOutputMarkers(wrapFileRead(body))).toBe(body);
-    expect(wrapFileRead(body)).toBe(`<bash-output-read>${body}</bash-output-read>`);
+    expect(stripOutputMarkers(`<bash-output-read>${body}</bash-output-read>`)).toBe(body);
   });
 
   test("passes through output that has no wrapper", () => {

@@ -86,7 +86,7 @@ describe("a read that names its directory in a variable comes back whole", () =>
     ["cd into it", "W=/tmp/x; cd $W && cat a.log"],
     ["one built from another", 'S=/tmp/x; W=$S/repo; ls $S; cat "$W/a.log"'],
   ])("census 12-31: %s", (_, command) => {
-    expect(run(command, FILE)).toBe(`<bash-output-read>${FILE}</bash-output-read>`);
+    expect(run(command, FILE)).toBe(FILE);
   });
 
   test("census 12-31: past the lane's size, its files are known by their paths, for the whole ones that fit to stay", () => {
@@ -96,7 +96,7 @@ describe("a read that names its directory in a variable comes back whole", () =>
 
   test("control: the same read by its path, and one with a bound, already do", () => {
     for (const command of ["cat /tmp/x/a.log", "S=/tmp/x; sed -n 1,400p $S/a.log", "S=/tmp/x\ngrep -n row $S/a.log $S/b.log | head -400"]) {
-      expect(run(command, FILE)).toBe(`<bash-output-read>${FILE}</bash-output-read>`);
+      expect(run(command, FILE)).toBe(FILE);
     }
   });
 
