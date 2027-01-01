@@ -63,6 +63,8 @@ If `~/.claude/` exists and `~/.claudin/` does not, the first `/provider` invocat
 - Three settings keys — `providerProfiles`, `activeProviderProfileId` and `customApiKeyResponses` (the record of which API keys you already approved)
 - The legacy global `~/.claude.json`, which holds the OAuth account identity
 
+On macOS Claude Code keeps its login in the Keychain, not in that file, and it stays there: sign in to Claudin with `/provider`. Each program has its own login, so signing in or out of one does not touch the other.
+
 Everything else — `CLAUDE.md`, skills, agents, slash commands, plugins, MCP servers, keybindings, theme and the rest of your settings — is left in `~/.claude/` for `/import` to pick up. See [Importing From Another Agent](#importing-from-another-agent) below; it reads Claude Code too, so a full move is this migration followed by one `/import`.
 
 The migration **copies** rather than moves — `~/.claude/` is left untouched. It is idempotent: running it again does not duplicate anything.
@@ -130,7 +132,7 @@ Switch between profiles at any time inside the REPL with `/provider`. The change
 
 The `anthropic` preset offers two paths:
 
-1. **Sign in with web** — embeds the OAuth flow in `/provider`. Tokens are written to `~/.claudin/.credentials.json`.
+1. **Sign in with web** — embeds the OAuth flow in `/provider`. Tokens are kept in the macOS Keychain (`Claudin-credentials`), the Linux keyring or a file encrypted for your Windows user, and in `~/.claudin/.credentials.json` when none of those is available.
 2. **API key** — paste your API key directly; saved on the profile.
 
 Both paths produce a profile that is interchangeable with the rest of the REPL.

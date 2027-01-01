@@ -13,8 +13,8 @@ import { homedir } from 'os'
 import { join, relative } from 'path'
 
 import {
-  CREDENTIALS_SERVICE_SUFFIX,
-  getSecureStorageServiceName,
+  getClaudeCodeKeychainItem,
+  getOwnKeychainItem,
 } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
 import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
 
@@ -46,7 +46,8 @@ describe('CLAUDIN_CONFIG_DIR is put back', () => {
   })
 })
 
-test("a test run is off the developer's config dir and the Keychain item of their logins", () => {
+test("a test run is off the developer's config dir and the Keychain items of their logins", () => {
   expect(getClaudinConfigHomeDir()).not.toBe(join(homedir(), '.claudin'))
-  expect(getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX)).not.toBe('Claude Code-credentials')
+  expect(getOwnKeychainItem()).not.toBe('Claudin-credentials')
+  expect(getClaudeCodeKeychainItem()).not.toBe('Claude Code-credentials')
 })

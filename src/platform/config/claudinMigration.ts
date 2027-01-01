@@ -59,7 +59,14 @@ function copyCredentialsIfNeeded(
 ): number {
   const src = join(legacyDir, '.credentials.json')
   const dst = join(newDir, '.credentials.json')
-  if (!existsSync(src)) return 0
+  if (!existsSync(src)) {
+    // On macOS that login is in the Keychain. It is not copied from there: two
+    // programs on one refresh token sign each other out.
+    if (process.platform === 'darwin') {
+      warnings.push("Claude Code's login is in the Keychain and was not copied — sign in with /provider")
+    }
+    return 0
+  }
   try {
     if (existsSync(dst)) {
       const srcRaw = readFileSync(src)

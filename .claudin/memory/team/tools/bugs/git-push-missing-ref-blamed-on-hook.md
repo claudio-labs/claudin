@@ -1,6 +1,6 @@
 ---
 name: git-push-missing-ref-blamed-on-hook
-description: "Git tool blames a `pre-push` hook when the pushed branch does not exist; open, seen 12-31"
+description: "Git tool blames a hook for a push of a missing branch or a commit stopped with Esc; open, 12-31"
 type: project
 paths:
   - src/tools/GitTool/errors.ts
@@ -16,6 +16,12 @@ this case through was not traced.
 
 **Repro:** in a repository with no hooks, `Git({"commands": ["git push origin nowhere"]})`.
 
-**Status:** open, seen on 2026-12-31 in the built app.
+**Same family:** a commit stopped with Esc is explained by a hook too. Its result opens with "The commit was rejected, most
+likely by a git hook — the output below is the hook's own. Fix what it reports, then commit again.", and only after that
+says "Command was aborted before completion". So the model reads an order to commit again right after the user stopped it.
+Seen with a slow hook still running; `Git({"commands": ["git commit --allow-empty -m x", "git status"]})` and Esc repeats it.
 
-**Why not fixed:** found while checking a change to the transcript. The user was told and has not decided.
+**Status:** both open, seen on 2026-12-31 in the built app.
+
+**Why not fixed:** found while checking a change to the transcript (#453). The user was told of the push and has not
+decided. The commit was noticed later and not told.

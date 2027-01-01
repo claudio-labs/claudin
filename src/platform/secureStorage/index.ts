@@ -152,6 +152,11 @@ export function _setSecureStorageForTesting(storage: SecureStorage | null): void
   storageOverride = storage
 }
 
+/** Whether the logins are in the macOS Keychain, where another program can open the same item. */
+export function usesKeychain(): boolean {
+  return storageOverride === null && process.platform === 'darwin'
+}
+
 /**
  * Get the appropriate secure storage implementation for the current platform.
  * Prefers native OS vaults (Keychain, libsecret, Credential Locker) with a plaintext fallback.

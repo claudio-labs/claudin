@@ -49,7 +49,7 @@ Inside the REPL:
 
 ### Anthropic OAuth (web sign-in)
 
-`/provider` → preset `anthropic` → choose `Sign in with web`. The flow opens in your browser and stores tokens under `~/.claudin/.credentials.json`.
+`/provider` → preset `anthropic` → choose `Sign in with web`. The flow opens in your browser and stores tokens in the macOS Keychain (`Claudin-credentials`) or the Linux keyring, or in `~/.claudin/.credentials.json` when there is none.
 
 ### OpenAI / DeepSeek / Groq / OpenRouter
 

@@ -52,4 +52,8 @@ CodeQL fails a PR on workflows as well, and there it goes by names. A reusable w
 `ref`, `head` or `branch` in its name for code from outside. Only someone with write access can start those workflows, so
 it was a false alarm. Naming the input `tag`, which is what a release passes, ended it, and the bot closed its comments.
 
+Linux refuses a single argument of 128 KB or more, and macOS takes it. A test that gave `bash -c` a script of 800
+generated commands was red only there (2026-12-31): every case wrong at once, in 54 ms, because the shell never started
+and `spawnSync` does not throw. Put such a script in a file.
+
 The reverse, red only on a Mac, is [[mac-local-test-runs]].

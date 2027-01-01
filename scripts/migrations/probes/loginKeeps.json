@@ -1,0 +1,248 @@
+{
+  "test": [
+    "src/providers/transport/withRetry.login.test.ts",
+    "src/providers/oauth/accountMigration.keychain.test.ts",
+    "src/platform/secureStorage/macOsKeychainStorage.test.ts",
+    "src/platform/secureStorage/platformStorage.test.ts"
+  ],
+  "source": "src/providers/transport/withRetry.ts",
+  "probes": [
+    {
+      "name": "retry: the API's header is obeyed before the login is renewed",
+      "find": "        (await handleOAuth401Error(loginToken, requestProvider?.profileId))\n",
+      "replace": "        false\n"
+    },
+    {
+      "name": "retry: a revoked token is not one to renew",
+      "find": "return (isSdkApiError(error) && error.status === 401) || isOAuthTokenRevokedError(error)",
+      "replace": "return isSdkApiError(error) && error.status === 401"
+    },
+    {
+      "name": "retry: any credential of the client is taken for the login",
+      "find": "loginToken = isClaudeAISubscriber() ? client.authToken : null",
+      "replace": "loginToken = client.authToken"
+    },
+    {
+      "name": "renewal: no word of the one another session did meanwhile",
+      "source": "src/providers/auth/auth.ts",
+      "find": "return renewed !== null && renewed.accessToken !== failedAccessToken",
+      "replace": "return false"
+    },
+    {
+      "name": "renewal: says yes with the refused token still stored",
+      "source": "src/providers/auth/auth.ts",
+      "find": "return renewed !== null && renewed.accessToken !== failedAccessToken",
+      "replace": "return renewed !== null"
+    },
+    {
+      "name": "move: the Claude Code login is taken with ours in the item",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "if (shared.accounts || plainTextStorage.read()?.accounts) return false",
+      "replace": "if (plainTextStorage.read()?.accounts) return false"
+    },
+    {
+      "name": "move: it is taken with ours in the plain text file",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "if (shared.accounts || plainTextStorage.read()?.accounts) return false",
+      "replace": "if (shared.accounts) return false"
+    },
+    {
+      "name": "move: it is taken though Claudin never signed in with claude.ai",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "return getGlobalConfig().oauthAccount !== undefined || getProviderProfiles().some(LOGIN_PROFILES.claudeAiOauth.matches)",
+      "replace": "return true"
+    },
+    {
+      "name": "move: a login from before the profiles is not ours",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "return getGlobalConfig().oauthAccount !== undefined || ",
+      "replace": "return "
+    },
+    {
+      "name": "move: an entry of ours is taken for Claude Code's",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "  zaiDeviceMid: 'us',",
+      "replace": "  zaiDeviceMid: 'Claude Code',"
+    },
+    {
+      "name": "move: an entry of both is taken for Claude Code's",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "  mcpOAuthClientConfig: 'both',",
+      "replace": "  mcpOAuthClientConfig: 'Claude Code',"
+    },
+    {
+      "name": "move: the entry of Claude Code goes along",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "  trustedDeviceToken: 'Claude Code',",
+      "replace": "  trustedDeviceToken: 'us',"
+    },
+    {
+      "name": "move: our item is made again from what another start left",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "  if (!shared || readKeychainItem(getOwnKeychainItem()) !== null) return\n",
+      "replace": "  if (!shared) return\n"
+    },
+    {
+      "name": "move: Claude Code's login in the item does not count as Claude Code being here",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "Object.keys(theirs).length > 0 || legacyClaudeDirExists()",
+      "replace": "legacyClaudeDirExists()"
+    },
+    {
+      "name": "move: nor does its folder",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "Object.keys(theirs).length > 0 || legacyClaudeDirExists() || ",
+      "replace": "Object.keys(theirs).length > 0 || "
+    },
+    {
+      "name": "move: nor does its config",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "legacyClaudeDirExists() || legacyGlobalConfigExists()",
+      "replace": "legacyClaudeDirExists()"
+    },
+    {
+      "name": "move: a copy stays on a Mac without Claude Code",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "if (!isClaudeCodeHere) moving.push(...both)",
+      "replace": "void isClaudeCodeHere"
+    },
+    {
+      "name": "move: what both write is not taken",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "pick(shared, [...moving, ...both])",
+      "replace": "pick(shared, moving)"
+    },
+    {
+      "name": "move: the shared item is emptied with ours not written",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "  if (!writeKeychainItem(getOwnKeychainItem(), pick(shared, [...moving, ...both]))) return\n",
+      "replace": "  writeKeychainItem(getOwnKeychainItem(), pick(shared, [...moving, ...both]))\n"
+    },
+    {
+      "name": "move: what moved also stays in the shared item",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "if (moving.some(entry => entry in shared) && ",
+      "replace": "if (false && "
+    },
+    {
+      "name": "move: a locked Keychain is asked again under the lock",
+      "source": "src/providers/oauth/keychainItemMigration.ts",
+      "find": "return sharesClaudeCodeItem() && keychainCacheState.cache.data !== null",
+      "replace": "return sharesClaudeCodeItem()"
+    },
+    {
+      "name": "start: the move does not need the lock",
+      "source": "src/providers/oauth/accountMigration.ts",
+      "find": "if (leaving && release) leaveClaudeCodeItem()",
+      "replace": "if (leaving) leaveClaudeCodeItem()"
+    },
+    {
+      "name": "start: the Claude Code login is moved while ours are still beside it",
+      "source": "src/providers/oauth/accountMigration.ts",
+      "find": "  if (sharesClaudeCodeItem()) {\n",
+      "replace": "  if (sharesClaudeCodeItem() && !store) {\n"
+    },
+    {
+      "name": "start: the logins are looked for where they were before the move",
+      "source": "src/providers/oauth/accountMigration.ts",
+      "find": "  // Another process may have migrated while this one waited for the lock.\n  clearKeychainCache()\n",
+      "replace": "  // Another process may have migrated while this one waited for the lock.\n"
+    },
+    {
+      "name": "storage: our item locked stands for none",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "  own !== null || keychainCacheState.item === getOwnKeychainItem()",
+      "replace": "  Boolean(own) || keychainCacheState.item === getOwnKeychainItem()"
+    },
+    {
+      "name": "storage: the Claude Code item locked stands for none",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "return own === null && claudeCodes !== null\n",
+      "replace": "return own === null && claudeCodes\n"
+    },
+    {
+      "name": "storage: no answer about our item stands for ours in use",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "  if (own === undefined) return { item: keychainCacheState.item, data: undefined }\n",
+      "replace": ""
+    },
+    {
+      "name": "storage: a write makes our item when nobody knows if it is there",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "if (!item || !writeKeychainItem(item, data)) {",
+      "replace": "if (!writeKeychainItem(item ?? getOwnKeychainItem(), data)) {"
+    },
+    {
+      "name": "storage: the move can come between the two reads, at a start",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "await readKeychainItemAsync(getOwnKeychainItem()) : own",
+      "replace": "own : own"
+    },
+    {
+      "name": "storage: and at any read after it",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "return found(claudeCodes ? readKeychainItem(getOwnKeychainItem()) : own, claudeCodes)",
+      "replace": "return found(own, claudeCodes)"
+    },
+    {
+      "name": "storage: the Claude Code item is asked for at every read",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "  own !== null || keychainCacheState.item === getOwnKeychainItem()",
+      "replace": "  own !== null"
+    },
+    {
+      "name": "storage: signing out takes our item away",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "      if (item === getOwnKeychainItem()) {\n",
+      "replace": "      if (item === '') {\n"
+    },
+    {
+      "name": "storage: an item that is not there reads as a locked Keychain",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "    if (exitCode === ITEM_NOT_FOUND) return null\n",
+      "replace": "    if (exitCode === ITEM_NOT_FOUND) return undefined\n"
+    },
+    {
+      "name": "storage: `security` runs in the folder the session started in",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "const SPAWN_CWD = '/'",
+      "replace": "const SPAWN_CWD = undefined"
+    },
+    {
+      "name": "item: ours is the one of Claude Code",
+      "source": "src/platform/secureStorage/macOsKeychainHelpers.ts",
+      "find": "getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX, 'Claudin')",
+      "replace": "getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX)"
+    },
+    {
+      "name": "item: ours left empty counts as logins",
+      "source": "src/platform/secureStorage/macOsKeychainHelpers.ts",
+      "find": "return item && Object.keys(item).length > 0 ? item : null",
+      "replace": "return item ?? null"
+    },
+    {
+      "name": "read: hex is not decoded",
+      "source": "src/platform/secureStorage/macOsKeychainHelpers.ts",
+      "find": "return HEX_RE.test(printed) ? Buffer.from(printed, 'hex').toString('utf-8') : printed",
+      "replace": "return printed"
+    },
+    {
+      "name": "prefetch: none of ours stands for no logins",
+      "source": "src/platform/secureStorage/macOsKeychainHelpers.ts",
+      "find": "if (!stdout || keychainCacheState.cache.cachedAt !== 0) return",
+      "replace": "if (keychainCacheState.cache.cachedAt !== 0) return"
+    },
+    {
+      "name": "prefetch: a late one wins over what was read",
+      "source": "src/platform/secureStorage/macOsKeychainHelpers.ts",
+      "find": "if (!stdout || keychainCacheState.cache.cachedAt !== 0) return",
+      "replace": "if (!stdout) return"
+    },
+    {
+      "name": "prefetch: it reads the Claude Code item",
+      "source": "src/platform/secureStorage/keychainPrefetch.ts",
+      "find": "spawnSecurity(getOwnKeychainItem())",
+      "replace": "spawnSecurity(getOwnKeychainItem().replace('Claudin', 'Claude Code'))"
+    }
+  ]
+}

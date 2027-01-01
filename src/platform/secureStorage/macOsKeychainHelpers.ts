@@ -28,10 +28,12 @@ export const CREDENTIALS_SERVICE_SUFFIX = '-credentials'
 
 /**
  * Get the service/resource name for secure storage, scoped by CLAUDIN_CONFIG_DIR
- * if it's set to a non-default location.
+ * if it's set to a non-default location. The default `app` stays: on Linux and
+ * Windows it is part of what finds the logins already stored.
  */
 export function getSecureStorageServiceName(
   serviceSuffix: string = '',
+  app: 'Claude Code' | 'Claudin' = 'Claude Code',
 ): string {
   const configDir = getClaudinConfigHomeDir()
   const isDefaultDir = !process.env.CLAUDIN_CONFIG_DIR
@@ -41,13 +43,31 @@ export function getSecureStorageServiceName(
   const dirHash = isDefaultDir
     ? ''
     : `-${createHash('sha256').update(configDir).digest('hex').substring(0, 8)}`
-  return `Claude Code${getOauthConfig().OAUTH_FILE_SUFFIX}${serviceSuffix}${dirHash}`
+  return `${app}${getOauthConfig().OAUTH_FILE_SUFFIX}${serviceSuffix}${dirHash}`
 }
 
-export function getMacOsKeychainStorageServiceName(
-  serviceSuffix: string = '',
-): string {
-  return getSecureStorageServiceName(serviceSuffix)
+export function getMacOsKeychainStorageServiceName(): string {
+  return getSecureStorageServiceName()
+}
+
+/** The Keychain item for the logins of Claudin alone. */
+export function getOwnKeychainItem(): string {
+  return getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX, 'Claudin')
+}
+
+/** The one of the official Claude Code, where the logins of Claudin used to be too. */
+export function getClaudeCodeKeychainItem(): string {
+  return getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX)
+}
+
+const HEX_RE = /^(?:[0-9a-f]{2})+$/
+
+/**
+ * The JSON of an item out of what `security -w` printed: as it is, or as hex
+ * when any byte is outside ASCII, like the accent in an account's name.
+ */
+export function keychainItemJson(printed: string): string {
+  return HEX_RE.test(printed) ? Buffer.from(printed, 'hex').toString('utf-8') : printed
 }
 
 export function getUsername(): string {
@@ -79,6 +99,8 @@ export function getUsername(): string {
 export const KEYCHAIN_CACHE_TTL_MS = 30_000
 
 export const keychainCacheState: {
+  // The item the last read found the logins in; null before the first one.
+  item: string | null
   cache: { data: SecureStorageData | null; cachedAt: number } // cachedAt 0 = invalid
   // Incremented on every cache invalidation. readAsync() captures this before
   // spawning and skips its cache write if a newer generation exists, preventing
@@ -89,6 +111,7 @@ export const keychainCacheState: {
   // a stale in-flight promise.
   readInFlight: Promise<SecureStorageData | null> | null
 } = {
+  item: null,
   cache: { data: null, cachedAt: 0 },
   generation: 0,
   readInFlight: null,
@@ -100,22 +123,28 @@ export function clearKeychainCache(): void {
   keychainCacheState.readInFlight = null
 }
 
+/** What an item has for us. Our own stays behind empty after signing out, and that is no logins. */
+export function loginsIn(item: SecureStorageData | null | undefined): SecureStorageData | null {
+  return item && Object.keys(item).length > 0 ? item : null
+}
+
 /**
- * Prime the keychain cache from a prefetch result (keychainPrefetch.ts).
+ * Prime the keychain cache from a prefetch of our own item (keychainPrefetch.ts).
  * Only writes if the cache hasn't been touched yet — if sync read() or
  * update() already ran, their result is authoritative and we discard this.
+ * Without an item there is nothing to prime: the logins can still be in the one
+ * of Claude Code, and that is for read() to find out.
  */
 export function primeKeychainCacheFromPrefetch(stdout: string | null): void {
-  if (keychainCacheState.cache.cachedAt !== 0) return
-  let data: SecureStorageData | null = null
-  if (stdout) {
-    try {
-      // eslint-disable-next-line custom-rules/no-direct-json-operations -- jsonParse() pulls slowOperations (lodash-es/cloneDeep) into the early-startup import chain; see file header
-      data = JSON.parse(stdout)
-    } catch {
-      // malformed prefetch result — let sync read() re-fetch
-      return
-    }
+  if (!stdout || keychainCacheState.cache.cachedAt !== 0) return
+  let data: SecureStorageData
+  try {
+    // eslint-disable-next-line custom-rules/no-direct-json-operations -- jsonParse() pulls slowOperations (lodash-es/cloneDeep) into the early-startup import chain; see file header
+    data = JSON.parse(keychainItemJson(stdout))
+  } catch {
+    // malformed prefetch result — let sync read() re-fetch
+    return
   }
-  keychainCacheState.cache = { data, cachedAt: Date.now() }
+  keychainCacheState.item = getOwnKeychainItem()
+  keychainCacheState.cache = { data: loginsIn(data), cachedAt: Date.now() }
 }

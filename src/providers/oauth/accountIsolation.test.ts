@@ -365,7 +365,7 @@ describe('claude.ai', () => {
   test('a 401 that lands after a switch refreshes the account the request went out as', async () => {
     let attempts = 0
     const run = withRetry(
-      async () => ({}) as never,
+      async () => ({ authToken: getClaudeAIOAuthTokens()?.accessToken }) as never,
       async () => {
         attempts++
         if (attempts > 1) return 'ok'

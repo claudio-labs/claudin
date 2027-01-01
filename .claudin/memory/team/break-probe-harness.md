@@ -129,3 +129,16 @@ because suites call `git ls-files`: run `git init` and add `node_modules` to `.g
 before `git add -A`. A tracked `node_modules` link made `upstreamCodename.test.ts` read a directory
 and fail with EISDIR. A copy without `dist/` fails ten suites by design: the "bundle exists" checks,
 the `--help` snapshots and the shipped system prompt. Compare failure names, not counts.
+
+**A copy made during a build holds another program (2026-12-31).** `bun run build` rewrites 178 source
+files in place (`feature()` folded to `if (false)`) and puts them back at the end. A `cp -Rc` of the tree
+started in that window took the rewritten ones, so its probes would have certified code that is in no
+commit. Build first and copy after, or check the commit out and apply the diff. Either way
+`diff -rq <tree>/src <copy>/src` has to print nothing before the first probe runs.
+
+**Give each probe only the suites that can catch it (2026-12-31, #453).** Every probe runs the whole
+`test` list. With twelve suites behind each of 37 probes, a busy machine had done four when the run was
+stopped. Split by source into three scratch specs of four suites each, one copy per spec and all at once,
+the same 37 ended in one short run. A probe that turns nothing red there needs the full list before it
+counts as a finding. Under load, look also for probes whose only red test is a slow one: that can be a
+timeout and no catch.

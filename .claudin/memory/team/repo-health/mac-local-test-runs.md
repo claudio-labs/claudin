@@ -31,7 +31,9 @@ the collapsed badge broke two snapshots that were red already, and only Linux CI
   linked from the main checkout is enough.
 - To see what Linux would say of the files that are red here, run them on both trees with a preload of
   `Object.defineProperty(process, 'platform', { value: 'linux' })`, passed before `src/stubs/test-preload.ts`. macOS
-  draws `●` as `⏺`, which is most of the snapshots (`nerdFontFallback.test.tsx`).
+  draws `●` as `⏺`, which is most of the snapshots (`nerdFontFallback.test.tsx`). Give it only suites that draw: with it
+  the app looks for the Linux ripgrep, and `glob.test.ts`, `glob.walk.test.ts`, `missingPath.test.ts` and
+  `readGlobs.test.ts` showed 62 false reds (2026-12-31, #453). Without the preload those four pass here.
 - In a linked worktree two more tests fail ([[team-memory-shell-writes-test-fails-in-worktree]]).
 - `TMPDIR` decides some of it (2026-12-31, #448). The default `/var/folders/…` is a symlink and turns three tests on the
   environment of a command hook red (`runners.cover.test.ts`); a real path clears them. A long path turns about ten of
