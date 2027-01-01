@@ -54,6 +54,9 @@ for n in 1 2 3; do echo "tail $n"; done
 exit 2`,
   )
   fake('docker', `echo 3f2a9c1b7d10; echo 9be0c5f31a22`)
+  // What each exits with when the reader behind it has closed the pipe.
+  fake('curl', 'echo page; exit 23')
+  fake('python3', 'echo line; exit 120')
   fake('git', `echo "git $*"`)
   fake('gh', `echo "gh $*"`)
   git('init', '-q')
@@ -149,10 +152,28 @@ describe('a failure the pipe hid is said', () => {
     expect(await said('for i in 1 2; do (exit 6); done | cat')).toBe('Exit code 6 from `… done`, behind the pipe.')
   }, T)
 
+  test('of the pipeline that ran last, not of the one written last, and of none when two could be it', async () => {
+    const red = "sh -c 'echo red; exit 3'"
+    expect(await received(`${red} | tail -5 || true`)).toBe('red\nExit code 3 from `sh -c`, behind the pipe.')
+    expect(await received(`${red} | grep zz | grep zz && echo b | grep b`)).toBe('Exit code 3 from `sh -c`, behind the pipe.')
+    expect(await received(`${red} | grep zz && echo b | grep b`)).toBe('')
+  }, T)
+
   test('control: nothing is said of a clean pipe, a search with no match or a reader that had enough', async () => {
+    const file = join(repo, 'a.ts')
     expect(await received('echo a | cat')).toBe('a')
-    expect(await received("printf 'a\\n' | grep zz | wc -l | tr -d ' '")).toBe('0')
+    for (const search of ['grep zz', 'egrep zz', 'LC_ALL=C grep zz', 'xargs grep zz']) {
+      const input = search.startsWith('xargs') ? `echo ${file} | ${search}` : `${search} ${file}`
+      expect([search, await received(`${input} | wc -l | tr -d ' '`)]).toEqual([search, '0'])
+    }
     expect(await received('yes | head -1')).toBe('y')
+    expect(await received(`${bin} curl -s http://x | head -3`)).toBe('page')
+    expect(await received(`${bin} python3 a.py | grep -m1 line`)).toBe('line')
+    expect(await received(`${bin} python3 a.py | sed 1q`)).toBe('line')
+  }, T)
+
+  test('control: the same exits are said where the reader took everything', async () => {
+    expect(await received(`${bin} curl -s http://x | cat`)).toBe('page\nExit code 23 from `curl -s`, behind the pipe.')
   }, T)
 })
 

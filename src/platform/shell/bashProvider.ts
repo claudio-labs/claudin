@@ -125,6 +125,9 @@ function runAndRecordCwd(quotedCommand: string, shellCwdFilePath: string): strin
     : `eval ${quotedCommand}; { __cs=$?; trap - ERR; [ $__cs -eq 0 ] && ${recordCwd} || :; } 2>/dev/null; (exit $__cs)`
 }
 
+/** A `CLAUDIN_SHELL_PREFIX` that names bash or zsh: `/bin/bash -c`, `docker exec box bash -c`. */
+const BASH_OR_ZSH_RE = /(?:^|[\s/\\])(?:ba|z)sh(?:\.exe)?(?:\s|$)/
+
 export async function createBashShellProvider(
   shellPath: string,
   options?: { skipSnapshot?: boolean },
@@ -209,13 +212,16 @@ export async function createBashShellProvider(
       // See anthropics/claude-code#4928.
       const normalizedCommand = rewriteWindowsNullRedirect(command)
       const addStdinRedirect = shouldAddStdinRedirect(normalizedCommand)
-      // Not under CLAUDIN_SHELL_PREFIX: its shell is unknown (`${PIPESTATUS[*]}`
-      // is a bad substitution in sh) and may not share this tmp dir. Both
-      // decisions above and below read the command the model sent; only the
-      // text eval runs carries the capture.
-      const capture = process.env.CLAUDIN_SHELL_PREFIX
-        ? null
-        : pipeStatusCapture(normalizedCommand, shellPipeStatusFilePath)
+      // Not under a CLAUDIN_SHELL_PREFIX that does not name its shell:
+      // `${PIPESTATUS[*]}` is a bad substitution in sh. One that does not share
+      // this tmp dir leaves no file to read. Both decisions above and below
+      // read the command the model sent; only the text eval runs carries the
+      // capture.
+      const prefix = process.env.CLAUDIN_SHELL_PREFIX
+      const capture =
+        prefix && !BASH_OR_ZSH_RE.test(prefix)
+          ? null
+          : pipeStatusCapture(normalizedCommand, shellPipeStatusFilePath)
       const evalText =
         capture === null ? normalizedCommand : normalizedCommand + capture
       let quotedCommand = quoteShellCommand(evalText, addStdinRedirect)

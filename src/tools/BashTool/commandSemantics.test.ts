@@ -39,13 +39,15 @@ describe('default semantic (a command with no table row)', () => {
   test('the table is matched by exact name, not by path or case', () => {
     expect(read('/usr/bin/grep x f', 1)).toStrictEqual(failed(1))
     expect(read('GREP x f', 1)).toStrictEqual(failed(1))
-    expect(read('egrep x f', 1)).toStrictEqual(failed(1))
+    expect(read('mygrep x f', 1)).toStrictEqual(failed(1))
   })
 })
 
 describe('table rows', () => {
   const rows: Array<[string, string, string]> = [
     ['grep', 'grep -n foo src/a.ts', 'No matches found'],
+    ['egrep', 'egrep "a|b" src/a.ts', 'No matches found'],
+    ['fgrep', 'fgrep a.b src/a.ts', 'No matches found'],
     ['rg', 'rg foo src', 'No matches found'],
     ['find', 'find / -name x', 'Some directories were inaccessible'],
     ['diff', 'diff a.txt b.txt', 'Files differ'],
@@ -84,6 +86,14 @@ describe('table rows', () => {
       })
     })
   }
+
+  test('xargs of a search: 123, or 1 on BSD, is a run that matched nothing; of anything else, a failure', () => {
+    for (const exit of [1, 123]) {
+      expect(read('xargs grep -n foo', exit)).toStrictEqual({ isError: false, message: 'No matches found' })
+      expect(read('xargs -0 rm', exit)).toStrictEqual(failed(exit))
+    }
+    expect(read('xargs grep -n foo', 127)).toStrictEqual(failed(127))
+  })
 
   test('wc, head, tail and cat have no row and use the default', () => {
     for (const command of ['wc -l f', 'head -5 f', 'tail f', 'cat f']) {

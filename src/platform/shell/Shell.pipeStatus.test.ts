@@ -124,14 +124,14 @@ for (const shell of SHELLS) {
         }
       }, T)
 
-      test(`under CLAUDIN_SHELL_PREFIX a piped command runs as today and records nothing (${shell.name})`, async () => {
+      test(`under a CLAUDIN_SHELL_PREFIX that names it a piped command records them too (${shell.name})`, async () => {
         const saved = process.env.CLAUDIN_SHELL_PREFIX
         process.env.CLAUDIN_SHELL_PREFIX = `${shell.path} -c`
         try {
           const before = statusFiles()
-          const result = await run('echo a | cat')
+          const result = await run('(echo a; exit 3) | cat')
           expect({ code: result.code, stdout: result.stdout }).toEqual({ code: 0, stdout: 'a\n' })
-          expect(pipeStatusOf(result)).toBeUndefined()
+          expect(pipeStatusOf(result)).toEqual([3, 0])
           expect(statusFiles()).toEqual(before)
         } finally {
           if (saved === undefined) delete process.env.CLAUDIN_SHELL_PREFIX

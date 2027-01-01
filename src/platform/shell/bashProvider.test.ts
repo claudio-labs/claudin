@@ -228,8 +228,15 @@ describe('bash provider — the statuses of a piped command', () => {
     expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null; { __cs=$?; ")
   })
 
-  test('under CLAUDIN_SHELL_PREFIX, whose shell is unknown, a piped command keeps the wrapper it had', async () => {
+  test('under a CLAUDIN_SHELL_PREFIX that is bash, a piped command writes them too', async () => {
     process.env.CLAUDIN_SHELL_PREFIX = '/bin/bash -c'
+    const built = await build(RED_RUNNER_PIPE, `ps-prefix-bash-${process.pid}`)
+    spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+    expect(written(built.pipeStatusFilePath)).toBe('1 0')
+  })
+
+  test('under a CLAUDIN_SHELL_PREFIX whose shell is another or unknown, a piped command keeps the wrapper it had', async () => {
+    process.env.CLAUDIN_SHELL_PREFIX = '/bin/sh -c'
     const built = await build('echo a | cat', `ps-prefix-${process.pid}`)
     expect(built.pipeStatusFilePath).toBeUndefined()
     expect(built.commandString).not.toContain('__cps')
