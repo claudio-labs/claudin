@@ -220,7 +220,7 @@ export function applyBashFilterToStdout(rawStdout: string, isError: boolean, pla
       //
       // Matches alone are no file's text, and grouping them loses no line.
       const read = uncutRead(rawStdout, plan);
-      if (read === "files") return wrapFileRead(rawStdout);
+      if (read === "files" || read === "diff") return wrapFileRead(rawStdout);
       if (read === "matches") return wrapFileRead(groupMatchLines(rawStdout) ?? rawStdout);
 
       // Ahead of the pipeline rather than a stage of it: from here on the
@@ -229,10 +229,6 @@ export function applyBashFilterToStdout(rawStdout: string, isError: boolean, pla
       const stdout = dropNoise(rawStdout);
       const result = applyPipeline(withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)), stdout, {
         allowShortCircuit: !plan.isCompound,
-        // A caller that budgets the result itself already owns the reshape —
-        // see `FilterPlan.callerBudgets`. Running it here would spend the
-        // same cut twice and hand its delta lane text it never produced.
-        allowRenderBody: plan.callerBudgets !== true,
       });
       return wrapStdoutWithMarkers(stdout, result);
     },

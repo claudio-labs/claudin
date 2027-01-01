@@ -194,7 +194,7 @@ describe("findFilterForCommand — chained commands", () => {
     ]) {
       expect(findFilterForCommand(chain)).toBe(du);
     }
-    expect(findFilterForCommand("git status --porcelain && git diff")?.name).toBe("git-diff");
+    expect(findFilterForCommand("git status --porcelain && du -h src")).toBe(du);
     // Git beyond the branch name and the short status is not glue: another
     // program, so du keeps its stages under the floor's cap.
     expect(findFilterForCommand("git rev-parse HEAD")).toBeNull();

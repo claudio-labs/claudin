@@ -144,7 +144,6 @@ describe("withGenericFloor", () => {
     expect(ERROR_FLOOR.tailLines).toBeUndefined();
     expect(ERROR_FLOOR.keepLinesMatching).toBeUndefined();
     expect(ERROR_FLOOR.matchOutput).toBeUndefined();
-    expect(ERROR_FLOOR.renderBody).toBeUndefined();
     expect(ERROR_FLOOR.regroup).toBeUndefined();
   });
 

@@ -17,6 +17,7 @@ import {
   applyBashFilterToStdout,
   planBashFilter,
 } from "src/tools/shared/outputFilter/Bash/index.js";
+import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import { builtInFilters } from "src/tools/shared/outputFilter/Bash/filters/index.js";
 import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
@@ -52,12 +53,8 @@ export function getFilter(name: string): FilterSpec {
 
 // `<bash-output-filtered ...>BODY</bash-output-filtered>` → BODY. Tests assert
 // on the content, not the marker overhead (markers covered by markers.test.ts).
-const WRAPPER_RE =
-  /^<bash-output-filtered\s[^>]*>([\s\S]*)<\/bash-output-filtered>$/;
-
 export function stripWrapper(s: string): string {
-  const m = s.match(WRAPPER_RE);
-  return m ? (m[1] ?? s) : s;
+  return stripOutputMarkers(s);
 }
 
 /** Run a single named filter over raw stdout (success path: isError=false) and

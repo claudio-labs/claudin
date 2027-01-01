@@ -69,8 +69,6 @@ export const SPEC_COMMANDS: Record<string, string> = {
   'git-push': 'git push',
 
   // Git — diff/show
-  'git-diff': 'git diff',
-  'git-show': 'git show HEAD',
 
   // Containers
   'docker-ps': 'docker ps',

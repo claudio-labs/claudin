@@ -71,17 +71,13 @@ const SCENARIOS: Scenario[] = [
   // rewrite filters: compare pre-rewrite vs post-rewrite sample (same repo state).
   { filter: 'git-status', command: 'git status', sample: 'git-status', postSample: 'git-status-porcelain' },
   { filter: 'git-log', command: 'git log', sample: 'git-log-default', postSample: 'git-log-oneline' },
-  // ---- Phase 6.2 — JS/TS toolchain + git diff/show -----------------------
+  // ---- Phase 6.2 — JS/TS toolchain ---------------------------------------
   { filter: 'jest', command: 'jest', sample: 'jest-clean', predicted: 90 },
   { filter: 'vitest', command: 'vitest', sample: 'vitest-clean', predicted: 90 },
   { filter: 'bun-test', command: 'bun test', sample: 'bun-test-clean', predicted: 90 },
   { filter: 'mocha', command: 'mocha', sample: 'mocha-clean', predicted: 80 },
   { filter: 'playwright', command: 'playwright test', sample: 'playwright-clean', predicted: 80 },
   { filter: 'tsc', command: 'tsc --noEmit', sample: 'tsc-errors', predicted: 10 },
-  { filter: 'git-diff', command: 'git diff', sample: 'git-diff', predicted: 5 },
-  // git-show: ceiling is the metadata + per-file headers — diff bodies
-  // (the bulk of the fixture) are intentionally untouched.
-  { filter: 'git-show', command: 'git show HEAD', sample: 'git-show-full', predicted: 5 },
   // ---- Phase 9 — system utilities ----------------------------------------
   { filter: 'ping', command: 'ping -c 20 8.8.8.8', sample: 'ping-google', predicted: 55 },
   { filter: 'rsync', command: 'rsync -av src/ dst/', sample: 'rsync-incremental', predicted: 70 },

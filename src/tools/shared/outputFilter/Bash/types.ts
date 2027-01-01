@@ -5,23 +5,6 @@ export interface FilterSpec {
   matchCommand: RegExp;
   matchCommandReject?: RegExp;
   stripAnsi?: boolean;
-  /** Whole-body renderer, for a reshaping no declarative stage can express.
-   *
-   * The line-oriented stages are stateless per line, so a transform that has to
-   * see the whole body at once — parsing a unified diff into a stat table, say —
-   * has nowhere to live among them. This is that seam.
-   *
-   * Return `null` to DECLINE, which is the normal outcome: a renderer that
-   * cannot improve this particular body must say so rather than return it
-   * unchanged, or the pipeline records a stage as applied and pays for a marker
-   * that discloses nothing.
-   *
-   * It runs after `stripAnsi`/`matchOutput` and before `replace`, so it sees
-   * text close to what the command printed. Being a function, it is not
-   * expressible in the user-filter JSON, which is the point: the pipeline's
-   * other stages are data, and arbitrary code from a config file is not
-   * something to eval. */
-  renderBody?: (body: string) => string | null;
   replace?: ReplaceRule[];
   collapseRuns?: boolean;
   collapseDigitTemplates?: boolean | { minRun?: number };
@@ -45,12 +28,10 @@ export interface FilterSpec {
    * where they stand (`cutShape.ts`). Only the generic floor's one cut sets it
    * (`CLAUDIN_BASH_ONE_CUT`, floor.ts). */
   spareErrors?: boolean;
-  /** A lossless whole-body reshape that runs LAST, on what the cuts left.
-   *
-   * `renderBody` runs first, since it decides what to keep. A reshape that
-   * hoists a line's file into a header cannot: a cut could take the header and
-   * leave its lines under another file's. Null declines, as for `renderBody`.
-   * Only the generic floor sets it (`groupMatchLines`). */
+  /** A lossless whole-body reshape that runs LAST, on what the cuts left: one
+   * that hoists a line's file into a header cannot run before a cut, which
+   * could take the header and leave its lines under another file's. Null
+   * declines. Only the generic floor sets it (`groupMatchLines`). */
   regroup?: (body: string) => string | null;
   onEmpty?: string;
 }
@@ -93,15 +74,6 @@ export interface FilterPlan {
    * marker and applies its own diff/log budget — with a re-read delta lane
    * behind it that needs to see the same text every time. Letting the floor cap
    * the body first would make the delta lane diff against something it did not
-   * produce, and would spend the cut twice.
-   *
-   * Called honestly, on the GitTool side this is DEFENSIVE rather than a fix for
-   * a reachable bug: today the double render happens to be idempotent, because
-   * the second `renderDiff` sees a stat table, finds no `diff --git` and no
-   * `@@`, and declines. So no assertion on GitTool's output can tell the two
-   * paths apart, and none pretends to. What it buys is that the property stops
-   * depending on that coincidence — the next renderer added to a git spec does
-   * not have to be idempotent for the delta lane to keep its baseline. The
-   * mechanism itself IS pinned, on the filter side, in `structural.test.ts`. */
+   * produce, and would spend the cut twice. */
   readonly callerBudgets?: boolean;
 }

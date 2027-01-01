@@ -8,7 +8,6 @@ import {
 import { NO_WIN_RATIO, summarizeGitOutput } from 'src/tools/GitTool/budget.js'
 import {
   DIFF_PIVOT_CHARS,
-  isUnifiedDiff,
   summarizeDiffFiles,
 } from 'src/tools/GitTool/parsers/diff.js'
 import { renderRunLog } from 'src/tools/GitTool/parsers/gh.js'
@@ -171,23 +170,9 @@ describe('diff rendering', () => {
     ])
   })
 
-  test('parses a body whose `diff --git` header the output filter stripped', () => {
-    // 13 of 95 recorded diff bodies arrive in exactly this shape.
-    const diff = [
-      '--- a/scripts/build/build.ts',
-      '+++ b/scripts/build/build.ts',
-      '@@ -65,8 +65,9 @@',
-      '+  ADDED: true,',
-      ' const x = 1',
-    ].join('\n')
-    const files = summarizeDiffFiles(diff)
-    expect(files).toHaveLength(1)
-    expect(files[0]?.path).toBe('scripts/build/build.ts')
-    expect(files[0]?.added).toBe(1)
-  })
-
   test('a content line starting with `--- ` does not become a phantom file', () => {
     const diff = [
+      'diff --git a/doc.md b/doc.md',
       '--- a/doc.md',
       '+++ b/doc.md',
       '@@ -1,3 +1,3 @@',
@@ -201,7 +186,6 @@ describe('diff rendering', () => {
 
   test('declines a `--stat` body, which is not a unified diff', () => {
     const stat = ' src/a.ts | 12 ++++++----\n 1 file changed, 8 insertions(+)'
-    expect(isUnifiedDiff(stat)).toBe(false)
     expect(summarizeGitOutput('git diff --stat', stat)).toBe(stat)
   })
 

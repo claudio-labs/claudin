@@ -3,21 +3,12 @@
  *
  * `compoundRouting.test.ts` pins which SPEC a compound command resolves to.
  * This one pins what happens to the OUTPUT, and it exists for one failure mode:
- * a stage that reshapes the whole body swallowing a neighbouring segment. Two
- * stages can do that, and both are new or newly reachable —
- *
- *  - `matchOutput` replaces the entire body with a sentinel, so `echo "===" &&
- *    bun test` on a clean run would come back as `✓ bun test: all tests passed`
- *    and the echo would be gone. `allowShortCircuit: !plan.isCompound` is what
- *    stops it (`index.ts`), and until `runCompoundBody` existed no family test
- *    could reach that branch at all — the harness built its plans by hand and
- *    never set `isCompound`.
- *  - `renderBody` reshapes a diff into a stat table. `git status --porcelain &&
- *    git diff` resolves to `git-diff` (the `--porcelain` half opts out, so the
- *    segments do not disagree) and is among the largest results in the recorded
- *    corpus. Handing the whole body to `renderDiff` drops the porcelain lines
- *    silently, because `summarizeDiffFiles` keeps only what parses as a file
- *    section. `renderDiffTail` splices instead — see `filters/git.ts`.
+ * a stage that replaces the whole body swallowing a neighbouring segment.
+ * `matchOutput` does that: on a clean run `echo "===" && bun test` would come
+ * back as `✓ bun test: all tests passed` and the echo would be gone.
+ * `allowShortCircuit: !plan.isCompound` is what stops it (`index.ts`), and until
+ * `runCompoundBody` existed no family test could reach that branch at all — the
+ * harness built its plans by hand and never set `isCompound`.
  *
  * The assertions are on `preserves` strings surviving, never on byte equality:
  * the generic floor now legitimately collapses identical runs and caps
@@ -45,7 +36,6 @@ function load(name: string): string {
 }
 
 const OMIT_MARKER_RE = /lines omitted/;
-const HUNK_RE = /^@@/m;
 
 // ---------------------------------------------------------------------------
 // 1. Chains whose heads disagree — no spec resolves, the generic floor runs
@@ -226,50 +216,21 @@ describe("a sentinel replaces the body alone, never a sibling segment", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5. The diff splice — the case the whole matrix was written for
+// 5. A diff, and what ran beside it
 // ---------------------------------------------------------------------------
 
-describe("a rendered diff keeps the segment that ran before it", () => {
-  const PORCELAIN_ROW = "M  src/components/StartupScreen.ts";
-  const BRANCH_ROW = "## main...origin/main";
+describe("a diff comes back with its hunks, and so does what ran beside it", () => {
+  /** What the header of a file's diff says again of its `diff --git` line. */
+  const REPEATED_RE = /^(?:index |--- a\/|\+\+\+ b\/)/;
+  const lines = (text: string): string[] => text.split("\n").filter((line) => !REPEATED_RE.test(line));
 
-  test("git status --porcelain && git show HEAD", () => {
-    const command = "git status --porcelain && git show HEAD";
-    expect(findFilterForCommand(command)?.name).toBe("git-show");
-    const raw = load("git-status-porcelain") + load("git-show-full");
-    const body = runCompoundBody(command, raw);
-
-    expect(body).toContain(BRANCH_ROW);
-    expect(body).toContain(PORCELAIN_ROW);
-    // 7 files and ~10 KB — past both pivots, so the hunks become a stat table.
-    expect(body).not.toMatch(HUNK_RE);
-    expect(body.length).toBeLessThan(raw.length / 4);
-  });
-
-  test("git status --porcelain && git diff, over the pivot", () => {
-    const command = "git status --porcelain && git diff";
-    expect(findFilterForCommand(command)?.name).toBe("git-diff");
-    // The sample is 3 files and 3.2 KB, under both pivots on its own. Doubling
-    // it clears them (6 files, 6.4 KB) without inventing a fixture.
-    const raw = load("git-status-porcelain") + load("git-diff") + load("git-diff");
-    const body = runCompoundBody(command, raw);
-
-    expect(body).toContain(BRANCH_ROW);
-    expect(body).toContain(PORCELAIN_ROW);
-    expect(body).not.toMatch(HUNK_RE);
-    expect(body.length).toBeLessThan(raw.length / 4);
-  });
-
-  test("a diff small enough to read is declined, hunks and all", () => {
-    const command = "git status --porcelain && git diff";
-    const raw = load("git-status-porcelain") + load("git-diff");
-    const body = runCompoundBody(command, raw);
-
-    expect(body).toContain(BRANCH_ROW);
-    expect(body).toContain(PORCELAIN_ROW);
-    // Under the pivot with nothing to elide, `renderDiff` declines rather than
-    // strip context the model can simply read.
-    expect(body).toMatch(HUNK_RE);
+  test.each([
+    ["git status --porcelain && git show HEAD", load("git-status-porcelain") + load("git-show-full")],
+    ["git status --porcelain && git diff", load("git-status-porcelain") + load("git-diff").repeat(4)],
+    ["git diff && echo BUILD-OK", `${load("git-diff").repeat(4)}BUILD-OK\n`],
+  ])("%s", (command, raw) => {
+    expect(raw.length).toBeGreaterThan(10_000);
+    expect(lines(runCompoundBody(command, raw))).toEqual(lines(raw));
   });
 });
 
@@ -345,29 +306,6 @@ describe("the floor declines where a stage would corrupt rather than shorten", (
     expect(body.split("\n").filter(l => l.includes("const accept"))).toHaveLength(41);
   });
 
-  // `echo` has no spec, so `git diff && echo …` resolves to `git-diff` and the
-  // whole body went to `renderDiff`, which above the pivot rebuilds its output
-  // from the parsed file list — deleting anything that was not part of a file.
-  test("output printed after a budgeted diff is not deleted with it", () => {
-    const command = "git diff && echo BUILD-OK";
-    // Seven files crosses `DIFF_PIVOT_FILES`, which is where `renderDiff` stops
-    // splicing hunks and rebuilds a stat table from the file list instead — the
-    // branch that used to take the echo with it. The shipped `git-diff` sample
-    // sits under the pivot and declines, so it cannot reach this.
-    const raw = `${Array.from({ length: 7 }, (_, n) =>
-      [
-        `diff --git a/f${n}.ts b/f${n}.ts`,
-        `--- a/f${n}.ts`,
-        `+++ b/f${n}.ts`,
-        "@@ -1,3 +1,3 @@",
-        ...Array.from({ length: 5 }, (_, i) => `+f${n} line ${i}`),
-      ].join("\n"),
-    ).join("\n")}\nBUILD-OK`;
-    const body = runCompoundBody(command, raw);
-
-    expect(body.length).toBeLessThan(raw.length / 2);
-    expect(body).toContain("BUILD-OK");
-  });
 });
 
 describe("compound commands — matchOutput short-circuit is disabled", () => {

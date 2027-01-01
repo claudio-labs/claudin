@@ -36,9 +36,8 @@ const WHITESPACE_RE = /\s+/;
  * A segment that prints nothing beside the spec's command but a line of state:
  * `cd`, `pwd`, a `test`, a bare assignment (which canonicalizes to nothing),
  * `echo`, `printf`, `true`, and the git state a model checks beside the real
- * work (`git status --porcelain`, `git branch --show-current`) — the shape the
- * diff specs splice back verbatim (`renderDiffTail`, `filters/git.ts`). The
- * status half is `isStatusGlue`, which the read lane reads too.
+ * work (`git status --porcelain`, `git branch --show-current`). The status half
+ * is `isStatusGlue`, which the read lane reads too.
  */
 function isGlueSegment(segCanon: string): boolean {
   if (segCanon === "") return true;

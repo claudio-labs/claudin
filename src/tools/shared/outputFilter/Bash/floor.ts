@@ -350,7 +350,7 @@ export const ERROR_FLOOR: FilterSpec = {
  * keeps it. That matters because the floor applies to MATCHED specs too, which
  * is the half of this that fixes existing filters rather than new traffic: on
  * the recorded corpus, of 2,717 calls that resolved a spec, exactly one had its
- * output changed. `git-diff`, `grep-rg`, `bun-test`, `find` and `tsc` all
+ * output changed. `grep-rg`, `bun-test`, `find` and `tsc` all
  * matched and removed nothing.
  *
  * Only the two always-safe stages reach a matched spec. The rest are properties

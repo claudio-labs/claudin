@@ -26,17 +26,7 @@
  * and that needs a lane of its own. A result that already
  * carries the production marker IS the filter's output, so
  * `applyBashFilterToStdout` refuses to touch it again (`ALREADY_WRAPPED_RE`) and
- * the replay reports zero for it. How much traffic that is per spec is no longer
- * asserted here: the estimate table computes it as the `pre-marked` column
- * (routed calls that arrived already wrapped). It reads 86.4% for `git-diff` and
- * 67.1% for `git-show` — an earlier version of this comment claimed 98% for
- * `git diff`, which the column contradicts. The cause is the Bash→Git redirect
- * sending atomic reads to the Git tool, so what is left in Bash arrives
- * pre-marked, and a `renderBody` stage added today measures as worth nothing
- * while in production it would run on every one of those calls. The estimate
- * section re-runs `renderBody` over the unwrapped bodies to size it. It is an
- * ESTIMATE and a conservative one: the body it sees has already lost whatever
- * the old filter took.
+ * the replay reports zero for it.
  *
  * The other lane is the `registry-only` arm, which replays the same corpus with
  * the floor removed so the "before" number is one run away instead of one
@@ -223,10 +213,7 @@ function registryOnlyOutput(entry: CorpusEntry, plan: FilterPlan): string {
   if (entry.isError) return entry.text
   if (ALREADY_WRAPPED_RE.test(entry.text)) return entry.text
   if (!plan.filter) return entry.text
-  const result = applyPipeline(plan.filter, entry.text, {
-    allowShortCircuit: !plan.isCompound,
-    allowRenderBody: plan.callerBudgets !== true,
-  })
+  const result = applyPipeline(plan.filter, entry.text, { allowShortCircuit: !plan.isCompound })
   return wrapStdoutWithMarkers(entry.text, result)
 }
 
@@ -251,14 +238,6 @@ test('bash filter replay over recorded sessions', () => {
   const heads = new Map<string, Bucket>()
   let errorEntries = 0
   let errorChars = 0
-  /** `renderBody` re-run over marked bodies the replay cannot otherwise reach. */
-  const renderBodyEstimate = new Map<string, Bucket>()
-  /**
-   * Why that estimate lane is needed at all, per spec: how much of the traffic
-   * routed to a `renderBody` spec arrives already carrying the marker, so the
-   * replay proper reports zero for it.
-   */
-  const renderBodyRouting = new Map<string, { routed: number; preMarked: number }>()
   /** Of the calls routed to `grep-rg`, how many print a `path:` prefix at all. */
   let grepRouted = 0
   let grepWithPrefix = 0
@@ -278,30 +257,9 @@ test('bash filter replay over recorded sessions', () => {
     }
     const already = productionSaving(entry)
     if (already) add(production, already.raw, already.kept, true)
-    if (plan.filter?.renderBody) {
-      const r = renderBodyRouting.get(plan.filter.name) ?? { routed: 0, preMarked: 0 }
-      r.routed += 1
-      if (entry.alreadyFiltered) r.preMarked += 1
-      renderBodyRouting.set(plan.filter.name, r)
-    }
     if (plan.filter?.name === 'grep-rg') {
       grepRouted += 1
       if (carriesPathPrefix(stripOutputMarkers(entry.text))) grepWithPrefix += 1
-    }
-    if (entry.alreadyFiltered) {
-      const spec = findFilterForCommand(entry.command)
-      if (spec?.renderBody) {
-        const body = stripOutputMarkers(entry.text)
-        const rendered = spec.renderBody(body)
-        const b = renderBodyEstimate.get(spec.name) ?? bucket()
-        add(
-          b,
-          body.length,
-          rendered === null ? body.length : rendered.length,
-          rendered !== null,
-        )
-        renderBodyEstimate.set(spec.name, b)
-      }
     }
     if (entry.isError) {
       errorEntries += 1
@@ -377,26 +335,6 @@ test('bash filter replay over recorded sessions', () => {
         `${pct(grepRouted - grepWithPrefix, grepRouted)} print no path: prefix to hoist ` +
         `(${grepWithPrefix} do) — why groupMatchLines is triggered by the body, not the spec`,
     )
-  }
-
-  if (renderBodyEstimate.size > 0) {
-    console.log(
-      '\nrenderBody, ESTIMATED over already-filtered bodies (invisible to the replay above)',
-    )
-    console.log(
-      `  ${pad('spec', 16)} ${padLeft('calls', 6)} ${padLeft('routed', 7)} ${padLeft('pre-marked', 11)} ` +
-        `${padLeft('before', 10)} ${padLeft('after', 10)} ${padLeft('saved', 7)} ${padLeft('%Bash', 7)}`,
-    )
-    for (const [name, b] of [...renderBodyEstimate.entries()].sort(
-      (a, b2) => b2[1].raw - a[1].raw,
-    )) {
-      const routing = renderBodyRouting.get(name) ?? { routed: 0, preMarked: 0 }
-      console.log(
-        `  ${pad(name, 16)} ${padLeft(String(b.calls), 6)} ${padLeft(String(routing.routed), 7)} ` +
-          `${padLeft(pct(routing.preMarked, routing.routed), 11)} ${padLeft(String(b.raw), 10)} ` +
-          `${padLeft(String(b.kept), 10)} ${padLeft(saved(b), 7)} ${padLeft(pct(b.raw - b.kept, all.raw), 7)}`,
-      )
-    }
   }
 
   console.log('\nfirst blocking gate')

@@ -126,9 +126,6 @@ const FIXTURE_MAP: Record<string, [string, string]> = {
   // --- git ------------------------------------------------------------------
   "git-blame": ["git-blame", cmd("git-blame")],
   "git-pull-synthetic": ["git-pull", cmd("git-pull")],
-  "git-diff": ["git-diff", cmd("git-diff")],
-  "git-show": ["git-show", cmd("git-show")],
-  "git-show-full": ["git-show", cmd("git-show")],
   "git-add-dryrun": ["git-add", "git add --dry-run ."],
   "git-fetch": ["git-fetch", "git fetch"],
   "git-fetch-real": ["git-fetch", cmd("git-fetch")],
@@ -211,7 +208,10 @@ const FIXTURE_MAP: Record<string, [string, string]> = {
 const UNFILTERED: Record<string, string> = {
   // The registry rejects these shapes deliberately: the output is already the
   // compact form the filter would have produced.
-  "git-diff-stat": "git-diff rejects --stat — a stat table is already compact",
+  "git-diff": "a diff comes back whole, as a read",
+  "git-diff-stat": "no filter takes a stat table",
+  "git-show": "a diff comes back whole, as a read",
+  "git-show-full": "a diff comes back whole, as a read",
   "git-status-porcelain": "git-status rejects --porcelain — machine-readable already",
   "git-pull-dryrun": "git-pull rejects --dry-run — nothing transferred, nothing to strip",
   "git-push-dryrun": "git-push rejects --dry-run — no transfer progress to strip",

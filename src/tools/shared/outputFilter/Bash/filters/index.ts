@@ -60,8 +60,6 @@ import {
   gitAdd,
   gitCommit,
   gitPush,
-  gitDiff,
-  gitShow,
   gitFetch,
   gitBranch,
   gitStash,
@@ -140,8 +138,6 @@ export const builtInFilters: FilterSpec[] = [
   gitCommit,
   gitPush,
   // Git — Phase 6.2 (diff/show)
-  gitDiff,
-  gitShow,
   // Containers — Phase 6.1.5
   dockerPs,
   dockerImages,

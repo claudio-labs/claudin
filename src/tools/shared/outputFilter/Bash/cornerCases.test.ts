@@ -49,10 +49,10 @@ describe("corner cases: whitespace variations around operators", () => {
     // bash treats `\<newline>` as line continuation. Splitter keeps the
     // backslash in the segment text but verb parsing splits on whitespace,
     // so the verb is still recognised. The filter assertion depends on
-    // whether `git push` and `git diff` resolve to the same filter — if
+    // whether `git push` and `git add .` resolve to the same filter — if
     // they don't (different filters), bypass is the correct answer; here we
     // only assert the splitter works.
-    const segs = splitTopLevelSegments("git push \\\n  && git diff");
+    const segs = splitTopLevelSegments("git push \\\n  && git add .");
     expect(segs).not.toBeNull();
     expect(segs?.length).toBe(2);
   });
@@ -341,11 +341,11 @@ describe("corner cases: real-world agent commands", () => {
 
   test("'try and fallback' pattern", () => {
     // Both segments have git filters but they may be DIFFERENT filters
-    // (git push vs git diff). When they disagree, we expect bypass.
+    // (git push vs git add .). When they disagree, we expect bypass.
     const f1 = filterName("git push");
-    const f2 = filterName("git diff");
+    const f2 = filterName("git add .");
     if (f1 && f2 && f1 !== f2) {
-      expect(filterName("git push && git diff")).toBeNull();
+      expect(filterName("git push && git add .")).toBeNull();
     }
   });
 
@@ -428,9 +428,9 @@ describe("corner cases: subshell groups (...)", () => {
 
 describe("corner cases: newline as statement separator", () => {
   test("bare newline splits like ;", () => {
-    expect(splitTopLevelSegments("git push\ngit diff")).toEqual([
+    expect(splitTopLevelSegments("git push\ngit add .")).toEqual([
       "git push",
-      "git diff",
+      "git add .",
     ]);
   });
 
@@ -440,15 +440,15 @@ describe("corner cases: newline as statement separator", () => {
   });
 
   test("newline + divergent filters bypasses", () => {
-    // git-push and git-diff are distinct filters → divergence → bypass.
-    expect(filterName("git push\ngit diff")).toBeNull();
+    // git-push and git-add are distinct filters → divergence → bypass.
+    expect(filterName("git push\ngit add .")).toBeNull();
   });
 
   test("CRLF: \\r remains as char inside segment, \\n splits", () => {
     // A raw \r\n shouldn't break the splitter. \r ends up as trailing
     // whitespace on a segment and is trimmed by .trim().
-    const segs = splitTopLevelSegments("git push\r\ngit diff");
-    expect(segs).toEqual(["git push", "git diff"]);
+    const segs = splitTopLevelSegments("git push\r\ngit add .");
+    expect(segs).toEqual(["git push", "git add ."]);
   });
 
   test("newline inside double quotes does NOT split", () => {
