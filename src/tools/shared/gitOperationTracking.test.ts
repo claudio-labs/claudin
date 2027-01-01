@@ -50,6 +50,10 @@ describe('detectGitOperation', () => {
 })
 
 describe('detectGitOperation — commits', () => {
+  test.each(['fix/#123-x', 'user@host', 'feat+x', 'função', 'detached HEAD', 'main (root-commit)'])('a commit on %s', branch => {
+    expect(detectGitOperation('git commit -m x', `[${branch} 1a2b3c4] x\n 1 file changed\n`).commit?.sha).toBe('1a2b3c')
+  })
+
   test('a commit whose output carries no sha is not reported', () => {
     expect(detectGitOperation('git commit -m x', 'nothing to commit\n').commit).toBeUndefined()
   })
