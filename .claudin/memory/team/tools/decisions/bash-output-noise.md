@@ -57,8 +57,6 @@ Replayed over that corpus the three take 532k chars (2.3%), and the notes
 - Sparing each file's first match instead: up to 1.7 times the size.
 - Grouping listings (`find`, `git ls-files`) by directory: 31k chars, less
   than the code is worth.
-- Grouping behind the `grep-rg` spec, which a bare `grep -rn X src` matches:
-  9 results and 2k chars in the census. A pipe or a chain takes the floor.
 
 **Evidence:** `census1225Output.json` and `census1225Notes.json`
 (break-probes, all red); #436, merged 2026-12-25 after v1.2.10. Of the 300 failing
@@ -66,3 +64,9 @@ results in the corpus none changed, and no line that reads as an error went
 missing from the 793 successful ones that did. Corpus replays cannot show what a
 new rule does to a long result, since the recorded text was cut already: run
 the search again.
+
+**Widened (user, 2027-01-01, [[bash-filter-only-noise]]):** five more rules, each on text the output says twice: the bars and
+columns of a diffstat, the links of checks that passed, the header of each file's diff, the refs of a fetch, and blank
+lines at the start. The header rule is the only one that runs on a diff the model reads, because a hunk's lines are
+never at the margin. A diffstat is told from any other table by its total, and a ref is named once only where both names
+are the same. A bare `grep -rn X src` is grouped too, now that no spec takes it.

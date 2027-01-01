@@ -1,11 +1,11 @@
 ---
 name: bashfilter-collapseruns-blankstrip-footgun
-description: collapseRuns + blank-strip is safe since the 2026-06-27 fix in collapseIdenticalRuns
+description: "A run of blank lines folds to one with no (×N): a user filter's blank-strip and onEmpty depend on it"
 type: feedback
 ---
 
-`FilterSpec` MAY set `collapseRuns: true` alongside a blank-line regex (`/^\s*$/`) in `stripLinesMatching`. The footgun that previously forbade this was fixed at the root.
+A filter MAY set `collapseRuns: true` alongside a blank-line regex (`/^\s*$/`) in `stripLinesMatching`.
 
-**Why:** (history + current state) `collapseIdenticalRuns` (stage 4 in `pipeline.ts`) used to turn a run of ≥2 blank lines into the literal ` (×N)` line (`collapseIdenticalRuns(['',''])` → `[' (×2)']`), which the later blank-strip (stage 7) couldn't match — leaving a cosmetic artifact AND defeating the `onEmpty` sentinel. **Root fix (2026-06-27, this branch):** `collapseIdenticalRuns` now collapses a blank/whitespace run to a single blank with NO count marker (the `(×N)` marker is only emitted when `count > 1 && line.trim() !== ''`). So a blank run → one blank line → blank-strip removes it → `onEmpty` fires correctly. The earlier per-filter workarounds (`mixCompile`/`basedpyright` dropped collapseRuns; `turbo`/`nx`/`uv`/`poetry` avoided it) were reverted/retired since the combo is now safe.
+**Why:** `collapseIdenticalRuns` (stage 4 in `pipeline.ts`) used to turn a run of blank lines into a literal ` (×N)` line, which the later blank-strip (stage 7) could not match: it stayed in the result and kept `onEmpty` from firing. Since 2026-06-27 such a run folds to one blank line with no count.
 
-**How to apply:** combining `collapseRuns` + blank-strip is fine. Do NOT reintroduce the `(×N)`-on-blank-lines behavior in `collapseIdenticalRuns` — the `line.trim() !== ''` guard on the marker is load-bearing. A regression test in `toolResultSummarizer.test.ts` + the per-filter blank-run integration tests (cc/dotnet/swift/php/elixir/linters) assert a ≥2 blank run never emits a count marker and the sentinel still fires; break-and-restore verified.
+**How to apply:** keep the `line.trim() !== ''` guard on the count in `collapseIdenticalRuns`. Claudin has no such filter of its own since 2027-01-01 ([[bash-filter-only-noise]]); the filters in a user's `bash-filters.json` still depend on it.

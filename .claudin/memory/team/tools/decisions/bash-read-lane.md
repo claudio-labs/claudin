@@ -76,4 +76,9 @@ and the model asked again after 171. Below 12k chars a cut saved less than the a
 size at 15k; replayed, 15k with the variables leaves 77 cuts and 17 re-asks for about $1 a week, and 12k
 leaves 138 and 33 ([[census-2026-12-31-opus-5-6-bash-cuts]]).
 
+**Widened (user, 2027-01-01, [[bash-filter-only-noise]]):** any diff with hunks is a read (`isGitDiff`), limited to paths or
+not, and comes back whole up to 28k with each file named once. What prints no hunks (`--stat`, `--name-only`) is not.
+`<bash-output-read>` is gone: it told the summarizer to stand aside, and the summarizer cuts nothing since 10-10. A read
+has nothing around it now, so a census tells one by its command.
+
 **Supersedes:** [[cap-keeps-model-bounded-reads]] (#252's bounded keep) and [[bash-read-passthrough-not-promoted]] (cat credit, off).
