@@ -103,7 +103,7 @@ const PASSED_CHECK_RE = /^([^\t\n]+\t(?:pass|skipping)\t[^\t\n]*)\thttps:\/\/\S+
 
 /** A changed file's header. One that says more, a new mode or another name, has other lines in it. */
 const DIFF_HEADER_RE =
-  /^(diff --git a\/(.+) b\/\2)\nindex [0-9a-f]+\.\.[0-9a-f]+(?: \d+)?\n--- a\/\2\t?\n\+\+\+ b\/\2\t?\n(?=@@ )/gm;
+  /^(diff --git a\/(.+) b\/\2)\nindex [0-9a-f]+\.\.[0-9a-f]+(?: \d+)?\n--- a\/\2\t?\n\+\+\+ b\/\2\t?\n/gm;
 
 /** A diff with each file named once. Alone among these it is safe on a diff the model reads: a hunk's lines are never at the margin. */
 export function nameDiffFilesOnce(text: string): string {

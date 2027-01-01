@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "path";
 
 import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout, filterBashOutput, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
 import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
 
 const SAMPLES = join(import.meta.dir, "__fixtures__", "samples");
@@ -108,14 +108,35 @@ describe("an answer reaches the model", () => {
     expect(received(command, printed)).toContain(answer);
   });
 
-  test("a diff comes back whole, past the 6,000 chars that used to leave a table of counts", () => {
-    const diff = `diff --git a/a.ts b/a.ts\nindex 1111111..2222222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,150 +1,150 @@\n${lines(150, (i) => `-const before${i} = ${i} // the value it had\n+const after${i} = ${i} // the value it has`)}`;
-    expect(diff.length).toBeGreaterThan(10_000);
+  test("a diff comes back whole: past 6,000 chars it was a table of counts, and past 15,000 other output is cut", () => {
+    const diff = `diff --git a/a.ts b/a.ts\nindex 1111111..2222222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,250 +1,250 @@\n${lines(250, (i) => `-const before${i} = ${i} // the value it had\n+const after${i} = ${i} // the value it has`)}`;
+    expect(diff.length).toBeGreaterThan(20_000);
     for (const command of ["git diff", "git diff main -- a.ts", "git diff | cat", "git show HEAD", "cd /repo && git diff main HEAD -- a.ts ':!*.test.ts'"]) {
       const shown = received(command, diff);
-      expect(shown).toContain("+const after75 = 75");
+      expect(shown).toContain("+const after125 = 125");
       expect(shown).not.toContain("omitted");
     }
+  });
+
+  test("the lines of a diff come back as they are in the file, whatever they look like", () => {
+    const hunk = "@@ -1,4 +1,4 @@\n src/a.ts      | 12 ++++++------\n 1 file changed, 6 insertions(+)\n-Rebasing (1/5)\rRebasing (2/5)\n+Rebasing (2/5)\n";
+    expect(received("git diff", `diff --git a/log.txt b/log.txt\n${hunk}`)).toContain(hunk);
+  });
+
+  describe("a cut names the file with the whole output", () => {
+    const shownOf = (printed: string): string => filterBashOutput(printed.trimEnd(), false, planBashFilter("./report.sh"), "/saved/all.txt").text;
+    const row = (i: number): string => `row ${i} of an output nobody asked to cut`;
+
+    test("with the lines that file has, and not those left of the noise", () => {
+      expect(shownOf(`\n\n\n${lines(600, row)}`).match(/^….*$/gm)).toEqual(["…500 lines omitted… (all 603 in /saved/all.txt)"]);
+    });
+
+    test("once, where the first lines are missing", () => {
+      const markers = shownOf(lines(600, (i) => (i === 300 ? "error: in the middle" : row(i)))).match(/^….*$/gm) ?? [];
+      expect(markers.length).toBeGreaterThan(1);
+      expect(markers[0]).toEndWith(" lines omitted… (all 600 in /saved/all.txt)");
+      expect(markers.slice(1).join()).not.toContain("/saved");
+    });
   });
 });
 
@@ -128,6 +149,10 @@ describe("nothing hidden, nothing announced", () => {
     ["a line said many times over", "./poll.sh", `${"still waiting for the server to answer\n".repeat(40)}up\n`],
   ])("%s: %s", (_why, command, printed) => {
     expect(received(command, printed)).not.toContain("<bash-output-");
+  });
+
+  test("two short lines are not folded into a longer one", () => {
+    expect(received("./poll.sh", "ok\nok\n")).toBe("ok\nok\n");
   });
 
   test("progress of an install", async () => {
@@ -173,6 +198,7 @@ describe("controls", () => {
       { name: "deploy", matchCommand: "^deploy\\b", stripLinesMatching: ["^step "], maxLines: 20, headLines: 5, tailLines: 5 },
       { name: "check", matchCommand: "^check\\b", matchOutput: [{ pattern: "all good", message: "check: ok" }] },
       { name: "quiet", matchCommand: "^quiet\\b", stripLinesMatching: ["."], onEmpty: "quiet: nothing to report" },
+      { name: "tests", matchCommand: "^jest\\b", stripLinesMatching: ["^Snapshots:"] },
     ]);
 
     test("it strips and cuts, and its tag says how much", () => {
@@ -185,6 +211,10 @@ describe("controls", () => {
     test("its verdict and its word for an empty result stand in for the output", () => {
       expect(received("check all", `${"all good\n".repeat(30)}`)).toContain("check: ok");
       expect(received("quiet run", lines(30, (i) => `line ${i}`))).toContain("quiet: nothing to report");
+    });
+
+    test("for a command of the table, it alone says what is progress", () => {
+      expect(received("jest", "  ✓ parses a date (3 ms)\nSnapshots:   0 total\nTests: 1 passed\n")).toBe("  ✓ parses a date (3 ms)\nTests: 1 passed\n");
     });
   });
 });

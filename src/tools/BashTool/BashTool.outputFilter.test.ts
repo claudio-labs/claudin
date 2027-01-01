@@ -6,10 +6,11 @@
 // `CLAUDIN_DISABLE_BASH_OUTPUT_FILTER` kill switch, and the backgroundTaskId
 // guard.
 //
-// The outputFilter internals (pipeline stages, individual filters, markers)
-// are covered under src/tools/shared/outputFilter/Bash/ — structural.test.ts for
-// the planner/applier contract, registry.test.ts for routing, and one suite per
-// family in filters/. This suite tests only the BashTool integration boundary.
+// The outputFilter internals are covered under
+// src/tools/shared/outputFilter/Bash/ — structural.test.ts for the
+// planner/applier contract, registry.test.ts for routing, noiseOnly.test.ts for
+// what may leave a result. This suite tests only the BashTool integration
+// boundary.
 //
 // Mocking strategy — follows the project convention (no mock.module()):
 //   • Config  → saveGlobalConfig() mutates TEST_GLOBAL_CONFIG_FOR_TESTING
@@ -298,6 +299,17 @@ describe('bash output filter — the double-processing guard and the cut', () =>
     const [, path] = /^…\d+ lines omitted… \(all 301 in (\/\S+toolu_cut\S*)\)$/m.exec(result.stdout)!
     expect(readFileSync(path!, 'utf8')).toBe(bigLsOutput)
     expect(result.stdout.length).toBeLessThan(bigLsOutput.length)
+  })
+
+  test('an output the shell saved itself is not saved again: memory holds only its start', async () => {
+    enableFilter()
+
+    const start = Array.from({ length: 600 }, (_, i) => `row ${i} of an output the shell sent to disk`).join('\n')
+    const result = makeResult({ stdout: start, outputFilePath: '/tmp/spilled.output' })
+    await applyBashOutputFilter(result, './report.sh', undefined, undefined, 'toolu_spilled')
+
+    expect(result.stdout).toContain('lines omitted…')
+    expect(result.stdout).not.toContain('toolu_spilled')
   })
 
   test('filter off → full output reaches downstream unchanged', async () => {

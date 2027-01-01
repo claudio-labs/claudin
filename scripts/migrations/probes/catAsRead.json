@@ -851,26 +851,20 @@
     {
       "name": "bench: a cat the pass-through wrapped whole counts as a miss",
       "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.isError && !info.refused && info.marker !== null && CAT_COMMAND_RE.test(info.command)"
+      "find": "  return !info.isError && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
+      "replace": "  return !info.isError && info.marker !== null && CAT_COMMAND_RE.test(info.command)"
     },
     {
       "name": "bench: a failed cat counts as a miss",
       "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)"
-    },
-    {
-      "name": "bench: a harness refusal counts as a miss",
-      "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.isError && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)"
+      "find": "  return !info.isError && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
+      "replace": "  return info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)"
     },
     {
       "name": "bench: any command counts as a miss",
       "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read'"
+      "find": "  return !info.isError && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
+      "replace": "  return !info.isError && info.marker !== null && info.marker !== 'read'"
     },
     {
       "name": "bench: a cat after a lone pipe (a sink) counts",

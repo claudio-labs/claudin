@@ -243,6 +243,7 @@ describe("modelDirectedRead — a file's own text, a diff, or only matches", () 
     ["a file printed behind a search", "grep -n x src/a.ts | cat src/b.ts | head -20"],
     ["a slice printed behind a search", "grep -n x src/a.ts | sed -n 1,9p src/b.ts | head -20"],
     ["a file as a revision had it", "git show HEAD~3:src/a.ts"],
+    ["the start of a file as a revision had it", "git show HEAD~3:fix.patch | head -40"],
     ["a file beside a diff of it", "git diff -- src/a.ts; cat src/a.ts"],
     // `path:12:` in what these print is the file's own text: grep adds it only under -n.
     ["a file less its blank lines", "grep -v '^$' notes.md | head -50"],

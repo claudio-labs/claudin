@@ -1114,7 +1114,7 @@ const CAT_COMMAND_RE = /(?:(?:^|[;&({\n]|\|\|)\s*|\b(?:do|then|else)\s+)cat(?=\s
  * the cut, and counts here too.
  */
 export function isCatReadMiss(info: BashInfo): boolean {
-  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)
+  return !info.isError && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)
 }
 
 export function bashInfo(call: Call): BashInfo {

@@ -146,18 +146,15 @@ describe('isCatReadMiss — a cat the pure-read grammar refused', () => {
     expect(miss('ls\ncat a.ts', 'a\n…538 lines omitted… (all 568 in /r/toolu_1.txt)\nz')).toBe(true)
   })
 
-  test('not a read the pass-through took, a failure, a refusal, nor a command without a cat', () => {
+  test('not one that came back whole, a failure, nor a command without a cat', () => {
     expect(miss('cd src && cat a.ts', '<bash-output-read>a\n</bash-output-read>')).toBe(false)
     expect(miss('git status && cat a.ts', 'a')).toBe(false)
-    expect(miss('cat missing.ts', 'Exit code 1\ncat: missing.ts: No such file or directory', { isError: true })).toBe(false)
-    // A harness message, whether or not the call was flagged as an error.
-    expect(miss('cat a.ts', 'Permission to use Bash has been denied.', { isError: true })).toBe(false)
-    expect(miss('cat a.ts', '[Request interrupted by user for tool use]')).toBe(false)
+    expect(miss('cat a.ts missing.ts', `Exit code 1\n${capped}`, { isError: true })).toBe(false)
     // A pipe's sink, a word inside another, an argument.
-    expect(miss('git diff | cat', 'diff')).toBe(false)
-    expect(miss('bun test src/concat.test.ts', 'ok')).toBe(false)
-    expect(miss('echo cat', 'cat')).toBe(false)
-    expect(miss('docat a.ts', 'a')).toBe(false)
+    expect(miss('git diff | cat', capped)).toBe(false)
+    expect(miss('bun test src/concat.test.ts', capped)).toBe(false)
+    expect(miss('echo cat', capped)).toBe(false)
+    expect(miss('docat a.ts', capped)).toBe(false)
   })
 })
 

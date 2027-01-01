@@ -3,6 +3,7 @@
     "src/tools/shared/outputFilter/Bash",
     "src/tools/shellToolResultMappers.test.ts",
     "src/tools/BashTool/BashTool.asWritten.test.ts",
+    "src/tools/BashTool/BashTool.outputFilter.test.ts",
     "src/tools/BashTool/commandSemantics.test.ts",
     "src/tools/BashTool/runShellCommand.test.ts",
     "src/agent/scratchpad.test.ts",
@@ -196,12 +197,6 @@
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
       "find": "\\t(?:pass|skipping)\\t",
       "replace": "\\t(?:pass|fail|skipping)\\t"
-    },
-    {
-      "name": "noise: a header with no hunk under it is folded",
-      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": "(?=@@ )",
-      "replace": ""
     },
     {
       "name": "pipe: the failure is not said",
