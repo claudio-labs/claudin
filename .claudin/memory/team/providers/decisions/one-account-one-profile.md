@@ -39,8 +39,8 @@ login was one slot per provider, so a second sign-in replaced the first (user's 
 - A new OAuth provider is a row in `loginProfiles.ts` plus its kind in `AccountCredentials`.
 - The migration is one way: an older Claudin on the same config dir shows as signed out of the
   migrated logins. Test unreleased builds with their own `CLAUDIN_CONFIG_DIR`, which also scopes the
-  keychain item. For claude.ai it reaches the official Claude Code too, which shares that item; the
-  user accepted that (2026-12-23), see [[claude-ai-migration-signs-out-claude-code]].
+  keychain item. It signed the official Claude Code out as well, until the logins got a Keychain item
+  of their own: [[own-keychain-item]].
 
 **Rejected:**
 - Keeping both formats: refresh tokens rotate, so one of the two copies would die.

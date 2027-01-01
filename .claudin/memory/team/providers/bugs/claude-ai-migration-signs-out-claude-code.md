@@ -1,6 +1,6 @@
 ---
 name: claude-ai-migration-signs-out-claude-code
-description: "Moving the claude.ai login to `accounts` signs out Claude Code and Claudin ≤1.2.9 (accepted, 2026-12-23)"
+description: "Claudin 1.2.10 and 1.2.11 sign Claude Code out on a Mac at every start; fixed after them, 2027-01-01"
 type: project
 paths:
   - "src/providers/oauth/accountMigration.ts"
@@ -21,7 +21,13 @@ Code (2.1.332, read from its binary) builds the very same name and reads the `cl
 stops seeing the login was seen four times that day; that Claude Code does too is inferred from its
 code, not checked live.
 
-**Status:** accepted, 2026-12-23, and stated in PR #429, merged that day and not yet released. `bun run build`, `bun test` and `verify:team-memory` no longer start the
+**Seen live, 2026-12-25 to 12-31:** it happens at every Claudin start, not only at the upgrade, because the
+migration runs each time and Claude Code writes the old slot again when it signs in. Of five Claude Code
+sign-ins on one Mac (2.1.352, 2.1.358), four were gone after the next Claudin start; the fifth has no recorded
+start. Claudin then sent its requests as that login.
+
+**Status:** fixed on `fix/login-keeps`, 2027-01-01: [[own-keychain-item]]. Accepted on 2026-12-23 and released
+in 1.2.10. `bun run build`, `bun test` and `verify:team-memory` no longer start the
 CLI on the real config dir. `bun run dev` and a bare `node dist/cli.mjs` still do: set
 `CLAUDIN_CONFIG_DIR` for them.
 
