@@ -126,21 +126,23 @@ describe("a diffstat drawn for a terminal", () => {
 });
 
 describe("the links of checks that passed", () => {
-  const JOB = "https://github.com/o/r/actions/runs/50046929789/job/154283243474";
+  const IDS = "runs/50046929789/job/154283243474";
+  const JOB = `https://github.com/o/r/actions/${IDS}`;
 
-  test("go, with everything about a check that did not pass kept", () => {
+  test("come down to their ids, with everything about a check that did not pass kept", () => {
     expect(
       dropNoise(
         `unit\tpass\t5m48s\t${JOB}\t\ndocs\tskipping\t0\t${JOB}\t\ne2e\tfail\t1m2s\t${JOB}\t\nlint\tpending\t0\t${JOB}\t\nold\tcancel\t3s\t${JOB}\t\n`,
       ),
     ).toBe(
-      `unit\tpass\t5m48s\ndocs\tskipping\t0\ne2e\tfail\t1m2s\t${JOB}\t\nlint\tpending\t0\t${JOB}\t\nold\tcancel\t3s\t${JOB}\t\n`,
+      `unit\tpass\t5m48s\t${IDS}\ndocs\tskipping\t0\t${IDS}\ne2e\tfail\t1m2s\t${JOB}\t\nlint\tpending\t0\t${JOB}\t\nold\tcancel\t3s\t${JOB}\t\n`,
     );
   });
 
   test.each([
     ["a check with something to say", `codecov/patch\tpass\t0\t${JOB}\t80% of diff hit\n`],
-    ["a table of another program", `home\tpass\t${JOB}\n`],
+    ["a check of another site", "Vercel\tpass\t0\thttps://vercel.com/o/r/5Yb2\t\n"],
+    ["a table of another program", `home\tpass\tr2\t${JOB}\n`],
   ])("%s stays as printed", (_, text) => {
     expect(dropNoise(text)).toBe(text);
   });
@@ -190,11 +192,16 @@ describe("the refs of a fetch", () => {
         " * [new branch] feat/x",
         " + 51835b7e20...a3d85e2ab2 fix/y  (forced update)",
         " - [deleted]               (none)     -> origin/gone",
-        " * [new tag] v1.2.11",
+        " * [new tag]               v1.2.11    -> v1.2.11",
         " * [new branch]            a          -> origin/b",
         "",
       ].join("\n"),
     );
+  });
+
+  test("a ref fetched into a branch of ours keeps both its names", () => {
+    const head = "From https://github.com/o/r\n * [new branch]      topic      -> topic\n";
+    expect(dropNoise(`${head} * [new branch]      topic      -> origin/topic\n`)).toBe(`${head} * [new branch] topic\n`);
   });
 
   // The collapsed transcript reads the pushed branch off this line, and a
@@ -221,7 +228,7 @@ describe("where the noise is dropped", () => {
   });
 
   test("after the progress, which leaves a blank line where a banner was", () => {
-    expect(run("bun test", "bun test v1.5.0 (9f27a12)\n\na.test.ts:\n(pass) adds\n\n 1 pass\n")).toBe("a.test.ts:\n\n 1 pass\n");
+    expect(run("bun test", "bun test v1.5.0 (9f27a12)\n\na.test.ts:\n(pass) adds [0.11ms]\n\n 1 pass\n")).toBe("a.test.ts:\n\n 1 pass\n");
   });
 
   test("a Git result too, whose caller budgets what comes back", () => {

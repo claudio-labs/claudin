@@ -123,6 +123,14 @@ describe("an answer reaches the model", () => {
     expect(received("git diff", `diff --git a/log.txt b/log.txt\n${hunk}`)).toContain(hunk);
   });
 
+  test("a diff git was told to color comes back plain", () => {
+    const plain = "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-a\n+b\n";
+    const colored = "\u001b[1mdiff --git a/a.ts b/a.ts\u001b[m\n\u001b[1mindex 1a2b3c4..5d6e7f8 100644\u001b[m\n\u001b[1m--- a/a.ts\u001b[m\n\u001b[1m+++ b/a.ts\u001b[m\n\u001b[36m@@ -1 +1 @@\u001b[m\n\u001b[31m-a\u001b[m\n\u001b[32m+\u001b[m\u001b[32mb\u001b[m\n";
+    expect(received("git diff", colored)).toBe(plain);
+    const escapes = plain.replace("+b", "+\u001b[31mb");
+    expect(received("git diff", escapes)).toBe(escapes);
+  });
+
   describe("a cut names the file with the whole output", () => {
     const shownOf = (printed: string): string => filterBashOutput(printed.trimEnd(), false, planBashFilter("./report.sh"), "/saved/all.txt").text;
     const row = (i: number): string => `row ${i} of an output nobody asked to cut`;

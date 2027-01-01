@@ -26,7 +26,6 @@ const ROWS: readonly Row[] = [
   ["cargo build", capture("cargo-build"), 50, ["Compiling rtk v0.38.0 (/home", "warning: ", "Finished `dev` profile"]],
   ["cargo check", capture("cargo-check"), 55, ["Compiling rtk v0.38.0 (/home", "warning: ", "Finished `dev` profile"]],
   ["go build ./...", capture("go-build"), 65, ["go: found github.com/spf13/cobra in github.com/spf13/cobra v1.10.2"]],
-  ["go test -v ./...", capture("go-test"), 25, ["--- PASS: TestTwo", "ok  \texample.com/m\t0.001s"]],
   ["./gradlew build", capture("gradle-build-cold"), 35, ["> Task :app:test", "BUILD SUCCESSFUL in 45s"]],
   ["gradle clean build", capture("gradle-clean-build"), 45, ["BUILD SUCCESSFUL"]],
   ["mvn package", capture("mvn-build-success"), 80, ["[INFO] BUILD SUCCESS"]],
@@ -36,7 +35,8 @@ const ROWS: readonly Row[] = [
   ["terraform plan", capture("terraform-plan-nochanges"), 70, ["No changes."]],
   ["npx jest", capture("jest-clean"), 55, ["Tests:"]],
   ["vitest run", capture("vitest-clean"), 80, ["Tests"]],
-  ["mocha", capture("mocha-clean"), 80, ["32 passing (456ms)"]],
+  // Of a fast test it gives no time, and that line stays.
+  ["mocha", capture("mocha-clean"), 45, ["✓ trims trailing whitespace", "32 passing (456ms)"]],
   ["npx playwright test", capture("playwright-clean"), 90, ["24 passed"]],
   ["pre-commit run --all-files", capture("pre-commit"), 50, ["Failed"]],
   ["bundle exec rubocop", capture("rubocop"), 75, ["11 offenses detected"]],

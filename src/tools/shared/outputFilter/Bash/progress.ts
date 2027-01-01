@@ -31,7 +31,12 @@ export const PROGRESS_ROWS: readonly Row[] = [
   [/^yarn\b/, [/^\[\d\/\d\] (?:Resolving|Fetching|Linking|Building) /]],
   [
     /^(?:python3? -m )?pip3? install\b/,
-    [/^\s*(?:Collecting|Downloading|Using cached|Building wheel for) /, /^Requirement already satisfied: /, /^\[notice\] /],
+    [
+      /^\s*(?:Collecting|Downloading|Using cached|Building wheel for) /,
+      // Of a package it was asked for, this is the answer.
+      /^Requirement already satisfied: .*\(from (?!-r )/,
+      /^\[notice\] /,
+    ],
   ],
   [/^uv (?:sync|add|pip install)\b/, [/^\s*Download(?:ing|ed) /]],
   [/^bundle (?:install|update)\b/, [/^Fetching /]],
@@ -40,10 +45,16 @@ export const PROGRESS_ROWS: readonly Row[] = [
   // Builds
   [
     /^cargo (?:build|check|clippy|test|run|install)\b/,
-    // A crate of the workspace has its path after the version, and stays.
-    [/^\s+(?:Compiling|Checking) \S+ v\S+$/, /^\s+(?:Downloading|Downloaded|Updating|Fetching) /, /^test \S+ \.\.\. ok$/],
+    // A crate of the workspace has its path after the version, and stays. What
+    // `cargo run` ran prints next, so the rest is word for word.
+    [
+      /^\s+(?:Compiling|Checking|Downloaded) \S+ v\S+$/,
+      /^\s+Downloaded \d+ crates? \(/,
+      /^\s+(?:Downloading crates \.\.\.|Updating (?:crates\.io index|git (?:repository|submodule) .*))$/,
+      /^test \S+ \.\.\. ok$/,
+    ],
   ],
-  [/^go (?:build|vet|test|run|install|get)\b/, [/^go: (?:downloading|extracting|finding) /, /^=== (?:RUN|PAUSE|CONT|NAME) /]],
+  [/^go (?:build|vet|test|run|install|get)\b/, [/^go: (?:downloading|extracting|finding) /]],
   [
     /^(?:\.\/)?gradlew?\b/,
     [
@@ -67,7 +78,8 @@ export const PROGRESS_ROWS: readonly Row[] = [
   ],
   [/^pio run\b/, [/^(?:Compiling|Archiving|Indexing) /]],
   [
-    /^(?:docker|podman)(?:-compose)? /,
+    // Not what a container itself prints.
+    /^(?:docker|podman)(?:-compose)? (?!.*\b(?:logs|run|exec|attach)\b)/,
     [
       /^#\d+ (?:DONE \d|CACHED|transferring |sha256:|extracting |resolve |reading from stdin|exporting layers)/,
       // Each ends as Created, Started or Healthy, which stays.
@@ -77,7 +89,11 @@ export const PROGRESS_ROWS: readonly Row[] = [
   [/^(?:terraform|tofu)\b/, [/^(?:Acquiring|Releasing) state lock\./, /^(?:\S.*: )?(?:Refreshing state|Still \w+)\.\.\. \[/]],
 
   // Tests and checks. A reporter the model chose is what it wants to read.
-  [/^(?:jest|vitest|mocha|playwright test|bun test)\b(?!.* --(?:verbose|reporter)\b)/, [/^\s*[✓✔] /, /^PASS \S/, /^\(pass\) /, /^bun test v\d/]],
+  [
+    /^(?:jest|vitest|mocha|playwright test|bun test)\b(?!.* --(?:verbose|reporter)\b)/,
+    // A test that passed ends in how long it took. What a test prints, `✓ migrated 3 of 9 rows`, does not.
+    [/^\s*(?:[✓✔]|\(pass\)) .*\d ?m?s[)\]]?$/, /^PASS \S/, /^bun test v\d/],
+  ],
   [/^(?:python3? -m )?pytest\b/, [/^(?:\S+\.py )?\.+ +\[ *\d+%\]$/]],
   [/^pre-commit run\b/, [/\.\.\.Passed$/]],
   [
@@ -91,7 +107,7 @@ export const PROGRESS_ROWS: readonly Row[] = [
   ],
 
   // Downloads
-  [/^wget\b/, [/^(?:Resolving|Connecting to|Loaded CA certificate) /, /^\s*\d+[KMG]? \.{2,}/]],
+  [/^wget\b(?!.* (?:-\w*O ?|--output-document=)-(?:\s|$))/, [/^(?:Resolving|Connecting to|Loaded CA certificate) /, /^\s*\d+[KMG]? \.{2,}/]],
 ];
 
 /**
