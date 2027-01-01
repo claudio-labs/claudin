@@ -1,56 +1,33 @@
 {
   "test": [
     "src/agent/tools/collapseReadSearch.test.ts",
-    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx"
+    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
+    "src/agent/ui/messages/liveCall.test.ts"
   ],
   "probes": [
     {
-      "name": "every recorded write moves the latest path",
-      "find": "  group.latestWritePath = path\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupResults.ts"
-    },
-    {
       "name": "a write takes the ⎿ line",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "file: isWriteLane(lane) && !failed ? group.latestWritePath : undefined",
-      "replace": "file: undefined"
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "written: lane && fileWrittenBy(lane, call, outcome),",
+      "replace": "written: undefined,"
     },
     {
-      "name": "a write names no file until its input or result does",
+      "name": "an edit that failed names no file",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "      group.latestWritePath = undefined\n",
-      "replace": ""
+      "find": "  lane.add(own, call, outcome.ending === 'failed')\n",
+      "replace": "  lane.add(own, call, false)\n"
     },
     {
-      "name": "a read names no file, not even the one written before it",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "isWriteLane(lane) && !failed",
-      "replace": "!failed"
+      "name": "the renderer draws it",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "          {written !== undefined && <Text dimColor>",
+      "replace": "          {false && <Text dimColor>"
     },
     {
-      "name": "nor does an edit that failed",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "isWriteLane(lane) && !failed",
-      "replace": "isWriteLane(lane)"
-    },
-    {
-      "name": "the renderer puts the latest write on the ⎿ line",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "written={writeStats.find(stat => stat.path === written)}",
-      "replace": "written={undefined}"
-    },
-    {
-      "name": "the row shows the file the line names, not the first one",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "written={writeStats.find(stat => stat.path === written)}",
-      "replace": "written={writeStats[0]}"
-    },
-    {
-      "name": "nor under the call that came after it",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "shown.id === message.latestCall?.id ? message.latestCall.file : undefined",
-      "replace": "message.latestCall?.file"
+      "name": "of several files it is the last",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "[...own.writeFiles].at(-1)",
+      "replace": "[...own.writeFiles].at(0)"
     }
   ]
 }

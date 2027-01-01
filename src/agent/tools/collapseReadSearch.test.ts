@@ -384,7 +384,6 @@ describe('write collapse', () => {
     expect(group.failedCount).toBe(1)
     expect(group.failedEditCount).toBe(1)
     expect(group.writeFileStats).toBeUndefined()
-    expect(group.latestCall).toEqual({ id: 'e1', file: undefined })
   })
 
   test('one that failed and then worked is one updated file and one failure', () => {
@@ -630,75 +629,6 @@ describe('write collapse', () => {
     expect(group.writeFileStats).toEqual([
       { path: '/repo/new.ts', kind: 'A', additions: 1, deletions: 0 },
     ])
-  })
-})
-
-describe('the call an open group keeps up while none runs', () => {
-  const edited = (id: string, path: string) => [
-    toolUse(id, 'Edit', { file_path: path }),
-    toolResult(id, { filePath: path, structuredPatch: [hunk(1, 0)] }),
-  ]
-
-  test('is the last that ended, with the file it wrote', () => {
-    const group = onlyGroup([
-      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-      toolResult('r1', { file: {} }),
-      ...edited('e1', '/repo/b.ts'),
-      ...edited('e2', '/repo/c.ts'),
-    ])
-    expect(group.latestCall).toEqual({ id: 'e2', file: '/repo/c.ts' })
-  })
-
-  test('is not one with no result yet, whether it runs or is still being written', () => {
-    const next = [toolUse('r1', 'Read', { file_path: '/repo/a.ts' }), toolUse('b1', 'Bash', {})]
-    expect(onlyGroup([...edited('e1', '/repo/b.ts'), ...next]).latestCall).toEqual({ id: 'e1', file: '/repo/b.ts' })
-    expect(onlyGroup(next).latestCall).toBeUndefined()
-  })
-
-  test('a read names no file, not even the one written before it', () => {
-    const group = onlyGroup([...edited('e1', '/repo/b.ts'), toolUse('r1', 'Read', { file_path: '/repo/a.ts' }), toolResult('r1', { file: {} })])
-    expect(group.latestCall).toEqual({ id: 'r1', file: undefined })
-  })
-
-  test('nor does an edit that failed', () => {
-    const group = onlyGroup([...edited('e1', '/repo/b.ts'), toolUse('e2', 'Edit', { file_path: '/repo/d.ts' }), toolResult('e2', undefined, true)])
-    expect(group.latestCall).toEqual({ id: 'e2', file: undefined })
-  })
-
-  test('a Patch and a batch of edits name the last file they touched', () => {
-    const patchText = ['*** Begin Patch', '*** Add File: /repo/added.ts', '+hello', '*** Delete File: /repo/gone.ts', '*** End Patch'].join('\n')
-    const files = [
-      { absPath: '/repo/added.ts', type: 'add', additions: 1, deletions: 0 },
-      { absPath: '/repo/gone.ts', type: 'delete', additions: 0, deletions: 3 },
-    ]
-    expect(onlyGroup([toolUse('p1', 'Patch', { patchText }), toolResult('p1', { files })]).latestCall?.file).toBe('/repo/gone.ts')
-
-    const first = toolUse('g1', 'Edit', { file_path: '/repo/one.ts' })
-    const grouped = {
-      type: 'grouped_tool_use',
-      toolName: 'Edit',
-      messages: [first, toolUse('g2', 'Edit', { file_path: '/repo/two.ts' })],
-      results: [edited('g1', '/repo/one.ts')[1], edited('g2', '/repo/two.ts')[1]],
-      displayMessage: first,
-      uuid: uid(),
-      timestamp: '2026-08-12T00:00:00.000Z',
-      messageId: 'msg-1',
-    } as unknown as RenderableMessage
-    expect(onlyGroup([grouped]).latestCall).toEqual({ id: 'g2', file: '/repo/two.ts' })
-  })
-
-  test('a write the input cannot name gets its file from the result', () => {
-    // A rename lists its files only in the result.
-    const files = [
-      { absPath: '/repo/x.ts', additions: 1, deletions: 1 },
-      { absPath: '/repo/y.ts', additions: 1, deletions: 1 },
-    ]
-    const group = onlyGroup([
-      ...edited('e1', '/repo/b.ts'),
-      toolUse('n1', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
-      toolResult('n1', { type: 'apply', files }),
-    ])
-    expect(group.latestCall).toEqual({ id: 'n1', file: '/repo/y.ts' })
   })
 })
 
@@ -1072,11 +1002,11 @@ describe('how a call ended', () => {
       `${REJECT_MESSAGE_WITH_REASON_PREFIX}use yarn`,
       CANCEL_MESSAGE,
       `Exit code 137\n${INTERRUPT_MESSAGE_FOR_TOOL_USE}\nhalf of it`,
-      'Interrupted by user',
-      'half of it\n<error>Command was aborted before completion</error>',
     ]) {
       expect({ text, types: typesAfter(errored('b1', text)) }).toEqual({ text, types: ['collapsed_read_search', 'assistant', 'user'] })
     }
+    // Most tools put an abort in words of their own.
+    expect(typesAfter(errored('b1', 'user-cancel', { interrupted: true }))).toEqual(['collapsed_read_search', 'assistant', 'user'])
   })
 
   test('one that was allowed and then failed folds', () => {
@@ -1084,7 +1014,7 @@ describe('how a call ended', () => {
     expect(typesAfter(errored('b1', 'Exit code 1\n2 fail', { permissionDecision }))).toEqual(['collapsed_read_search'])
   })
 
-  test('one an earlier failure kept from running is counted apart, and is not the last that ended', () => {
+  test('one an earlier failure kept from running is counted apart', () => {
     const skipped = (id: string, name: string) =>
       errored(id, `<tool_use_error>${skippedCallText({ id, name, readOnly: false, description: name }, 'Bash(npm test)')}</tool_use_error>`)
     const group = onlyGroup([
@@ -1100,7 +1030,6 @@ describe('how a call ended', () => {
     // By command, as the total they are part of.
     expect(group.bashCount).toBe(4)
     expect(group.skippedCount).toBe(3)
-    expect(group.latestCall?.id).toBe('b1')
   })
 })
 
@@ -1120,7 +1049,7 @@ describe('a failure the result does not call an error', () => {
   })
 
   test('an edit whose `then` did not pass, and it is still a file updated', () => {
-    const edit = (exitCode: number) =>
+    const edit = (exitCode: number | null) =>
       onlyGroup([
         toolUse('e1', 'Edit', { file_path: '/repo/b.ts', then: ['npm test'] }),
         toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [hunk(1, 0)], then: [{ command: 'npm test', ran: true, exitCode }] }),
@@ -1128,6 +1057,8 @@ describe('a failure the result does not call an error', () => {
     expect(edit(1)).toMatchObject({ failedCount: 1, writeFileStats: [{ path: '/repo/b.ts' }] })
     expect(edit(1).failedEditCount).toBeUndefined()
     expect(edit(0).failedCount).toBeUndefined()
+    // Interrupted, or sent to the background, where it can still pass.
+    expect(edit(null).failedCount).toBeUndefined()
   })
 
   test('a patch that landed in part', () => {
@@ -1138,7 +1069,7 @@ describe('a failure the result does not call an error', () => {
   })
 })
 
-// It can turn out to be a `cat`, and the count shown while a turn runs never drops.
+// It can turn out to be a `cat`.
 test('a Bash call still streaming in is not counted as a command', () => {
   const group = onlyGroup([toolUse('r1', 'Read', { file_path: '/repo/a.ts' }), toolResult('r1', { file: {} }), toolUse('b1', 'Bash', {})])
   expect(group.bashCount).toBeUndefined()

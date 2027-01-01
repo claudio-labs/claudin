@@ -3,7 +3,7 @@ import { useMinDisplayTime } from 'src/terminal/hooks/useMinDisplayTime.js';
 import { Box, Text } from 'src/terminal/ink.js';
 import type { Tools } from 'src/tools/Tool.js';
 import type { CollapsedReadSearchGroup } from 'src/shared/types/message.js';
-import { type ToolUse, toolUsesOf } from 'src/agent/tools/collapseReadSearch/messageGuards.js';
+import { outcomeOf, type ToolUse, toolUsesOf } from 'src/agent/tools/collapseReadSearch/messageGuards.js';
 import { formatSecondsShort } from 'src/shared/text/format.js';
 import type { buildMessageLookups } from 'src/agent/messages/messages.js';
 import { CtrlOToExpand } from 'src/terminal/CtrlOToExpand.js';
@@ -57,17 +57,19 @@ export function CollapsedReadSearchContent({
   const writeStats = message.writeFileStats ?? [];
 
   // An open group shows one call: the oldest with no result yet, whether it runs
-  // or waits its turn, and while there is none the last that ended. The counts
-  // wait for the group to finish: "Ran 2 shell commands" over the last command
-  // read as if that one were still running.
+  // or waits its turn, and while there is none the last that ran and ended. The
+  // counts wait for the group to finish: "Ran 2 shell commands" over the last
+  // command read as if that one were still running.
   const pending = isActiveGroup ? uses.filter(use => !lookups.resolvedToolUseIDs.has(use.id)) : [];
-  const current = pending.find(use => inProgressToolUseIDs.has(use.id) || hasInput(use))?.id ?? message.latestCall?.id;
-  const held = useMinDisplayTime(current, MIN_CALL_DISPLAY_MS);
+  const current = pending.find(use => inProgressToolUseIDs.has(use.id) || hasInput(use)) ?? uses.findLast(use => {
+    const outcome = outcomeOf(lookups.toolResultByToolUseID.get(use.id));
+    return outcome !== undefined && outcome.ending !== 'skipped';
+  });
+  const held = useMinDisplayTime(current?.id, MIN_CALL_DISPLAY_MS);
   const shown = isActiveGroup ? uses.find(use => use.id === held) : undefined;
   if (shown !== undefined) {
-    const written = shown.id === message.latestCall?.id ? message.latestCall.file : undefined;
     return <Box flexDirection="column" marginTop={1} backgroundColor={bg}>
-        <LiveCallBlock call={liveCall(shown, tools, lookups, Date.now())} isQueued={!inProgressToolUseIDs.has(shown.id)} written={writeStats.find(stat => stat.path === written)} />
+        <LiveCallBlock call={liveCall(shown, tools, lookups, Date.now())} isQueued={!inProgressToolUseIDs.has(shown.id)} />
       </Box>;
   }
 

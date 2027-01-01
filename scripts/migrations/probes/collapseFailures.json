@@ -7,7 +7,10 @@
     "src/agent/ui/Messages.toolRows.test.tsx",
     "src/agent/ui/Message.expandedGroup.test.tsx",
     "src/agent/messages/lookups.test.ts",
-    "src/agent/ui/messages/liveCall.test.ts"
+    "src/agent/ui/messages/liveCall.test.ts",
+    "src/agent/tools/toolExecution.permissionRecord.test.ts",
+    "src/agent/query.loop.test.ts",
+    "src/agent/ui/messages/LiveCallBlock.test.tsx"
   ],
   "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
   "probes": [
@@ -28,8 +31,8 @@
     },
     {
       "name": "a failed call is counted",
-      "find": "if (failed || quietFailure(outcome?.result) !== undefined)",
-      "replace": "if (quietFailure(outcome?.result) !== undefined)"
+      "find": "if (outcome?.failure !== undefined) group.failedCount += 1",
+      "replace": "if (outcome?.failure !== undefined) void 0"
     },
     {
       "name": "a skipped call is counted",
@@ -43,32 +46,33 @@
     },
     {
       "name": "a skipped call is not the last that ended",
-      "find": "if (outcome.ending !== 'skipped') {",
-      "replace": "{"
+      "find": "outcome !== undefined && outcome.ending !== 'skipped'",
+      "replace": "outcome !== undefined",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx"
     },
     {
       "name": "a permission that said no is no failure",
       "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
-      "find": "permission?.decision === 'reject' || ",
+      "find": "msg.permissionDecision?.decision === 'reject' || ",
       "replace": ""
     },
     {
       "name": "what the user refused or cancelled is no failure",
       "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
-      "find": "isUserControlResult(block) || ",
-      "replace": ""
+      "find": " || isUserControlResult(block)) return 'stopped'",
+      "replace": ") return 'stopped'"
     },
     {
       "name": "a call aborted while it streamed in is no failure",
-      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
-      "find": "/^Interrupted by user$|",
-      "replace": "/"
+      "source": "src/agent/query/yieldMissingToolResultBlocks.ts",
+      "find": "        interrupted,\n",
+      "replace": ""
     },
     {
-      "name": "a command aborted while it ran is no failure",
-      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
-      "find": "|<error>Command was aborted before completion<\\/error>/",
-      "replace": "/"
+      "name": "a call under way when the turn was stopped is no failure",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "        update.message.interrupted = true\n",
+      "replace": ""
     },
     {
       "name": "a skipped call is no failure",
@@ -162,8 +166,9 @@
     },
     {
       "name": "so is one in which something failed",
-      "find": "failed || quietFailure(outcome?.result) !== undefined",
-      "replace": "failed"
+      "find": "ending === 'done' ? quietFailure(msg.toolUseResult) : undefined",
+      "replace": "undefined",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts"
     },
     {
       "name": "a command failed when a pipe hid its exit code",
@@ -174,7 +179,7 @@
     {
       "name": "an edit has a failure when its check did not pass",
       "source": "src/agent/tools/quietFailure.ts",
-      "find": "  if (thenFailed(result)) return 'check failed'\n",
+      "find": "  if (Array.isArray(then) && then.some(run => run?.exitCode)) return 'check failed'\n",
       "replace": ""
     },
     {
@@ -194,6 +199,84 @@
       "source": "src/agent/messages/lookups.ts",
       "find": "content.is_error || isUnansweredHiddenExit(msg.toolUseResult)",
       "replace": "content.is_error"
+    },
+    {
+      "name": "nor is one that threw before it began",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "        interrupted: toolUseContext.abortController.signal.aborted || undefined,\n",
+      "replace": ""
+    },
+    {
+      "name": "the group reads that off the message",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "msg.interrupted || ",
+      "replace": ""
+    },
+    {
+      "name": "which keeps it in the transcript",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "              interrupted: message.interrupted,\n",
+      "replace": ""
+    },
+    {
+      "name": "a check with no verdict yet has not failed",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "run => run?.exitCode)",
+      "replace": "run => run?.exitCode !== 0)"
+    },
+    {
+      "name": "a refusal by a deny rule is recorded as one",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "permissionDecision: isValidCall.deniedBy && recordFromVerdict({",
+      "replace": "permissionDecision: undefined && recordFromVerdict({"
+    },
+    {
+      "name": "Read says which rule refused it",
+      "source": "src/tools/FileReadTool/FileReadTool.ts",
+      "find": "        deniedBy: denyRule,\n",
+      "replace": ""
+    },
+    {
+      "name": "Edit says which rule refused it",
+      "source": "src/tools/FileEditTool/FileEditTool.ts",
+      "find": "        deniedBy: denyRule,\n",
+      "replace": ""
+    },
+    {
+      "name": "Write says which rule refused it",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+      "find": "        deniedBy: denyRule,\n",
+      "replace": ""
+    },
+    {
+      "name": "the detail says what a failed check printed",
+      "source": "src/tools/shared/editThen/ThenRuns.tsx",
+      "find": "{verbose && run.exitCode ? <OutputLine",
+      "replace": "{false ? <OutputLine"
+    },
+    {
+      "name": "and that one with no verdict did not fail",
+      "source": "src/tools/shared/editThen/ThenRuns.tsx",
+      "find": "  if (exitCode === null) return <Text dimColor>did not finish</Text>\n",
+      "replace": ""
+    },
+    {
+      "name": "Edit draws its checks",
+      "source": "src/tools/FileEditTool/UI.tsx",
+      "find": "      {then?.length ? <MessageResponse><ThenRuns runs={then} verbose={verbose} /></MessageResponse> : null}\n",
+      "replace": ""
+    },
+    {
+      "name": "Write draws its checks",
+      "source": "src/tools/FileWriteTool/UI.tsx",
+      "find": "      {output.then?.length ? <MessageResponse><ThenRuns runs={output.then} verbose={options.verbose} /></MessageResponse> : null}\n",
+      "replace": ""
+    },
+    {
+      "name": "WaitFor draws its checks",
+      "source": "src/tools/WaitForTool/UI.tsx",
+      "find": "        <ThenRuns runs={then} verbose={verbose} />\n",
+      "replace": ""
     }
   ]
 }

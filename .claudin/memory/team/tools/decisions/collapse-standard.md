@@ -63,10 +63,16 @@ rules for it.
   classifier, 79 stopped by the user, and 74 calls that never ran because an earlier one of
   their response failed. Those, and what a Git batch never got to, are `skipped`: counted
   as failures, one red test before two commits read as three.
+- **What stopped a call is recorded on its result message.** The text does not tell: each
+  tool puts an abort in words of its own (an MCP call says `user-cancel`), so `runToolUse`
+  sets `interrupted` for all of them. A tool that checks its deny rules in `validateInput`
+  returns the rule as `deniedBy`, or its refusal counts as a failure.
 - **And not every failure is an `is_error`** (`quietFailure.ts`): a command whose exit code
   a pipe hid, an edit whose `then` did not pass, a patch that landed in part. They count as
   `failed` too. In those 30 days a pipe hid 316 failures of Bash, next to the 340 that
   came back as errors, and 141 of 592 `then` came back red.
+  A `then` with no exit code was interrupted or went to the background, where it can still
+  pass: it stops the response chain and is no failure here.
 - **A call the model is still writing is not shown.** Its input is `{}` until it is whole, so
   all there would be to say is "Running command"; the spinner names the tool meanwhile.
 - **The clock starts at the call's first tick, not at its row.** A call can sit there

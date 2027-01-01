@@ -6,6 +6,7 @@ import { createUserMessage } from 'src/agent/messages/messages.js'
 export function* yieldMissingToolResultBlocks(
   assistantMessages: AssistantMessage[],
   errorMessage: string,
+  interrupted?: true,
 ) {
   for (const assistantMessage of assistantMessages) {
     // Extract all tool use blocks from this assistant message
@@ -26,6 +27,7 @@ export function* yieldMissingToolResultBlocks(
         ],
         toolUseResult: errorMessage,
         sourceToolAssistantUUID: assistantMessage.uuid,
+        interrupted,
       })
     }
   }

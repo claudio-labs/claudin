@@ -1,11 +1,10 @@
 // The call an open group is showing: what it is doing, in the words of its own tool, what its last tick
 // reported, and how it ended. Pure, so what the block says is tested without drawing it (LiveCallBlock.tsx).
 import type { MessageLookups } from 'src/agent/messages/lookups.js'
-import { laneFor } from 'src/agent/tools/collapseReadSearch/lanes.js'
-import type { ToolUse } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
+import { fileWrittenBy, laneFor } from 'src/agent/tools/collapseReadSearch/lanes.js'
+import { outcomeOf, type ToolUse } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
 import { getReplPrimitiveTools } from 'src/agent/tools/primitiveTools.js'
-import { quietFailure } from 'src/agent/tools/quietFailure.js'
-import type { NormalizedUserMessage, ProgressMessage } from 'src/shared/types/message.js'
+import type { ProgressMessage, WriteFileStat } from 'src/shared/types/message.js'
 import { lastLineOf } from 'src/shared/text/lastLine.js'
 import { capitalize } from 'src/shared/text/stringUtils.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
@@ -28,8 +27,8 @@ export type LiveCall = Tick & {
   activity: string
   /** The ⎿ line: the command, the arguments. */
   hint?: string
-  /** Set once it has its result, with what went wrong in it, if anything did. */
-  ended?: { failure?: string }
+  /** Set once it has its result: how it ended, in a word or two, and the file it wrote. */
+  ended?: { how: string; isFailure: boolean; written?: WriteFileStat }
 }
 
 type CallLookups = Pick<MessageLookups, 'progressMessagesByToolUseID' | 'toolResultByToolUseID'>
@@ -74,11 +73,6 @@ function readTick(progress: readonly ProgressMessage[] | undefined, until: numbe
   }
 }
 
-function failureOf(result: NormalizedUserMessage): string | undefined {
-  const isError = result.message.content.some(block => block.type === 'tool_result' && block.is_error === true)
-  return isError ? 'failed' : quietFailure(result.toolUseResult)
-}
-
 export function liveCall(use: ToolUse, tools: Tools, lookups: CallLookups, now: number): LiveCall {
   const tool = findToolByName(tools, use.name) ?? findToolByName(getReplPrimitiveTools(), use.name)
   // An input that does not parse is about to be refused, and every tool has a phrase for having none.
@@ -86,15 +80,21 @@ export function liveCall(use: ToolUse, tools: Tools, lookups: CallLookups, now: 
   const activity = capitalize(
     tool?.getActivityDescription?.(parsed?.success ? parsed.data : undefined) ?? `Running ${use.name}`,
   )
-  const message = lookups.toolResultByToolUseID.get(use.id)
-  const result = message?.type === 'user' ? message : undefined
+  const lane = laneFor(use.name, use.input, tools)?.lane
+  const call = { ...use, tool }
+  const result = lookups.toolResultByToolUseID.get(use.id)
+  const outcome = outcomeOf(result)
   return {
     ...readTick(lookups.progressMessagesByToolUseID.get(use.id), result ? Date.parse(result.timestamp) : now),
     id: use.id,
     tool,
     input: use.input,
     activity,
-    hint: laneFor(use.name, use.input, tools)?.lane.hint?.({ ...use, tool }),
-    ended: result && { failure: failureOf(result) },
+    hint: lane?.hint?.(call),
+    ended: outcome && {
+      how: outcome.failure ?? outcome.ending,
+      isFailure: outcome.failure !== undefined,
+      written: lane && fileWrittenBy(lane, call, outcome),
+    },
   }
 }

@@ -173,6 +173,7 @@ export function createUserMessage({
   imagePasteIds,
   sourceToolAssistantUUID,
   permissionDecision,
+  interrupted,
   permissionMode,
   origin,
   refreshedFiles,
@@ -195,6 +196,8 @@ export function createUserMessage({
   sourceToolAssistantUUID?: UUID
   // For tool_result messages: the permission decision behind the call (never sent to the model)
   permissionDecision?: ToolPermissionRecord
+  // For tool_result messages: the turn was stopped with the call under way (never sent to the model)
+  interrupted?: true
   // For tool_result messages: read files the call changed under it (never sent to the model)
   refreshedFiles?: readonly string[]
   // Permission mode when message was sent (for rewind restoration)
@@ -225,6 +228,7 @@ export function createUserMessage({
     imagePasteIds,
     sourceToolAssistantUUID,
     permissionDecision,
+    interrupted,
     permissionMode,
     origin,
     refreshedFiles,

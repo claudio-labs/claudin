@@ -4,6 +4,7 @@ import stripAnsi from 'strip-ansi'
 import { createAssistantMessage } from 'src/agent/messages/factories.js'
 import { createSystemMessage, createUserMessage } from 'src/agent/messages/messages.js'
 import { createAttachmentMessage } from 'src/agent/attachments/shared.js'
+import { skippedCallText } from 'src/agent/tools/responseChain.js'
 import { Messages } from 'src/agent/ui/Messages.js'
 import { createTestStreams, lastFrame } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import type { Message } from 'src/shared/types/message.js'
@@ -11,7 +12,9 @@ import { createRoot } from 'src/terminal/ink.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
+import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
+import { FileWriteTool } from 'src/tools/FileWriteTool/FileWriteTool.js'
 import { GitTool } from 'src/tools/GitTool/GitTool.js'
 import { MCPTool } from 'src/tools/MCPTool/MCPTool.js'
 import type { Tools } from 'src/tools/Tool.js'
@@ -42,7 +45,7 @@ const mcpTool = (serverName: string) => ({
   mcpInfo: { serverName, toolName: 'list' },
   userFacingName: () => `${serverName} - list (MCP)`,
 })
-const tools = [BashTool, FileReadTool, GitTool, TaskUpdateTool, WaitForTool, mcpTool('ai-memory'), mcpTool('claude.ai Slack')] as unknown as Tools
+const tools = [BashTool, FileEditTool, FileReadTool, FileWriteTool, GitTool, TaskUpdateTool, WaitForTool, mcpTool('ai-memory'), mcpTool('claude.ai Slack')] as unknown as Tools
 
 const use = (id: string, name: string, input: unknown): Message =>
   createAssistantMessage({ content: [{ type: 'tool_use', id, name, input }] as never })
@@ -54,8 +57,8 @@ const bash = (id: string, command: string, stdout = ''): Message[] => [
 ]
 const tick = (id: string, data: unknown): Message =>
   ({ type: 'progress', uuid: crypto.randomUUID(), timestamp: '2026-12-25T00:00:00.000Z', toolUseID: `tick-${id}`, parentToolUseID: id, data }) as unknown as Message
-const errored = (id: string, text: string, permissionDecision?: object): Message =>
-  createUserMessage({ content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error: true }] as never, toolUseResult: `Error: ${text}`, permissionDecision: permissionDecision as never })
+const errored = (id: string, text: string, extra?: { permissionDecision?: object; interrupted?: true }): Message =>
+  createUserMessage({ content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error: true }] as never, toolUseResult: `Error: ${text}`, ...(extra as object) })
 /** What the model reads of a result, as the tool writes it: a new wording shows up in the tests that use it. */
 const textOf = (tool: { mapToolResultToToolResultBlockParam(data: never, id: string): { content?: unknown } }, data: unknown): string =>
   String(tool.mapToolResultToToolResultBlockParam(data as never, 'x').content)
@@ -153,6 +156,61 @@ describe('a turn still going, with no call running', () => {
     const said = createAssistantMessage({ content: [{ type: 'text', text: 'All green.' }] as never })
     expect((await draw([...bash('b0', 'npm ci'), said], { isLoading: true }))[0]).toBe('  Ran 1 shell command (ctrl+o to expand)')
   })
+
+  const edit = (id: string, path: string, added: number): Message[] => [
+    use(id, 'Edit', { file_path: path, old_string: 'a', new_string: 'b' }),
+    result(id, 'ok', { filePath: path, structuredPatch: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: added, lines: Array(added).fill('+x') }] }),
+  ]
+
+  test('an edit says what it changed itself, not what the group did to that file', async () => {
+    expect(await draw([...edit('e1', '/repo/a.ts', 40), ...edit('e2', '/repo/a.ts', 1)], { isLoading: true })).toEqual([
+      '• Editing /repo/a.ts · done',
+      '  ⎿ M /repo/a.ts  +1',
+    ])
+  })
+
+  /** What each state leaves on screen, drawn one after the other faster than a call gives way to the next. */
+  async function play(states: [Message[], Opts][]): Promise<string[][]> {
+    const streams = createTestStreams()
+    const root = await createRoot({ stdout: streams.stdout as unknown as NodeJS.WriteStream, stdin: streams.stdin as unknown as NodeJS.ReadStream, patchConsole: false })
+    const seen: string[][] = []
+    try {
+      for (const [messages, opts] of states) {
+        root.render(transcript(messages, { isLoading: true, ...opts }))
+        await Bun.sleep(60)
+        seen.push(linesOf(lastFrame(streams.getOutput())))
+      }
+    } finally {
+      root.unmount()
+      streams.stdin.end()
+      streams.stdout.end()
+    }
+    return seen
+  }
+
+  test('an edit keeps its file for as long as it stays up, whatever ended since', async () => {
+    const [a, aDone] = edit('e1', '/repo/a.ts', 3)
+    const [b, bDone] = edit('e2', '/repo/b.ts', 1)
+    const [, ...later] = await play([
+      [[a!, b!], { running: ['e1'] }],
+      [[a!, b!, aDone!], { running: ['e2'] }],
+      [[a!, b!, aDone!, bDone!], {}],
+    ])
+    for (const lines of later) expect(lines).toEqual(['• Editing /repo/a.ts · done', '  ⎿ M /repo/a.ts  +3'])
+  })
+
+  test('a command an earlier failure kept from running did not fail', async () => {
+    const skipped = errored('b2', `<tool_use_error>${skippedCallText({ id: 'b2', name: 'Bash', readOnly: false, description: '' }, 'Bash(npm test)')}</tool_use_error>`)
+    const calls = [tests, use('b2', 'Bash', { command: 'npm publish' })]
+    // Its turn comes for the moment between the two results.
+    const [, last] = await play([
+      [[...calls, errored('b1', 'Exit code 1')], {}],
+      [[...calls, errored('b1', 'Exit code 1'), skipped], {}],
+    ])
+    expect(last).toContain('• Running npm publish · skipped')
+    // It did nothing, so it is not what the line stays on.
+    expect((await draw([...calls, errored('b1', 'Exit code 1'), skipped], { isLoading: true }))[0]).toBe('• Running the test suite · failed')
+  })
 })
 
 describe('a call that ended in an error', () => {
@@ -170,8 +228,26 @@ describe('a call that ended in an error', () => {
     expect(lines.join('\n')).toContain('2 fail')
   })
 
+  // The line says "1 failed" of these, and the call itself ended well.
+  test.each([
+    ['Edit', { file_path: '/repo/a.ts', old_string: 'a', new_string: 'b' }, { filePath: '/repo/a.ts', oldString: 'a', newString: 'b', originalFile: 'a', structuredPatch: [], userModified: false, replaceAll: false }],
+    ['Write', { file_path: '/repo/a.ts', content: 'b' }, { type: 'create', filePath: '/repo/a.ts', content: 'b', structuredPatch: [], originalFile: null }],
+    ['WaitFor', { command: 'x', description: 'CI' }, { output: 'green', matched: true, reason: 'match', elapsedMs: 5, polls: 1 }],
+  ])('%s: the detail says which of its checks failed, and what it printed', async (name, input, output) => {
+    const then = [
+      { command: 'npm run lint', ran: true, exitCode: 0, output: 'clean' },
+      { command: 'npm test', ran: true, exitCode: 1, output: '3 problems' },
+      { command: 'npm run dev', ran: true, exitCode: null, output: 'Command running in background' },
+      { command: 'npm publish', ran: false, exitCode: null, output: '' },
+    ]
+    const calls = [use('x1', name, { ...input, then: then.map(run => run.command) }), result('x1', 'ok', { ...output, then })]
+    expect((await draw(calls)).join(' ')).toContain('· 1 failed (ctrl+o to expand)')
+    const lines = (await draw(calls, { verbose: true })).map(line => line.trim())
+    expect(lines.slice(-5)).toEqual(['$ npm run lint  ✓', '$ npm test  ✗ exit 1', '3 problems', '$ npm run dev  did not finish', '$ npm publish  not run'])
+  })
+
   test('keeps its row when it was not allowed to run', async () => {
-    const denied = errored('b1', 'Blocked by a rule.', { decision: 'reject', source: 'automatic', reason: 'rule' })
+    const denied = errored('b1', 'Blocked by a rule.', { permissionDecision: { decision: 'reject', source: 'automatic', reason: 'rule' } })
     const lines = await draw([...bash('b0', 'npm ci'), use('b1', 'Bash', { command: 'npm publish' }), denied])
     expect(lines.slice(0, 2)).toEqual(['  Ran 1 shell command (ctrl+o to expand)', '• Bash(npm publish)'])
   })
@@ -182,7 +258,7 @@ describe('a call that ended in an error', () => {
       [use('x1', 'Bash', { command: 'npm test' }), textOf(BashTool, { stdout: 'half of it', stderr: '', interrupted: true })],
       [use('x1', 'Git', { commands: ['git fetch'] }), textOf(GitTool, { outcomes: [aborted], notRun: [] })],
     ] as const) {
-      const lines = await draw([...bash('b0', 'npm ci'), call, errored('x1', text)])
+      const lines = await draw([...bash('b0', 'npm ci'), call, errored('x1', text, { interrupted: true })])
       expect(lines[0]).toBe('  Ran 1 shell command (ctrl+o to expand)')
       expect(lines[1]).toStartWith('• ')
     }

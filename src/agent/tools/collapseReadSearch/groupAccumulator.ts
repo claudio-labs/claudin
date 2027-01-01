@@ -29,8 +29,6 @@ export type GroupAccumulator = {
   // Memory operations per memory directory, tracked apart from the regular
   // counts. Each scope's readFilePaths ⊆ readFilePaths above.
   memoryOps: Record<MemoryScope, MemoryScopeOps>
-  // The file the latest write touched, once it is known
-  latestWritePath?: string
   // MCP tool calls (tracked separately so display says "Called slack" not "Read N files")
   mcpCallCount: number
   mcpServerNames: Set<string>

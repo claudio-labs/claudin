@@ -35,6 +35,7 @@ import type {
   PromptResponse,
 } from 'src/shared/types/hooks.js'
 import type { AgentId } from 'src/shared/types/ids.js'
+import type { PermissionRule } from 'src/shared/types/permissions.js'
 import type { DeepImmutable } from 'src/shared/types/utils.js'
 import type { AttributionState } from 'src/vcs/git/commitAttribution.js'
 import type { FileHistoryState } from 'src/shared/fs/fileHistory.js'
@@ -59,6 +60,8 @@ export type ValidationResult =
       result: false
       message: string
       errorCode: number
+      /** The deny rule that refused the call, when one did. */
+      deniedBy?: PermissionRule
     }
 
 /**

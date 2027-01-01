@@ -96,8 +96,8 @@
     {
       "name": "a fast call stays up for a moment",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "useMinDisplayTime(current, MIN_CALL_DISPLAY_MS)",
-      "replace": "current"
+      "find": "useMinDisplayTime(current?.id, MIN_CALL_DISPLAY_MS)",
+      "replace": "current?.id"
     },
     {
       "name": "a finished group shows no live block",
@@ -369,9 +369,9 @@
     },
     {
       "name": "the call kept up is the last that ended",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "latestCall = { id: call.id,",
-      "replace": "latestCall ??= { id: call.id,"
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "uses.findLast(use => {",
+      "replace": "uses.find(use => {"
     },
     {
       "name": "verbose folds nothing",
@@ -574,7 +574,7 @@
     {
       "name": "one that ended is not queued",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "const notBegun = ending !== undefined ? undefined : !isAllowed",
+      "find": "const notBegun = ended ? undefined : !isAllowed",
       "replace": "const notBegun = !isAllowed"
     },
     {
@@ -598,8 +598,8 @@
     {
       "name": "an open group keeps the last call that ended",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "?.id ?? message.latestCall?.id;",
-      "replace": "?.id;"
+      "find": " ?? uses.findLast(use => {",
+      "replace": " ?? ([] as ToolUse[]).findLast(use => {"
     },
     {
       "name": "a call that takes no arguments shows once it runs",
@@ -616,25 +616,25 @@
     {
       "name": "a call that ended is dim",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "<Text dimColor={ending !== undefined}>",
+      "find": "<Text dimColor={ended !== undefined}>",
       "replace": "<Text>"
     },
     {
       "name": "a failure is red",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "<Text color={failure ? 'error' : undefined}>{ending}</Text>",
-      "replace": "<Text>{ending}</Text>"
+      "find": "<Text color={ended.isFailure ? 'error' : undefined}>{ended.how}</Text>",
+      "replace": "<Text>{ended.how}</Text>"
     },
     {
       "name": "and so is its icon",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "failure ? 'error' : 'done'}",
+      "find": "ended.isFailure ? 'error' : 'done'}",
       "replace": "'done'}"
     },
     {
       "name": "and its dot",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "isError={failure !== undefined}",
+      "find": "isError={ended?.isFailure === true}",
       "replace": "isError={false}"
     },
     {
@@ -651,15 +651,21 @@
     },
     {
       "name": "an error result is a failure",
-      "source": "src/agent/ui/messages/liveCall.ts",
-      "find": "isError ? 'failed' : quietFailure(result.toolUseResult)",
-      "replace": "quietFailure(result.toolUseResult)"
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "ending === 'failed' ? 'failed' : ",
+      "replace": ""
     },
     {
       "name": "and so is something that failed in one that is no error",
       "source": "src/agent/ui/messages/liveCall.ts",
-      "find": "isError ? 'failed' : quietFailure(result.toolUseResult)",
-      "replace": "isError ? 'failed' : undefined"
+      "find": "isFailure: outcome.failure !== undefined",
+      "replace": "isFailure: outcome.ending === 'failed'"
+    },
+    {
+      "name": "and how it says so",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "how: outcome.failure ?? outcome.ending",
+      "replace": "how: outcome.ending"
     }
   ]
 }

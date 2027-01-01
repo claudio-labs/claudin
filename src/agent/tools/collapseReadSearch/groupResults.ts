@@ -23,7 +23,7 @@ const WRITE_KIND_RANK: Record<WriteKind, number> = {
 
 /**
  * Record one file touched by a write. Called twice per file: once from the
- * tool_use (path only, so the row shows up while the write runs) and once from
+ * tool_use (path only, all that a sub-agent's messages have) and once from
  * the result (which carries the line counts). Repeated edits of the same file
  * accumulate — the collapse is recomputed from scratch on every render, so this
  * never double-counts across frames.
@@ -34,7 +34,6 @@ export function recordWriteFile(
   kind: WriteKind,
   stats?: { additions: number; deletions: number },
 ): void {
-  group.latestWritePath = path
   const existing = group.writeFiles.get(path)
   if (!existing) {
     group.writeFiles.set(path, {

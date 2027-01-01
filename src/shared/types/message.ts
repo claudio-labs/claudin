@@ -188,6 +188,8 @@ export type UserMessage = MessageBase & {
   sourceToolAssistantUUID?: UUID
   /** For tool_result messages: the permission decision that let the call run or stopped it. Never sent to the model. */
   permissionDecision?: ToolPermissionRecord
+  /** For tool_result messages: the turn was stopped with the call under way. Never sent to the model. */
+  interrupted?: true
   /**
    * For tool_result messages: absolute paths of the read files the call
    * changed while it ran, whose read state it brought up to date
@@ -481,11 +483,6 @@ export type CollapsedReadSearchGroup = {
    * in the order they were first touched. Only set when the group has writes.
    */
   writeFileStats?: WriteFileStat[]
-  /**
-   * The last call that ended, which an open group shows until the next one has
-   * something to say, and the file it wrote: a path in `writeFileStats`.
-   */
-  latestCall?: { id: string; file?: string }
 }
 
 /** What a collapsed read/search group may absorb. */

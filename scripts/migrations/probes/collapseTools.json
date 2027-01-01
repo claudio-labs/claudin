@@ -113,8 +113,8 @@
     {
       "name": "the full view drops the /diff hint",
       "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
-      "find": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n      </Box>\n    </MessageResponse>",
-      "replace": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n        <Text dimColor>run /diff to review full changes</Text>\n      </Box>\n    </MessageResponse>"
+      "find": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} verbose={verbose} />\n      </Box>\n    </MessageResponse>",
+      "replace": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} verbose={verbose} />\n        <Text dimColor>run /diff to review full changes</Text>\n      </Box>\n    </MessageResponse>"
     },
     {
       "name": "a list that is no list counts as absent",

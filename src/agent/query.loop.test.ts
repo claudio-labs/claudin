@@ -600,6 +600,7 @@ describe('query loop: abort', () => {
     const results = toolResultsIn(run.events)
     expect(results).toHaveLength(1)
     expect(results[0]).toMatchObject({ tool_use_id: id, content: 'Interrupted by user', is_error: true })
+    expect(run.events).toContainEqual(expect.objectContaining({ type: 'user', interrupted: true }))
     expect(userTexts(run.events)).toContain(INTERRUPT_MESSAGE)
   })
 

@@ -1,4 +1,5 @@
 // Per-message predicates and id extraction the collapse loop branches on; moved from collapseReadSearch.ts.
+import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import type {
   CollapsedReadSearchGroup,
   CollapsibleMessage,
@@ -6,7 +7,7 @@ import type {
   RenderableMessage,
   SystemStopHookSummaryMessage,
 } from 'src/shared/types/message.js'
-import type { ToolPermissionRecord } from 'src/shared/types/permissions.js'
+import { quietFailure } from 'src/agent/tools/quietFailure.js'
 import { isSkippedCall } from 'src/agent/tools/responseChain.js'
 import { isUserControlResult } from 'src/memory/extract/loopDetector.js'
 import { isProgressUpdateBlock } from 'src/providers/shims/claude/thinkingDisplay.js'
@@ -100,18 +101,9 @@ export function toolUsesOf(msg: RenderableMessage): ToolUse[] {
  */
 type CallEnding = 'done' | 'failed' | 'skipped' | 'stopped'
 
-/** What is left where `isUserControlResult` has no sentinel: a call cut short while it streamed in, or while its command ran. */
-const CUT_SHORT_RE = /^Interrupted by user$|<error>Command was aborted before completion<\/error>/
-
-function endingOf(
-  block: { is_error?: boolean },
-  text: string,
-  permission: ToolPermissionRecord | undefined,
-): CallEnding {
+function endingOf(msg: NormalizedUserMessage, block: ToolResultBlockParam, text: string): CallEnding {
   if (block.is_error !== true) return 'done'
-  if (permission?.decision === 'reject' || isUserControlResult(block) || CUT_SHORT_RE.test(text)) {
-    return 'stopped'
-  }
+  if (msg.interrupted || msg.permissionDecision?.decision === 'reject' || isUserControlResult(block)) return 'stopped'
   return isSkippedCall(text) ? 'skipped' : 'failed'
 }
 
@@ -119,31 +111,34 @@ function endingOf(
  * What a call left. `result` is what the tool returned, which a sub-agent's
  * messages do not carry; `text` is what the model read, which every call has.
  */
-export type ToolOutcome = { ending: CallEnding; result: unknown; text: string }
+export type ToolOutcome = {
+  /** The call's own. */
+  id: string
+  ending: CallEnding
+  /** What went wrong, in a word or two: the call itself, or something in one that was done. */
+  failure?: string
+  result: unknown
+  text: string
+}
+
+/** What a message with the result of a call says of it. Undefined for any other message, and for none. */
+export function outcomeOf(msg: RenderableMessage | undefined): ToolOutcome | undefined {
+  if (msg?.type !== 'user') return undefined
+  const block = msg.message.content[0]
+  if (block?.type !== 'tool_result') return undefined
+  const text = typeof block.content === 'string' ? block.content : ''
+  const ending = endingOf(msg, block, text)
+  const failure = ending === 'failed' ? 'failed' : ending === 'done' ? quietFailure(msg.toolUseResult) : undefined
+  return { id: block.tool_use_id, ending, failure, result: msg.toolUseResult, text }
+}
 
 /** The outcome of every call that has one, by tool_use id. */
 export function collectToolOutcomes(messages: RenderableMessage[]): Map<string, ToolOutcome> {
   const outcomes = new Map<string, ToolOutcome>()
-  function scan(msg: RenderableMessage): void {
-    if (msg.type !== 'user') return
-    for (const content of msg.message.content) {
-      const block = content as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }
-      if (block.type === 'tool_result' && block.tool_use_id) {
-        const text = typeof block.content === 'string' ? block.content : ''
-        outcomes.set(block.tool_use_id, {
-          ending: endingOf(block, text, msg.permissionDecision),
-          result: msg.toolUseResult,
-          text,
-        })
-      }
-    }
-  }
   for (const msg of messages) {
-    scan(msg)
-    if (msg.type === 'grouped_tool_use') {
-      for (const resultMsg of msg.results) {
-        scan(resultMsg)
-      }
+    for (const result of msg.type === 'grouped_tool_use' ? msg.results : [msg]) {
+      const outcome = outcomeOf(result)
+      if (outcome) outcomes.set(outcome.id, outcome)
     }
   }
   return outcomes

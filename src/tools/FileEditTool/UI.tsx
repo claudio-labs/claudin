@@ -28,6 +28,7 @@ import { inputSchema } from 'src/tools/FileEditTool/types.js';
 import type { FileEditInput, FileEditOutput } from 'src/tools/FileEditTool/types.js';
 import { findActualString, getPatchForEdit, groupEditsByFile, preserveQuoteStyle } from 'src/tools/FileEditTool/utils.js';
 import { thenLabel } from 'src/tools/shared/editThen/editThenShape.js';
+import { ThenRuns } from 'src/tools/shared/editThen/ThenRuns.js';
 export function userFacingName(input: Partial<{
   file_path: string;
   old_string: string;
@@ -88,7 +89,8 @@ export function renderToolUseMessage({
 export function renderToolResultMessage({
   filePath,
   structuredPatch,
-  originalFile
+  originalFile,
+  then
 }: FileEditOutput, _progressMessagesForMessage: ProgressMessage[], {
   style,
   verbose
@@ -98,7 +100,10 @@ export function renderToolResultMessage({
 }): React.ReactNode {
   // For plan files, show /plan hint above the diff
   const isPlanFile = filePath.startsWith(getPlansDirectory());
-  return <FileEditToolUpdatedMessage filePath={filePath} structuredPatch={structuredPatch} firstLine={originalFile.split('\n')[0] ?? null} fileContent={originalFile} style={style} verbose={verbose} previewHint={isPlanFile ? '/plan to preview' : undefined} />;
+  return <>
+      <FileEditToolUpdatedMessage filePath={filePath} structuredPatch={structuredPatch} firstLine={originalFile.split('\n')[0] ?? null} fileContent={originalFile} style={style} verbose={verbose} previewHint={isPlanFile ? '/plan to preview' : undefined} />
+      {then?.length ? <MessageResponse><ThenRuns runs={then} verbose={verbose} /></MessageResponse> : null}
+    </>;
 }
 export function renderToolUseRejectedMessage(input: {
   file_path: string;

@@ -24,14 +24,14 @@ on the last read, because writes never set it.
 
 **What changes for a teammate:**
 - **The latest operation owns the block, whatever its kind.** A read after an
-  edit takes it. `createCollapsedGroup` keeps the last call that ended and the file it
-  wrote as one value, `latestCall`, so the file cannot outlive its call on screen.
+  edit takes it. The file is read off the result of the call on screen
+  (`fileWrittenBy`, `lanes.ts`), so the two cannot part, and its +/− is what that call
+  did. Kept on the group, it named the file of another call for a moment, and gave a
+  one-line edit the +41 of the whole group.
 - **A write the input cannot name gets the line from its result.** This covers
-  Rename and relative paths. `recordWriteFile` moves `latestWritePath` on
-  every call, so it must stay the only way a file enters `writeFiles`.
-- The renderer throttles the call through ONE `useMinDisplayTime`, on its id. The
-  row's +/− is looked up live. Don't give the row a throttle of its own, or it can
-  show under another call.
+  Rename and relative paths.
+- The renderer throttles the call through ONE `useMinDisplayTime`, on its id. Don't give
+  the row a throttle of its own, or it can show under another call.
 
 **Rejected:**
 - **Writes always own the line,** as they lead the header. The line would

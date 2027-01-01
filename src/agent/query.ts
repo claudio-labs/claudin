@@ -656,6 +656,7 @@ async function* queryLoop(
       yield* yieldMissingToolResultBlocks(
         assistantMessages,
         'Interrupted by user',
+        true,
       )
       // Skip the interruption message for submit-interrupts — the queued
       // user message that follows provides sufficient context.

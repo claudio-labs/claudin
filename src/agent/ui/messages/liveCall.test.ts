@@ -142,15 +142,33 @@ describe('liveCall — how it ended', () => {
   })
 
   test('well, unless its result is an error or something in it failed', () => {
-    expect(ended({ stdout: 'ok' })).toEqual({ failure: undefined })
+    const [done, failed] = [{ how: 'done', isFailure: false }, { how: 'failed', isFailure: true }]
+    expect(ended({ stdout: 'ok' })).toEqual(done)
     // What a sub-agent's result carries, and a query a pipe hid the "no match" of.
-    expect(ended(undefined)).toEqual({ failure: undefined })
-    expect(ended({ hiddenExit: { code: 1, answer: true } })).toEqual({ failure: undefined })
+    expect(ended(undefined)).toEqual(done)
+    expect(ended({ hiddenExit: { code: 1, answer: true } })).toEqual(done)
 
-    expect(ended('Error: Exit code 1', true)).toEqual({ failure: 'failed' })
-    expect(ended({ hiddenExit: { code: 1 } })).toEqual({ failure: 'failed' })
-    expect(ended({ then: [{ command: 'npm test', ran: true, exitCode: 1 }] })).toEqual({ failure: 'check failed' })
-    expect(ended({ files: [], notApplied: [{ path: 'a.ts' }] })).toEqual({ failure: 'partly applied' })
+    expect(ended('Error: Exit code 1', true)).toEqual(failed)
+    expect(ended({ hiddenExit: { code: 1 } })).toEqual(failed)
+    expect(ended({ then: [{ command: 'npm test', ran: true, exitCode: 1 }] })).toEqual({ how: 'check failed', isFailure: true })
+    expect(ended({ files: [], notApplied: [{ path: 'a.ts' }] })).toEqual({ how: 'partly applied', isFailure: true })
+  })
+
+  test('with the last file it wrote, named by its input or by its result', () => {
+    const written = (name: string, input: object, toolUseResult?: unknown, isError = false) => call(name, input, [], { toolUseResult, isError }).ended?.written
+    const edit = { file_path: '/r/a.ts' }
+    const structuredPatch = [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: ['-a', '+b', '+c'] }]
+    expect(written('Edit', edit, { filePath: '/r/a.ts', structuredPatch })).toEqual({ path: '/r/a.ts', kind: 'M', additions: 2, deletions: 1 })
+    // A sub-agent's has no counts.
+    expect(written('Edit', edit)).toEqual({ path: '/r/a.ts', kind: 'M', additions: 0, deletions: 0 })
+    const files = [
+      { absPath: '/r/x.ts', type: 'add', additions: 1, deletions: 0 },
+      { absPath: '/r/y.ts', type: 'delete', additions: 0, deletions: 3 },
+    ]
+    expect(written('Patch', { patchText: '' }, { files })).toEqual({ path: '/r/y.ts', kind: 'D', additions: 0, deletions: 3 })
+
+    expect(written('Edit', edit, 'Error: no', true)).toBeUndefined()
+    expect(written('Read', edit, { file: {} })).toBeUndefined()
   })
 
   test('its time is the one it took, not the one its last tick told', () => {

@@ -44,7 +44,7 @@ const lookups = {
   erroredToolUseIDs: new Set<string>(),
   resolvedToolUseIDs: new Set(['e1']),
   progressMessagesByToolUseID: new Map(),
-  toolResultByToolUseID: new Map([['e1', { type: 'user', timestamp: '2026-08-12T00:00:00.000Z', message: { content: [] } }]]),
+  toolResultByToolUseID: new Map(),
   toolUseByToolUseID: new Map(),
 } as unknown as React.ComponentProps<
   typeof CollapsedReadSearchContent
@@ -54,6 +54,7 @@ function render(
   overrides: Partial<CollapsedReadSearchGroup>,
   isActiveGroup = false,
   columns?: number,
+  results = lookups.toolResultByToolUseID,
 ): Promise<string> {
   return renderToString(
     <AppStateProvider>
@@ -61,7 +62,7 @@ function render(
         message={{ ...EMPTY_GROUP, ...overrides }}
         inProgressToolUseIDs={new Set()}
         tools={[] as unknown as Tools}
-        lookups={lookups}
+        lookups={{ ...lookups, toolResultByToolUseID: results }}
         isActiveGroup={isActiveGroup}
       />
     </AppStateProvider>,
@@ -69,11 +70,19 @@ function render(
   ).then(stripAnsi)
 }
 
-const EDIT = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: 'x' } }] } }
+const PATCH_TYPES = { A: 'add', M: 'update', D: 'delete', R: 'move' } as const
 
-/** An open group whose last call, an edit, wrote `file`. */
-function renderWritten(writeFileStats: WriteFileStat[], file: string | undefined, columns?: number): Promise<string> {
-  return render({ writeFileStats, messages: [EDIT] as never, latestCall: { id: 'e1', file } }, true, columns)
+/** An open group whose last call wrote `files`: a Patch, or the Refactor that renamed a symbol in them. */
+function renderWritten(files: WriteFileStat[], columns?: number): Promise<string> {
+  const isRename = files.some(file => file.kind === 'S')
+  const [name, input] = isRename ? ['Refactor', { mode: 'apply', symbol: 'a', replacement: 'b' }] : ['Patch', { patchText: '' }]
+  const toolUseResult = {
+    type: isRename ? 'apply' : undefined,
+    files: files.map(({ path, kind, ...counts }) => ({ absPath: path, type: kind === 'S' ? undefined : PATCH_TYPES[kind], ...counts })),
+  }
+  const result = { type: 'user', timestamp: '2026-08-12T00:00:00.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 'e1' }] }, toolUseResult }
+  const messages = [{ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'e1', name, input }] } }]
+  return render({ messages: messages as never }, true, columns, new Map([['e1', result as never]]))
 }
 
 /** Collapse every wrap into a single space: what the eye reads, in order. */
@@ -147,7 +156,7 @@ describe('CollapsedReadSearchContent — write lane', () => {
     // modification. Asserting only the line would pass with 'S' mapped to 'R'.
     const renamed: WriteFileStat[] = [{ path: '/repo/sym.ts', kind: 'S', additions: 3, deletions: 3 }]
     expect(flatten(await render({ writeFileStats: renamed }))).toContain('Renamed 1 file')
-    expect(await renderWritten(renamed, '/repo/sym.ts')).toContain('M /repo/sym.ts')
+    expect(await renderWritten(renamed)).toContain('M /repo/sym.ts')
   })
 
   test('a moved file and a symbol rename share one "renamed" part', async () => {
@@ -180,25 +189,12 @@ describe('CollapsedReadSearchContent — write lane', () => {
     }
   })
 
-  test('an open group shows the file its last call wrote, and no other', async () => {
-    const out = await renderWritten(stats, '/repo/two.ts')
+  test('an open group shows the last file its call wrote, and no other', async () => {
+    const out = await renderWritten([stats[2]!, stats[0]!, stats[1]!])
     expect(out).toContain('A /repo/two.ts  +14')
     expect(out).not.toContain('one.ts')
     expect(out).not.toContain('three.ts')
     expect(out.match(/⎿/g)).toHaveLength(1)
-    // What it has done waits for it to finish.
-    expect(out).not.toMatch(/pdated|reated/)
-
-    const none = await renderWritten(stats, undefined)
-    expect(none).toContain('Editing file · done')
-    expect(none).not.toContain('⎿')
-  })
-
-  test('nor under the call that came after it', async () => {
-    const next = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: 'y' } }] } }
-    const out = await render({ writeFileStats: stats, messages: [EDIT, next] as never, latestCall: { id: 'e1', file: '/repo/two.ts' } }, true)
-    expect(out).toContain('· queued')
-    expect(out).not.toContain('two.ts')
   })
 
   test('the ⎿ row keeps its path and its +/− together', async () => {
@@ -207,14 +203,14 @@ describe('CollapsedReadSearchContent — write lane', () => {
     // measured: at 80 and 34 both shapes render identically, at 26 the split
     // one starts eating the path ("M /repo/one.t  +28 −4").
     for (const columns of [80, 26, 20]) {
-      expectInOrder(flatten(await renderWritten(stats, '/repo/one.ts', columns)), ['⎿', 'M /repo/one.ts', '+28', '−4'])
+      expectInOrder(flatten(await renderWritten([stats[0]!], columns)), ['⎿', 'M /repo/one.ts', '+28', '−4'])
     }
   })
 
   test('a zero side is dropped from the badge and from the row', async () => {
     // "+146 −0" reads as noise; only the side that moved is shown.
     for (const [stat, row, zero] of [[stats[1]!, 'A /repo/two.ts +14', '−0'], [stats[2]!, 'D /repo/three.ts −3', '+0']] as const) {
-      const written = flatten(await renderWritten([stat], stat.path))
+      const written = flatten(await renderWritten([stat]))
       expect(written).toContain(row)
       expect(written).not.toContain(zero)
       expect(flatten(await render({ writeFileStats: [stat] }))).not.toContain(zero)

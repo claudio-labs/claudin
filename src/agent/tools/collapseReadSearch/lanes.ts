@@ -30,10 +30,10 @@ import { waitEnding } from 'src/tools/WaitForTool/waitEnding.js'
 import { waitObject } from 'src/tools/WaitForTool/waitObject.js'
 import type { CollapseToolId } from 'src/agent/tools/collapseTools.js'
 import { getReplPrimitiveTools } from 'src/agent/tools/primitiveTools.js'
-import type { RenderableMessage } from 'src/shared/types/message.js'
+import type { RenderableMessage, WriteFileStat } from 'src/shared/types/message.js'
 import { getDisplayPath } from 'src/shared/fs/file.js'
 import { isAutoManagedMemoryFile } from 'src/memory/memdir/memoryFileDetection.js'
-import type { GroupAccumulator } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
+import { createEmptyGroup, type GroupAccumulator } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
 import {
   applyWriteResult,
   recordGitOps,
@@ -99,7 +99,7 @@ export type CollapseLane = {
   hint?(call: LaneCall): string | undefined
   /** Folds in how the call ended: a write's +/−, a commit's sha. */
   result?(group: GroupAccumulator, call: LaneCall, outcome: ToolOutcome): void
-  /** Whether a call that did not fail ended in a way the folded line would hide: it gave up, or it is still running. */
+  /** Whether a call ended in a way the folded line would hide: it gave up, or it is still running. */
   keepsRow?(outcome: ToolOutcome): boolean
 }
 
@@ -148,7 +148,6 @@ function writeLane(id: CollapseToolId): CollapseLane {
         group.failedEditCount += 1
         return
       }
-      group.latestWritePath = undefined
       for (const target of getWriteTargets(call.name, call.input) ?? []) {
         recordWriteFile(group, target.path, target.kind)
       }
@@ -379,6 +378,15 @@ function findLane(name: string, input: unknown, tools: Tools): FoundLane | null 
   if (own.isRead) return { lane: READ_LANE, tool }
   if (name === BASH_TOOL_NAME) return { lane: BASH_LANE, tool }
   return null
+}
+
+/** The last file a call wrote, with what that call alone did to it. */
+export function fileWrittenBy(lane: CollapseLane, call: LaneCall, outcome: ToolOutcome): WriteFileStat | undefined {
+  const own = createEmptyGroup()
+  lane.add(own, call, outcome.ending === 'failed')
+  lane.result?.(own, call, outcome)
+  const last = [...own.writeFiles].at(-1)
+  return last && { path: last[0], ...last[1] }
 }
 
 export function isWriteLane(lane: CollapseLane): boolean {

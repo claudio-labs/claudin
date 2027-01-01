@@ -79,7 +79,6 @@ function group({ running = [], queued = [], failed = [], isActive = true, ticks 
             displayMessage: TESTS,
             uuid: 'g1',
             timestamp: '2026-12-25T00:00:00.000Z',
-            latestCall: ended.length > 0 ? { id: ended.at(-1) } : undefined,
           } as unknown as CollapsedReadSearchGroup
         }
         inProgressToolUseIDs={new Set(running)}

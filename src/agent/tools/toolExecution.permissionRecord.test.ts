@@ -7,6 +7,9 @@ import { z } from 'zod/v4'
 import { runToolUse } from 'src/agent/tools/toolExecution.js'
 import { logPermissionDecision } from 'src/permissions/toolPermission/permissionLogging.js'
 import { userMessageToMessageParam } from 'src/providers/shims/claude/messageConverters.js'
+import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
+import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
+import { FileWriteTool } from 'src/tools/FileWriteTool/FileWriteTool.js'
 import { buildTool, getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
 import type { Message, UserMessage } from 'src/shared/types/message.js'
@@ -29,8 +32,12 @@ const probe = buildTool({
   async checkPermissions(input: { command: string }) {
     return { behavior: 'allow' as const, updatedInput: input }
   },
-  async call(input: { command: string }) {
+  async call(input: { command: string }, { abortController: { signal } }: ToolUseContext) {
     if (input.command === 'throw') throw new Error('boom')
+    if (input.command === 'wait') {
+      // As an MCP call does: what it throws is the reason of the abort.
+      await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error(String(signal.reason)))))
+    }
     return { data: `ran ${input.command}` }
   },
   mapToolResultToToolResultBlockParam(data: string, toolUseID: string) {
@@ -39,13 +46,13 @@ const probe = buildTool({
   renderToolUseMessage: () => null,
 })
 
-function context(): ToolUseContext {
-  const toolPermissionContext = getEmptyToolPermissionContext()
+function context(deny: string[] = []): ToolUseContext {
+  const toolPermissionContext = { ...getEmptyToolPermissionContext(), alwaysDenyRules: { userSettings: deny } }
   return {
     abortController: new AbortController(),
     readFileState: createFileStateCacheWithSizeLimit(10),
     messages: [],
-    options: { tools: [probe], mcpClients: [], isNonInteractiveSession: true, mainLoopModel: 'claude-opus-5-5' },
+    options: { tools: [probe, FileReadTool, FileEditTool, FileWriteTool], mcpClients: [], isNonInteractiveSession: true, mainLoopModel: 'claude-opus-5-5' },
     getAppState: () => ({ toolPermissionContext, sessionHooks: new Map() }),
     setAppState: () => {},
     setInProgressToolUseIDs: () => {},
@@ -63,10 +70,12 @@ function deciding(args: Parameters<typeof logPermissionDecision>[1], result: unk
   }) as never
 }
 
-async function resultMessage(command: string, canUseTool: never): Promise<UserMessage> {
-  const toolUse = { type: 'tool_use' as const, id: 'toolu_perm', name: 'PermProbe', input: { command } }
+const resultMessage = (command: string, canUseTool: never, toolUseContext?: ToolUseContext) => resultOf('PermProbe', { command }, canUseTool, toolUseContext)
+
+async function resultOf(name: string, input: object, canUseTool: never, toolUseContext = context()): Promise<UserMessage> {
+  const toolUse = { type: 'tool_use' as const, id: 'toolu_perm', name, input }
   const assistant = { type: 'assistant', uuid: 'a-perm', message: { id: 'msg_probe', role: 'assistant', content: [toolUse] } }
-  for await (const update of runToolUse(toolUse as never, assistant as never, canUseTool, context())) {
+  for await (const update of runToolUse(toolUse as never, assistant as never, canUseTool, toolUseContext)) {
     const message = (update as { message?: Message }).message
     if (message?.type === 'user' && Array.isArray(message.message.content) && message.message.content.some(b => b.type === 'tool_result')) {
       return message
@@ -140,5 +149,40 @@ describe('the permission decision on the tool_result message', () => {
       expect(param).not.toContain('permissionDecision')
       expect(param).not.toContain('PermProbe')
     }
+  })
+})
+
+const allowing = (async (_t: unknown, input: unknown) => ({ behavior: 'allow', updatedInput: input })) as never
+
+// These three check their deny rules before anyone is asked, as part of reading their input.
+test.each([
+  ['Read', { file_path: '/denied/a.ts' }],
+  ['Edit', { file_path: '/denied/a.ts', old_string: 'a', new_string: 'b' }],
+  ['Write', { file_path: '/denied/a.ts', content: 'a' }],
+])('%s: a path a deny rule covers leaves the refusal, and its rule', async (name, input) => {
+  const message = await resultOf(name, input, allowing, context(['Read(//denied/**)', 'Edit(//denied/**)']))
+  expect(message.permissionDecision).toMatchObject({ decision: 'reject', reason: 'rule', detail: expect.stringContaining('//denied/**') })
+})
+
+describe('a call under way when the turn is stopped', () => {
+  test('says so, whatever its error does', async () => {
+    const toolUseContext = context()
+    const message = resultMessage('wait', allowing, toolUseContext)
+    setTimeout(() => toolUseContext.abortController.abort('user-cancel'), 5)
+    expect((await message).message.content).toMatchObject([{ is_error: true, content: 'user-cancel' }])
+    expect((await message).interrupted).toBe(true)
+  })
+
+  test('and so does one that was still being judged', async () => {
+    const toolUseContext = context()
+    const judging = (async () => {
+      toolUseContext.abortController.abort('user-cancel')
+      throw new Error('the prompt went away')
+    }) as never
+    expect((await resultMessage('ok', judging, toolUseContext)).interrupted).toBe(true)
+  })
+
+  test('one that failed on its own does not', async () => {
+    expect((await resultMessage('throw', allowing)).interrupted).toBeUndefined()
   })
 })

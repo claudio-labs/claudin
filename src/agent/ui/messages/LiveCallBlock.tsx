@@ -92,38 +92,35 @@ function HintRow({
  */
 export function LiveCallBlock({
   call,
-  isQueued,
-  written
+  isQueued
 }: {
   call: LiveCall;
   isQueued: boolean;
-  /** The file it wrote. */
-  written?: WriteFileStat;
 }): React.ReactNode {
   const {
     columns
   } = useTerminalSize();
   const nerdFont = useNerdFontGlyphs();
   const isAllowed = useAppStateMaybeOutsideOfProvider(pendingWorkerToolUseId) !== call.id;
-  const failure = call.ended?.failure;
-  const ending = call.ended && (failure ?? 'done');
-  const notBegun = ending !== undefined ? undefined : !isAllowed ? NOT_ALLOWED_YET : isQueued ? QUEUED : undefined;
+  const { ended } = call;
+  const written = ended?.written;
+  const notBegun = ended ? undefined : !isAllowed ? NOT_ALLOWED_YET : isQueued ? QUEUED : undefined;
   const icon = call.tool && getToolRowIcons(call.tool, call.input, nerdFont).toolIcon;
   // The phrase gives way to what follows it.
-  const after = notBegun?.length ?? CLOCK_COLUMNS + (ending === undefined ? 0 : ` · ${ending}`.length);
+  const after = notBegun?.length ?? CLOCK_COLUMNS + (ended ? ` · ${ended.how}`.length : 0);
   const phrase = truncate(call.activity, columns - DOT_COLUMNS - after, true);
   const lines = call.totalLines ? ` (${call.totalLines} ${plural(call.totalLines, 'line')})` : '';
   const hint = call.hint !== undefined && (lines !== '' || !saysHint(phrase, call.hint)) ? call.hint : undefined;
   return <>
       <Box flexDirection="row">
-        {icon ? <ToolStatusIcon icon={icon} status={ending === undefined ? 'running' : failure ? 'error' : 'done'} /> : <ToolUseLoader shouldAnimate={ending === undefined} isUnresolved={ending === undefined} isError={failure !== undefined} />}
-        <Text dimColor={ending !== undefined}>
+        {icon ? <ToolStatusIcon icon={icon} status={!ended ? 'running' : ended.isFailure ? 'error' : 'done'} /> : <ToolUseLoader shouldAnimate={!ended} isUnresolved={!ended} isError={ended?.isFailure === true} />}
+        <Text dimColor={ended !== undefined}>
           {phrase}
           {notBegun !== undefined && <Text dimColor>{notBegun}</Text>}
-          {notBegun === undefined && call.elapsedSeconds !== undefined && (ending === undefined ? <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} /> : <Clock seconds={call.elapsedSeconds} />)}
-          {ending !== undefined && <>
+          {notBegun === undefined && call.elapsedSeconds !== undefined && (ended ? <Clock seconds={call.elapsedSeconds} /> : <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />)}
+          {ended && <>
               {' · '}
-              <Text color={failure ? 'error' : undefined}>{ending}</Text>
+              <Text color={ended.isFailure ? 'error' : undefined}>{ended.how}</Text>
             </>}
         </Text>
       </Box>

@@ -14,7 +14,7 @@ import {
   createEmptyGroup,
   type GroupAccumulator,
 } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
-import { type CollapseLane, collapsibleCalls, isWriteLane } from 'src/agent/tools/collapseReadSearch/lanes.js'
+import { type CollapseLane, collapsibleCalls } from 'src/agent/tools/collapseReadSearch/lanes.js'
 import {
   collectToolOutcomes,
   isCollapsibleToolResult,
@@ -22,7 +22,6 @@ import {
   shouldSkipMessage,
   type ToolOutcome,
 } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
-import { quietFailure } from 'src/agent/tools/quietFailure.js'
 
 // A group whose messages are the ones it had is the same object, so its row can
 // tell that nothing changed, and its calls are not counted again.
@@ -33,18 +32,12 @@ function createCollapsedGroup(
   group: GroupAccumulator,
   outcomes: ReadonlyMap<string, ToolOutcome>,
 ): CollapsedReadSearchGroup {
-  let latestCall: CollapsedReadSearchGroup['latestCall']
   for (const { lane, call } of group.calls.values()) {
     const outcome = outcomes.get(call.id)
-    const failed = outcome?.ending === 'failed'
-    if (failed || quietFailure(outcome?.result) !== undefined) group.failedCount += 1
+    if (outcome?.failure !== undefined) group.failedCount += 1
     if (outcome?.ending === 'skipped') group.skippedCount += lane.size?.(call) ?? 1
-    lane.add(group, call, failed)
-    if (!outcome) continue
-    lane.result?.(group, call, outcome)
-    if (outcome.ending !== 'skipped') {
-      latestCall = { id: call.id, file: isWriteLane(lane) && !failed ? group.latestWritePath : undefined }
-    }
+    lane.add(group, call, outcome?.ending === 'failed')
+    if (outcome) lane.result?.(group, call, outcome)
   }
   const firstMsg = group.messages[0]!
   // When file-path-based reads exist, use unique file count (Set.size) only.
@@ -79,7 +72,6 @@ function createCollapsedGroup(
     displayMessage: firstMsg,
     uuid: `collapsed-${firstMsg.uuid}` as UUID,
     timestamp: firstMsg.timestamp,
-    latestCall,
   }
   // Set only when a scope saw activity, so a group without memory keeps its shape.
   if (Object.keys(memoryOps).length > 0) {

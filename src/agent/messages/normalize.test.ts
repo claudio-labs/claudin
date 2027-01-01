@@ -94,12 +94,12 @@ describe('normalizeMessages', () => {
     expect(normalizeForSnapshot(out)).toMatchSnapshot()
   })
 
-  test('a tool_result keeps the permission decision behind its call', () => {
+  test('a tool_result keeps the permission decision behind its call, and that it was cut short', () => {
     const permissionDecision = { decision: 'reject' as const, source: 'user_reject' }
     const [out] = normalizeMessages([
-      createUserMessage({ content: [toolResultBlock('toolu_1', 'no')], permissionDecision }),
+      createUserMessage({ content: [toolResultBlock('toolu_1', 'no')], permissionDecision, interrupted: true }),
     ])
-    expect(out).toMatchObject({ type: 'user', permissionDecision })
+    expect(out).toMatchObject({ type: 'user', permissionDecision, interrupted: true })
   })
 })
 
