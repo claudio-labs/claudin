@@ -44,56 +44,6 @@
       "replace": "? token"
     },
     {
-      "name": "decide: a gate's ask is the last word",
-      "find": "  if (ruled !== undefined) return ruled\n",
-      "replace": ""
-    },
-    {
-      "name": "decide: a deny by rule or by path read is not looked for",
-      "find": "    ...splitCommand(text).map(each => bashToolCheckPermission({ command: each }, toolPermissionContext, hasCd)),\n",
-      "replace": ""
-    },
-    {
-      "name": "decide: a deny of the path written is not looked for",
-      "find": "    checkPathConstraints({ command: text }, getCwd(), toolPermissionContext, hasCd),\n",
-      "replace": ""
-    },
-    {
-      "name": "decide: an ask rule does not take over a gate's ask",
-      "find": "reason?.type === 'rule' || ",
-      "replace": ""
-    },
-    {
-      "name": "decide: a protected path does not take over a gate's ask",
-      "find": " || reason?.type === 'safetyCheck'",
-      "replace": ""
-    },
-    {
-      "name": "decide: the body of a literal heredoc is commands",
-      "find": "command.replace(LITERAL_HEREDOC_RE, '$3')",
-      "replace": "command"
-    },
-    {
-      "name": "decide: the operator stays without its body, and takes a later one's word",
-      "find": "command.replace(LITERAL_HEREDOC_RE, '$3')",
-      "replace": "command.replace(LITERAL_HEREDOC_RE, \"<<'$2'$3\")"
-    },
-    {
-      "name": "decide: a here-string opens a heredoc",
-      "find": "/(?<!<)<<-?[ \\t]*(['\"\\\\])",
-      "replace": "/<<-?[ \\t]*(['\"\\\\])"
-    },
-    {
-      "name": "decide: a cd before the path is not seen",
-      "find": "  const hasCd = commandHasAnyCd(text)\n",
-      "replace": "  const hasCd = false\n"
-    },
-    {
-      "name": "decide: an ask rule takes over an ask that read it",
-      "find": " || asked.decisionReason?.type !== 'other'",
-      "replace": ""
-    },
-    {
       "name": "semantics: a comment is a command",
       "source": "src/tools/BashTool/commandSemantics.ts",
       "find": "    if (token.startsWith('#')) return []\n",

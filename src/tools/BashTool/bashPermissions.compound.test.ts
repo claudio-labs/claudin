@@ -1,8 +1,12 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
-import { hasPermissionsToUseTool } from 'src/permissions/permissions.js'
+import { checkRuleBasedPermissions, hasPermissionsToUseTool } from 'src/permissions/permissions.js'
+import { extractRules } from 'src/permissions/PermissionUpdate.js'
+import { permissionRuleValueToString } from 'src/permissions/permissionRuleParser.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
+import { bashToolHasPermission } from 'src/tools/BashTool/bashPermissions.js'
 import { GitTool } from 'src/tools/GitTool/GitTool.js'
+import type { Tool } from 'src/tools/Tool.js'
 import {
   makePermissionContext,
   makeToolUseContext,
@@ -56,6 +60,11 @@ describe('a deny rule on a program', () => {
     'ls | xargs -n 1 -I {} rm {}',
     'command rm x',
     'env -u A B=1 rm x',
+    '/bin/rm x',
+    "sh -c 'cd a && rm x'",
+    'echo "$(rm x)"',
+    'cat <<EOF\n`rm x`\nEOF',
+    '2>/dev/null rm x',
     'for d in a; do timeout 5 env A=1 rm $d; done',
   ])('denies %j', async command => {
     expect(await verdict(command, DENY_RM)).toBe('deny')
@@ -98,11 +107,18 @@ describe('an ask rule', () => {
     expect(await verdict(command, { ask: ['Bash(npm publish:*)'] })).toBe('allow')
   })
 
-  test('asks about a filter behind the Git tool', async () => {
+  test.each([[['git push | tail -3']], [['git add .', 'git push']]])('asks about %j in the Git tool', async commands => {
     const context = makeToolUseContext(makePermissionContext(ASK_PUSH, { mode: 'bypassPermissions' }))
-    const result = await hasPermissionsToUseTool(GitTool, { commands: ['git push | tail -3'] }, context, undefined as never, 'id')
+    const result = await hasPermissionsToUseTool(GitTool as unknown as Tool, { commands }, context, undefined as never, 'id')
     expect(result.behavior).toBe('ask')
   })
+})
+
+test("a hook's allow does not answer for an ask rule on one of the commands", async () => {
+  const context = makeToolUseContext(makePermissionContext(ASK_PUSH))
+  const ruled = (command: string) => checkRuleBasedPermissions(BashTool, { command }, context)
+  expect((await ruled('git add . && git push'))?.behavior).toBe('ask')
+  expect(await ruled('git add . && git commit -m x')).toBeNull()
 })
 
 describe('a deny of a path', () => {
@@ -114,11 +130,23 @@ describe('a deny of a path', () => {
     'rm /tmp/x package.json',
     'echo a > x.ts; echo b > package.json',
     'cat x > /tmp/a 2> package.json',
+    'cat package.json > $LOG',
+    'wc -l < package.json',
+    'while read -r l; do echo $l; done < package.json',
+    '{ ls; } > package.json',
+    `cd ${process.cwd()} && for d in a; do cp x package.json; done`,
     `cd /tmp && cp x ${process.cwd()}/package.json`,
     `cd /tmp && echo x > ${process.cwd()}/package.json`,
+    'cp -f x package.json; for d in a; do cd $d; done',
+    'D="$(cd /tmp && pwd)"; (cd /tmp && ls); cp x package.json',
   ])('denies %j', async command => {
     expect(await verdict(command, DENY_FILE)).toBe('deny')
     expect(await verdict(command, { deny: ['Read(bun.lock)', 'Edit(bun.lock)'] })).toBe('allow')
+  })
+
+  test('has nothing against a descriptor, which is no file', async () => {
+    expect(await verdict('ls 2>&1 >&2 3<&0 2>&-', { deny: ['Edit(**)', 'Read(**)'] })).toBe('allow')
+    expect(await verdict('ls >& out', { deny: ['Edit(**)'] })).toBe('deny')
   })
 
   // After a `cd` the same name is another file.
@@ -136,13 +164,25 @@ describe('a protected path', () => {
     'cat .env | grep KEY',
     'grep KEY .env | cut -d= -f2',
     'cat .env && npm run build',
-    'cp .env /tmp/x',
     'cp x .git/hooks/pre-commit',
     'echo a > x.ts; echo b > .git/hooks/pre-commit',
     'if true; then cp x .git/hooks/pre-commit; fi',
+    'cat .env > $LOG',
+    'wc -l < .env',
   ])('asks about %j', async command => {
     expect(await verdict(command)).toBe('ask')
   })
+
+  test.each(['cat .env | grep KEY', 'wc -l < .env', 'for f in a; do cat .env; done'])(
+    'offers for %j the rule that stops the asking',
+    async command => {
+      const result = await bashToolHasPermission({ command }, makeToolUseContext())
+      const offered = extractRules('suggestions' in result ? result.suggestions : undefined).map(permissionRuleValueToString)
+      const env = offered.filter(rule => rule.startsWith('Read(') && rule.endsWith('/.env)'))
+      expect(env.length).toBe(1)
+      expect(await verdict(command, { allow: env })).toBe('allow')
+    },
+  )
 
   test.each(['cat .env.example | grep KEY', 'cp x src/y.ts', 'echo a > x.ts; echo b > y.ts'])(
     'has nothing against %j',

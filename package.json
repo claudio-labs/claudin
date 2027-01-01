@@ -144,6 +144,7 @@
     "tree-kill": "1.2.2",
     "turndown": "^7.2.4",
     "type-fest": "^6.0.3",
+    "unbash": "6.0.6",
     "undici": "8.14.1",
     "usehooks-ts": "3.1.1",
     "vscode-languageserver-protocol": "3.18.7",
