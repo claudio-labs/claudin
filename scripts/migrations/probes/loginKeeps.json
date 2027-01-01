@@ -157,8 +157,20 @@
     {
       "name": "storage: the Claude Code item locked stands for none",
       "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
-      "find": "  own === null && claudeCodes !== null\n",
-      "replace": "  own === null && claudeCodes\n"
+      "find": "return own === null && claudeCodes !== null\n",
+      "replace": "return own === null && claudeCodes\n"
+    },
+    {
+      "name": "storage: no answer about our item stands for ours in use",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "  if (own === undefined) return { item: keychainCacheState.item, data: undefined }\n",
+      "replace": ""
+    },
+    {
+      "name": "storage: a write makes our item when nobody knows if it is there",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "if (!item || !writeKeychainItem(item, data)) {",
+      "replace": "if (!writeKeychainItem(item ?? getOwnKeychainItem(), data)) {"
     },
     {
       "name": "storage: the move can come between the two reads, at a start",

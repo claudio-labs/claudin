@@ -100,21 +100,25 @@ export function writeKeychainItem(
   return result.exitCode === 0
 }
 
-type Found = { item: string; data: KeychainItem }
+/** The item the logins are in, null while that is not known, and what it has. */
+type Found = { item: string | null; data: KeychainItem }
 
 /**
  * Our own item has the logins from the moment it is there: it is made with all
  * of them in it (oauth/keychainItemMigration.ts). Before that they are in the
  * one of Claude Code. With neither there the first login makes our own, and a
- * session that saw that looks no further.
+ * session that saw that looks no further. When ours would not say if it is
+ * there, that changes nothing of what the session knew.
  */
 const isSettled = (own: KeychainItem): boolean =>
   own !== null || keychainCacheState.item === getOwnKeychainItem()
 
-const found = (own: KeychainItem, claudeCodes: KeychainItem): Found =>
-  own === null && claudeCodes !== null
+function found(own: KeychainItem, claudeCodes: KeychainItem): Found {
+  if (own === undefined) return { item: keychainCacheState.item, data: undefined }
+  return own === null && claudeCodes !== null
     ? { item: getClaudeCodeKeychainItem(), data: claudeCodes }
     : { item: getOwnKeychainItem(), data: own }
+}
 
 function findLogins(): Found {
   const own = readKeychainItem(getOwnKeychainItem())
@@ -131,8 +135,8 @@ async function findLoginsAsync(): Promise<Found> {
   return found(claudeCodes ? await readKeychainItemAsync(getOwnKeychainItem()) : own, claudeCodes)
 }
 
-/** Where a write goes: the item its data was read from. */
-function itemInUse(): string {
+/** Where a write goes: the item its data was read from. None while that is not known. */
+function itemInUse(): string | null {
   const { item } = keychainCacheState
   return item === getOwnKeychainItem() || item === getClaudeCodeKeychainItem() ? item : findLogins().item
 }
@@ -206,7 +210,8 @@ export const macOsKeychainStorage = {
     clearKeychainCache()
 
     try {
-      if (!writeKeychainItem(itemInUse(), data)) {
+      const item = itemInUse()
+      if (!item || !writeKeychainItem(item, data)) {
         return { success: false }
       }
 
@@ -223,6 +228,7 @@ export const macOsKeychainStorage = {
 
     try {
       const item = itemInUse()
+      if (!item) return false
       // Our own stays, empty: without it the next start would take the logins
       // to be in the one of Claude Code again.
       if (item === getOwnKeychainItem()) {

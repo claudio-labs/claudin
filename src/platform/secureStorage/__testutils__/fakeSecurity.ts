@@ -5,7 +5,8 @@
  *
  * It answers like the real tool where that matters here: exit 44 for an item
  * that is not there, exit 36 for one that cannot be read, and hex for one with
- * a byte outside ASCII (44 and the hex checked on macOS 26, 2027-01-01).
+ * a byte outside ASCII (the hex, and 44 in a locked Keychain too, checked on
+ * macOS 26, 2027-01-01).
  */
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

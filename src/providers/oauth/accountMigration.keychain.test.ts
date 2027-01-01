@@ -310,6 +310,20 @@ describe('until they have moved everything is as it was', () => {
     await nextStartMovesAll('claudin')
   })
 
+  test('with no answer about our item: a login made in that session is not all there is at the next start', async () => {
+    security.put(claudeCodes, shared())
+    security.refuse(claudins, 'unreadable')
+    await start()
+    expect(inUse()).toBeUndefined()
+
+    security.allow(claudins)
+    later()
+    expect(inUse()).toEqual(shared().accounts as never)
+
+    writeAccount('claudeAiOauth', { ...login('again'), profileId: 'mine' } as never)
+    await nextStartMovesAll('again')
+  })
+
   test('with our item refused: a login made in that session is not all there is at the next start', async () => {
     security.put(claudeCodes, shared())
     security.refuse(claudins, 'unwritable')

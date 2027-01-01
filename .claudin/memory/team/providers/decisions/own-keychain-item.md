@@ -15,7 +15,9 @@ paths:
 makes it, with all of them in it, and takes them out of `Claude Code-credentials` (`keychainItemMigration.ts`).
 
 **The rule that keeps logins safe:** our item is in use from the moment it is there, and until then the shared one is,
-for reading and writing, as before. So writing our item whole IS the move. Nothing else says that it was done.
+for reading and writing, as before. So writing our item whole IS the move. Nothing else says that it was done. And a
+read of our item that fails says nothing: only exit 44 means that it is not there. Taking a failure for an answer let a
+sign-in make our item with one login in it, and the move never ran.
 
 **Why:** sharing it signed Claude Code out at every Claudin start, and Claudin went on with its login. On one Mac four
 of five Claude Code sign-ins were gone after the next Claudin start (2026-12-25 to 12-31). The user took it for
@@ -34,6 +36,13 @@ of five Claude Code sign-ins were gone after the next Claudin start (2026-12-25 
 - A suite that needs a Keychain calls `installFakeSecurity()`, which works on Linux too. Its `giveTurn` lets another
   process act between two reads.
 - A new entry of `SecureStorageData` has to say in `WRITTEN_BY` whose it is, or it does not compile.
+
+**Limits left, both rare (#455):**
+- A Keychain that lets our item be read but not written loses the login at its next renewal: the new one goes to the
+  plain text file, and the old one hides it. Signing out empties the item where `main` deleted it, and that write is
+  refused too. No common cause is known.
+- A session whose own move failed, and that renews a token between the two writes of another start's move, loses that
+  renewal.
 
 **Rejected:**
 - A mark in `config.json` that the move was done. It was the first version of #455, and three reviews lost logins with

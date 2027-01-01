@@ -111,6 +111,45 @@ describe('which item is asked', () => {
     expect(macOsKeychainStorage.read()).toBeNull()
   })
 
+  describe('when ours would not say if it is there', () => {
+    beforeEach(() => {
+      security.put(getClaudeCodeKeychainItem(), loginOf('Ana'))
+      security.refuse(getOwnKeychainItem(), 'unreadable')
+    })
+
+    test('the next read looks for the logins again', async () => {
+      expect(macOsKeychainStorage.read()).toBeNull()
+      clearKeychainCache()
+      expect(await macOsKeychainStorage.readAsync()).toBeNull()
+
+      security.allow(getOwnKeychainItem())
+      clearKeychainCache()
+
+      expect(macOsKeychainStorage.read()).toEqual(loginOf('Ana'))
+    })
+
+    test('a write does not make it, with the one login it has', () => {
+      expect(macOsKeychainStorage.update(loginOf('new'))).toEqual({ success: false })
+
+      expect(security.item(getOwnKeychainItem())).toBeUndefined()
+      expect(security.item(getClaudeCodeKeychainItem())).toEqual(loginOf('Ana'))
+    })
+
+    test('a session that found them in the other one goes on with that', () => {
+      security.allow(getOwnKeychainItem())
+      macOsKeychainStorage.read()
+      security.refuse(getOwnKeychainItem(), 'unreadable')
+      keychainCacheState.cache.cachedAt = 1
+
+      const known = macOsKeychainStorage.read()
+      macOsKeychainStorage.update({ ...known, kimiDeviceId: 'device' })
+
+      expect(known).toEqual(loginOf('Ana'))
+      expect(security.item(getOwnKeychainItem())).toBeUndefined()
+      expect(security.item(getClaudeCodeKeychainItem())).toEqual({ ...loginOf('Ana'), kimiDeviceId: 'device' })
+    })
+  })
+
   test('both the first time there is none, and only ours from then on', () => {
     expect(askedBy(() => macOsKeychainStorage.read())).toHaveLength(2)
     expect(askedBy(() => macOsKeychainStorage.read())).toEqual([`find ${getOwnKeychainItem()}`])
