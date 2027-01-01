@@ -407,6 +407,12 @@ describe('bashToolHasPermission', () => {
       expect(result.behavior).toBe('deny')
     })
 
+    // No parser lists this one: it is not the name of a program.
+    test('a deny rule about its text', async () => {
+      const result = await decide('while true; do x; done', { deny: ['Bash(while true:*)'] })
+      expect(result.behavior).toBe('deny')
+    })
+
     test('a deny of the path it reads', async () => {
       const result = await decide('cat package.json', { deny: ['Read(package.json)'] })
       expect(result.behavior).toBe('deny')
@@ -470,8 +476,7 @@ describe('bashToolHasPermission', () => {
     expect(result.behavior).toBe('deny')
   })
 
-  // The rules were read here, so the ask stays the one that offers to save the
-  // other arm.
+  // The rule is the reason, and the ask still offers to save the other arm.
   test('an ask rule on one arm leaves the suggestion for the other', async () => {
     const result = await bashToolHasPermission(
       { command: 'git push && npm run build' },

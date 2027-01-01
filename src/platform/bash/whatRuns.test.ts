@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { homedir, tmpdir } from 'os'
 import { join } from 'path'
 
 import { hasShell, inSubshell, seededDraws, SHELLS } from 'src/platform/bash/__testutils__/realShells.js'
@@ -20,20 +20,13 @@ describe('the commands a text runs', () => {
     ['.venv/bin/python x', ['.venv/bin/python x']],
     ['find . -exec a {} \\; -o -exec b {} + -print', ['find . -exec a {} \\; -o -exec b {} + -print', 'a {}', 'b {}']],
     ['bash -eo pipefail -c "cd a; rm x"', ['bash -eo pipefail -c "cd a; rm x"', 'cd a', 'rm x']],
-    ["sh -c 'a=1; rm x'", ["sh -c 'a=1; rm x'", 'a=1', 'rm x']],
+    ["sh -c 'a=1; rm x'", ["sh -c 'a=1; rm x'", 'rm x']],
     // This `-c` is the script's.
     ['bash run.sh -c rm', ['bash run.sh -c rm']],
     ['command -v rm', ['command -v rm']],
     ['exec 2>/dev/null', ['exec']],
     // Names every object has.
     ['constructor x; __proto__', ['constructor x', '__proto__']],
-    // What a rule can name that is no program.
-    ['while true; do a; done', ['while true', 'true', 'a']],
-    ['time a | b', ['time a | b', 'a', 'b']],
-    ["cat <<A <<'B' > f\n$(x)\nA\nB", ["cat <<A <<'B'\nA\nB", 'cat', 'x']],
-    // zsh's short form is no bash: the parts of the splitter come too.
-    ['for x (a b) { rm $x }', ['a b', 'for x', '(', ')', '{ rm $x }']],
-    ['echo "$(for x (a b) { rm $x })"', ['echo "$(for x (a b) { rm $x })"', 'a b', 'for x', '(', ')', '{ rm $x }']],
     ['', []],
   ])('%j', (source, commands) => {
     expect(textsOf(source)).toEqual(commands)
@@ -51,10 +44,14 @@ describe('the commands a text runs', () => {
     ['a chain anyone would write', `${'env A=1 '.repeat(8)}rm x`],
     ['one of `find`', `${'find . -exec '.repeat(8)}rm x`],
     ['what nests deeper than calls can', `((${'1+'.repeat(20_000)}1)); rm x`],
-    ['what overflows the parser', `rm x; ${'f() '.repeat(50_000)}`],
     ['a value that doubles', `S=ab; ${'S=$S$S; '.repeat(60)}rm x`],
+    ['short commands in a long directory', `cd /t/${'a'.repeat(200)}; ${'ls; '.repeat(200)}rm x`],
   ])('%s is read whole', (_, source) => {
     expect(textsOf(source)).toContain('rm x')
+  })
+
+  test('what overflows the parser is no text it reads, and no exception', () => {
+    expect(textsOf(`rm x; ${'f() '.repeat(50_000)}`)).toEqual([])
   })
 })
 
@@ -65,9 +62,9 @@ test('every redirection of a text, with the path the shell reads', () => {
     { operator: '>>', target: '$LOG', cwd },
     { operator: '>&', target: '1', cwd },
   ])
-  // A block opens its files before its commands run, and a text that is no bash has files too.
+  // A block opens its files before its commands run.
   expect(whatRuns('{ cd a; } > f', cwd).redirections).toEqual([{ operator: '>', target: 'f', cwd }])
-  expect(whatRuns('cd a; [[ $f == (x|y) ]] && b > c', cwd).redirections).toEqual([{ operator: '>', target: 'c', cwd: '/w/a' }])
+  expect(whatRuns('cd a; b > c', cwd).redirections).toEqual([{ operator: '>', target: 'c', cwd: '/w/a' }])
 })
 
 describe('the directory a command runs in', () => {
@@ -89,10 +86,19 @@ describe('the directory a command runs in', () => {
     ['x | HERE; cd a', '/w'],
     ['f() { cd a; }; HERE', '/w'],
     ["sh -c 'cd a'; HERE", '/w'],
+    ['cd a; cd b; cd -; HERE', '/w/a'],
+    ['cd a; cd -; cd -; HERE', '/w/a'],
+    ['pushd a; pushd b; popd; HERE', '/w/a'],
+    ['pushd a; pushd b; popd; popd; HERE', '/w'],
+    ['pushd a; cd b; popd; HERE', '/w'],
+    ['cd; HERE', homedir()],
     // Nobody knows, so it is judged from where the shell was.
     ['cd $d; HERE', '/w'],
     ['S=$(x); cd $S/a; HERE', '/w'],
-    ['cd -; HERE', '/w'],
+    ['cd a; cd $d; cd -; HERE', '/w/a'],
+    ['for d in */; do cd $d; x; cd ..; HERE; done', '/w'],
+    ['cd $d; cd /t; cd x; HERE', '/t/x'],
+    ['cd -; popd; HERE', '/w'],
     ['if [ -d a ]; then cd a; fi; HERE', '/w'],
   ])('%j: %s', (source, cwd) => {
     const found = whatRuns(source.replace('HERE', 'rm x'), '/w').commands.filter(({ text }) => text === 'rm x')
@@ -115,6 +121,7 @@ describe('a program is listed exactly when the shell runs it, and where', () => 
     'case a in (b) :;; (a) CMD;; esac', '{ f() { CMD; }; f; }', 'echo "x $(CMD) y"', 'x=$(CMD)', 't=(a $(CMD) b)', 'cat <(CMD)',
     '{ cd sub && CMD; }', '(cd sub; CMD)', 'if true; then cd sub; CMD; fi', '{ (cd sub); CMD; }', '{ cd sub | cat; CMD; }',
     '{ x=$(cd sub); CMD; }', '{ cd sub; cd ..; CMD; }', '{ CMD; cd sub; }', '{ S=sub; cd "$S" && CMD; }', '{ S=sub; W=$S/sub; cd ${W}; CMD; }',
+    '{ cd sub; cd sub; cd -; CMD; }', '{ pushd sub; pushd sub; popd; CMD; }', '{ pushd sub; cd sub; popd; CMD; }',
   ]
   /** These take lines of their own, so they stand in no other. */
   const LINES = ['cat <<EOF\n$(CMD)\nEOF', 'echo a # b \\\nCMD', "cat <<'EOF' > h\n$'x' ${b.map(c => c)}\nEOF\nCMD"]

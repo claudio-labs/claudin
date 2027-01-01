@@ -332,6 +332,15 @@ describe('BashPermissionRequest — the editable prefix', () => {
     })
   })
 
+  test('a protected path in one command offers the rules of them all', async () => {
+    const fake = await bashConfirm('npm run build && cp x .git/hooks/y')
+    await withBash(fake, async dialog => {
+      const text = flat(dialog.frame())
+      expect(text).toContain('.git/hooks/y which is a sensitive file')
+      expect(text).toContain("2. Yes, and don't ask again for npm run and cp x commands in")
+    })
+  })
+
   test('a compound command with two rules offers them together as a label', async () => {
     const fake = await bashConfirm('npm install && npm test')
     await withBash(fake, async dialog => {

@@ -11,6 +11,7 @@ import { parseSedEditCommand } from 'src/tools/BashTool/sedEditParser.js';
 import { shouldUseSandbox } from 'src/tools/BashTool/shouldUseSandbox.js';
 import { getCompoundCommandPrefixesStatic } from 'src/platform/bash/prefix.js';
 import { createPromptRuleContent, generateGenericDescription, getBashPromptAllowDescriptions, isClassifierPermissionsEnabled } from 'src/permissions/bashClassifier.js';
+import { asksInEveryMode } from 'src/permissions/PermissionResult.js';
 import { extractRules } from 'src/permissions/PermissionUpdate.js';
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js';
 import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js';
@@ -200,10 +201,9 @@ function BashPermissionRequestInner({
   // undefined so bashToolUseOptions falls through to yes-apply-suggestions,
   // which saves all per-subcommand rules atomically.
   //
-  // An ask rule on one of the commands ('rule') is the reason on top, and what
-  // the backend suggests is for the others.
-  const reason = toolUseConfirm.permissionResult.decisionReason?.type;
-  const isCompound = reason === 'subcommandResults' || reason === 'rule';
+  // An ask rule or a protected path in one of the commands is the reason on
+  // top instead, and what the backend suggests is for the whole line too.
+  const isCompound = toolUseConfirm.permissionResult.decisionReason?.type === 'subcommandResults' || asksInEveryMode(toolUseConfirm.permissionResult);
 
   // Editable prefix — initialize synchronously with the best prefix we can
   // extract without tree-sitter, then refine via tree-sitter for compound

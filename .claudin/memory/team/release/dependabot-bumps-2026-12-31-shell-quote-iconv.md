@@ -11,9 +11,9 @@ type: project
 - **shell-quote 1.12.0 → 1.12.1: the permission check.** A `#` comment now ends at its line (it ran to the end of the
   input), a `#` inside a word is literal, and an escaped backtick in double quotes loses its backslash, all as in bash.
   The splitter returns other pieces for such commands, and what is built on it had to follow: the newline and backtick
-  placeholders in `platform/bash/commands.ts`, and what reads the user's rules and the protected paths whatever made the
-  check ask: since #454 that is `ruledOnWhatRuns` in `bashPermissions/decide.ts`, over a bash parser
-  (`platform/bash/whatRuns.ts`), and the splitter only counts for what is allowed.
+  placeholders in `platform/bash/commands.ts`, and `resultsOfParts` in `bashPermissions/decide.ts`, which reads the
+  user's rules and the protected paths whatever made the check ask. Since #454 a bash parser reads them too
+  (`platform/bash/whatRuns.ts`), beside the splitter and never in its place.
 - **iconv-lite 0.7.3 → 1.0.0: characters.** Its encoders follow the Encoding Standard, which skips the Hong Kong rows of
   Big5 (埗, 啲) and JIS X 0212 in EUC-JP (鷗): 9,627 characters 0.7.3 wrote. Edit refuses a file it cannot write back, so
   one of them would have locked the whole file. `DECODE_ONLY` in `textEncoding.ts` takes their bytes from the decoder.

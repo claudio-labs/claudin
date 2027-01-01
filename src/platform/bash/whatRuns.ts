@@ -1,12 +1,11 @@
-import { type Assignment, type Command, forEachChild, parse, type SyntaxNode, type Word } from 'unbash'
-import { extractOutputRedirections, splitCommand_DEPRECATED } from 'src/platform/bash/commands.js'
+import { type Assignment, forEachChild, parse, type SyntaxNode, type Word } from 'unbash'
 import { logForDebugging } from 'src/shared/debug.js'
 import { errorMessage } from 'src/shared/errors.js'
 import { expandPath } from 'src/shared/fs/path.js'
 
-/** `cwd` is the directory each runs in, as far as the text tells: nobody knows where a `cd "$(x)"` goes. */
+/** `cwd` is the directory each runs in, as far as the text tells. */
 export type WhatRuns = {
-  /** Each command without its redirections, and so with and without its assignments: `A=1 rm "$x"`, `rm "$x"`. */
+  /** Each command without its redirections, and if it has assignments, with and without them: `A=1 rm "$x"`, `rm "$x"`. */
   commands: { text: string; cwd: string }[]
   redirections: { operator: string; target: string; cwd: string }[]
 }
@@ -39,115 +38,94 @@ const ASSIGNMENT_RE = /^\w+=/
 const FIND_RUNS_RE = /^-(?:exec|ok)(?:dir)?$/
 const FIND_ENDS_RE = /^[;+]$/
 const SYSTEM_DIR_RE = /^\/(?:usr\/)?s?bin\//
-const CD_RE = /^(?:cd|pushd)$/
 const VARIABLE_RE = /\$(?:\{(\w+)\}|(\w+))/g
-/** No path is longer, and `S=$S$S`, again and again, is. */
-const MAX_PATH_CHARS = 4_096
 /** What only the shell can tell the value of, and the byte no path has. */
 const AT_RUN_TIME_RE = /[$`*?[{\0]/
-/** What a rule can name by the word that opens it (`while:*`), and its first line: `while true`. */
-const KEYWORDS: ReadonlySet<SyntaxNode['type']> = new Set(['ArithmeticFor', 'Case', 'For', 'If', 'Select', 'While'])
-const FIRST_LINE_RE = /^[^;\n]*/
+const FIXED_PATH_RE = /^[/~]/
+/** No path is longer, and `S=$S$S`, again and again, is. */
+const MAX_PATH_CHARS = 4_096
 /**
  * How much is read of a text, in times its length. Each command costs a check,
  * and one has a few others in it: thousands in a row (`env env …`, `$($(…`) are
- * a model that repeats itself, which would hold the session for minutes. So do
- * the directories of `cd a; cd a; …`, each one longer.
+ * a model that repeats itself, which would hold the session for minutes. So
+ * does the directory of `cd a; cd a; …`, from the length no real one has.
  */
 const MAX_TIMES_READ = 30
+const LONG_DIRECTORY_CHARS = 300
 
-/** What the text tells of a shell: where it is, and its variables, for `S=/tmp/x; cd $S`. */
-type Shell = { cwd: string; variables: ReadonlyMap<string, string> }
+/** `lost` after a `cd "$(x)"`, which goes where nobody knows: what follows is judged from where the shell was. */
+type Place = { cwd: string; lost: boolean }
+/** What the text tells of a shell: `last` is for `cd -`, `pushed` for `popd`, the variables for `S=/tmp/x; cd $S`. */
+type Shell = { at: Place; last: Place; pushed: readonly Place[]; variables: ReadonlyMap<string, string> }
 
 /**
  * What `source` runs, wherever in it that stands: in a block, a function or a
  * substitution, behind `xargs` or `find -exec`, in the text given to `sh -c`.
  *
- * For rules that deny or ask. Nothing may be allowed on its word: a program
- * named only at run time (`$x y`) is not in it, nor is all of zsh's own syntax.
+ * For rules that deny or ask, beside the splitter's reading. Nothing may be
+ * allowed on its word: a program named only at run time (`$x y`) is not in it,
+ * nor is all of zsh's own syntax.
  */
 export function whatRuns(source: string, cwd: string): WhatRuns {
   const commands = new Map<string, WhatRuns['commands'][number]>()
   const redirections: WhatRuns['redirections'] = []
   let left = MAX_TIMES_READ * source.length
-  const add = (text: string, shell: Shell): void => {
-    if (text !== '') commands.set(`${shell.cwd}\n${text}`, { text, cwd: shell.cwd })
-    left -= text.length + Math.max(0, shell.cwd.length - cwd.length)
+  const add = (words: readonly { text: string }[], { at: { cwd } }: Shell): void => {
+    const text = words.map(word => word.text).join(' ')
+    commands.set(`${cwd}\n${text}`, { text, cwd })
+    left -= text.length + Math.max(0, cwd.length - LONG_DIRECTORY_CHARS)
   }
 
-  type Visit = { text: string; node: SyntaxNode; shell: Shell }
-  /** Texts that are no bash: zsh's own syntax, or a typo. */
-  const misread = new Map<string, Shell>()
+  type Visit = { node: SyntaxNode; shell: Shell }
   const read = (text: string, shell: Shell): Visit[] => {
     try {
-      return [{ text, node: parse(text), shell }]
+      return [{ node: parse(text), shell }]
     } catch (error) {
       // `f() f() …`, a few thousand times, overflows the parser's stack.
       logForDebugging(`No syntax tree of a command: ${errorMessage(error)}`)
-      misread.set(text, { ...shell })
       return []
     }
   }
 
   // Depth first and in the order of the text: a `cd` is met before what follows
   // it. By a stack of its own: `((1+1+…` nests deeper than calls can.
-  const stack = read(source, { cwd, variables: new Map() })
+  const start = { cwd, lost: false }
+  const stack = read(source, { at: start, last: start, pushed: [], variables: new Map() })
   for (let visit = stack.pop(); visit !== undefined && left > 0; visit = stack.pop()) {
     const { node } = visit
-    // What stands in escaped backticks has a source of its own.
-    const text = (node.type === 'Script' ? node.source : undefined) ?? visit.text
     // A `cd` moves what comes after it in the same list: the block it is in may
     // not run, and a substitution or a part of a pipeline is another shell.
     const shell = node.type === 'Script' || node.type === 'CompoundList' ? { ...visit.shell } : visit.shell
     const piped = node.type === 'Pipeline' && node.commands.length > 1
     const inner: Visit[] = []
-    forEachChild(node, child => void inner.push({ text, node: child, shell: piped ? { ...shell } : shell }))
+    forEachChild(node, child => void inner.push({ node: child, shell: piped ? { ...shell } : shell }))
 
-    const written = (): string => text.slice(node.pos, node.end)
-    if (node.type === 'Script' && node.errors?.length) misread.set(written(), { ...shell })
-    const opensWithKeyword = KEYWORDS.has(node.type) || (node.type === 'Pipeline' && node.prefixes.length > 0)
-    if (opensWithKeyword) add(FIRST_LINE_RE.exec(written())![0], shell)
     if (node.type === 'Command' || node.type === 'Redirected') {
       for (const each of node.redirects) {
-        if (each.type === 'Redirect' && each.target) redirections.push({ operator: each.operator, target: each.target.value, cwd: shell.cwd })
+        if (each.type === 'Redirect' && each.target) redirections.push({ operator: each.operator, target: each.target.value, cwd: shell.at.cwd })
       }
     }
     if (node.type === 'Command') {
-      add(asRulesNameIt(node), shell)
-      if (!node.name) shell.variables = withAssignments(node, shell.variables)
-    }
-    if (node.type === 'Command' && node.name) {
-      const texts: string[] = []
-      const before = { ...shell }
-      for (const run of withThoseItRuns([node.name, ...node.args].map(asArgument), texts)) {
-        add(run.map(word => word.text).join(' '), before)
-        // `"rm" x` and `/bin/rm x` are `rm x` to a rule.
-        add([programOf(run), ...run.slice(1).map(word => word.text)].join(' '), before)
-        shell.cwd = cwdAfter(run, shell)
-        if (left <= 0) break
+      const assignments = node.prefix.filter(each => each.type === 'Assignment')
+      if (!node.name) assignments.forEach(each => assign(each, shell))
+      else {
+        const words = [node.name, ...node.args].map(asArgument)
+        const texts: string[] = []
+        const before = { ...shell }
+        if (assignments.length > 0) add([...assignments, ...words], before)
+        for (const run of withThoseItRuns(words, texts)) {
+          add(run, before)
+          // `"rm" x` and `/bin/rm x` are `rm x` to a rule.
+          add([{ text: programOf(run) }, ...run.slice(1)], before)
+          move(run, shell)
+          if (left <= 0) break
+        }
+        for (const given of texts) inner.push(...read(given, { ...before }))
       }
-      for (const given of texts) inner.push(...read(given, { ...before }))
     }
     for (const each of inner.reverse()) stack.push(each)
   }
-  // Then the splitter's parts too.
-  for (const [text, shell] of misread) {
-    for (const part of splitCommand_DEPRECATED(text)) {
-      if (left <= 0) break
-      add(part, shell)
-      shell.cwd = cwdAfter(part.split(' ').map(word => ({ text: word, value: word })), shell)
-    }
-    for (const each of extractOutputRedirections(text).redirections) redirections.push({ ...each, cwd: shell.cwd })
-  }
   return { commands: [...commands.values()], redirections }
-}
-
-/** A command with what stands around its words, for a rule about that: `A=1 *`, `cat <<*`. The heredocs are empty. */
-function asRulesNameIt({ prefix, name, args, redirects }: Command): string {
-  const assignments = prefix.filter(each => each.type === 'Assignment')
-  const ends = redirects.flatMap(each => (each.type === 'HereDoc' && each.delimiter ? [each.delimiter] : []))
-  const line = [...assignments, ...(name ? [name] : []), ...args].map(({ text }) => text)
-  return [...line, ...ends.map(({ text }) => `<<${text}`)].join(' ') + ends.map(({ value }) => `\n${value}`).join('')
 }
 
 type Argument = { text: string; value: string }
@@ -160,13 +138,9 @@ function programOf(words: readonly Argument[]): string {
   return words[0]!.value.replace(SYSTEM_DIR_RE, '')
 }
 
-function withAssignments({ prefix }: Command, before: Shell['variables']): Shell['variables'] {
-  const variables = new Map(before)
-  for (const each of prefix) {
-    if (each.type !== 'Assignment') continue
-    variables.set(each.name, each.value.type === 'Word' && !each.append ? writtenOut(each.value.value, variables) : '')
-  }
-  return variables
+function assign({ name, value, append }: Assignment, shell: Shell): void {
+  const known = value.type === 'Word' && !append ? writtenOut(value.value, shell.variables) : ''
+  shell.variables = new Map(shell.variables).set(name, known)
 }
 
 /** `word` with the variables that have a value written out, or nothing when that is no path. */
@@ -175,11 +149,22 @@ function writtenOut(word: string, variables: Shell['variables']): string {
   return path.length > MAX_PATH_CHARS ? '' : path
 }
 
-/** Where `shell` is after `words`. */
-function cwdAfter(words: readonly Argument[], { cwd, variables }: Shell): string {
-  const target = CD_RE.test(programOf(words)) ? words.slice(1).find(word => !word.value.startsWith('-')) : undefined
-  const path = target && writtenOut(target.value, variables)
-  return path === undefined || AT_RUN_TIME_RE.test(path) ? cwd : expandPath(path, cwd)
+/** Moves `shell` where `words` do. */
+function move(words: readonly Argument[], shell: Shell): void {
+  const program = programOf(words)
+  const { at, last, pushed, variables } = shell
+  if (program === 'popd') {
+    shell.at = pushed[0] ?? at
+    shell.pushed = pushed.slice(1)
+  } else if (program === 'cd' && words[1]?.value === '-') {
+    shell.at = last
+  } else if (program === 'cd' || program === 'pushd') {
+    const path = writtenOut(words.slice(1).find(word => !word.value.startsWith('-'))?.value ?? '~', variables)
+    const unknown = AT_RUN_TIME_RE.test(path) || (at.lost && !FIXED_PATH_RE.test(path))
+    shell.at = unknown ? { ...at, lost: true } : { cwd: expandPath(path, at.cwd), lost: false }
+    if (program === 'pushd') shell.pushed = [at, ...pushed]
+  } else return
+  shell.last = at
 }
 
 /** `command`, the one it runs, the one that runs, and so on. A text for a shell goes to `texts`. */

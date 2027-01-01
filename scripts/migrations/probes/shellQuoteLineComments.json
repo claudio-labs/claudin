@@ -2,6 +2,7 @@
   "test": [
     "src/platform/bash/commands.test.ts",
     "src/tools/BashTool/bashPermissions.test.ts",
+    "src/tools/BashTool/bashPermissions.compound.test.ts",
     "src/tools/BashTool/commandSemantics.test.ts",
     "src/permissions/filePermissions.test.ts"
   ],
@@ -42,6 +43,41 @@
       "source": "src/platform/bash/commands.ts",
       "find": "? { ...token, pattern: token.pattern.replaceAll(ESCAPED_BACKTICK, '\\\\`') }",
       "replace": "? token"
+    },
+    {
+      "name": "decide: a gate's ask is the last word",
+      "find": "  if (ruled !== undefined) return ruled\n",
+      "replace": ""
+    },
+    {
+      "name": "decide: a deny by rule or by path read is not looked for",
+      "find": "    ...splitCommand(text).map(each => bashToolCheckPermission({ command: each }, toolPermissionContext, hasCd)),\n",
+      "replace": ""
+    },
+    {
+      "name": "decide: a deny of the path written is not looked for",
+      "find": "    checkPathConstraints({ command: text }, getCwd(), toolPermissionContext, hasCd),\n",
+      "replace": ""
+    },
+    {
+      "name": "decide: the body of a literal heredoc is commands",
+      "find": "line.replace(LITERAL_HEREDOC_RE, '$3')",
+      "replace": "line"
+    },
+    {
+      "name": "decide: the operator stays without its body, and takes a later one's word",
+      "find": "line.replace(LITERAL_HEREDOC_RE, '$3')",
+      "replace": "line.replace(LITERAL_HEREDOC_RE, \"<<'$2'$3\")"
+    },
+    {
+      "name": "decide: a here-string opens a heredoc",
+      "find": "/(?<!<)<<-?[ \\t]*(['\"\\\\])",
+      "replace": "/<<-?[ \\t]*(['\"\\\\])"
+    },
+    {
+      "name": "decide: a cd before the path is not seen",
+      "find": "  const hasCd = commandHasAnyCd(text)\n",
+      "replace": "  const hasCd = false\n"
     },
     {
       "name": "semantics: a comment is a command",
