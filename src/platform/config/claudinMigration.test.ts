@@ -209,9 +209,6 @@ describe('migrateLegacyClaudeDir', () => {
     expect(settings.agentModels).toBeUndefined()
   })
 
-  // The migration is sign-in only since /import took over config transfer.
-  // Content that ~/.claude/ carries must be left where it is, so that /import
-  // is the single thing deciding what lands in ~/.claudin/ and what conflicts.
   test.each([
     ['darwin', ["Claude Code's login is in the Keychain and was not copied — sign in with /provider"]],
     ['linux', []],
@@ -224,6 +221,9 @@ describe('migrateLegacyClaudeDir', () => {
     expect(report.warnings).toEqual(warnings)
   })
 
+  // The migration is sign-in only since /import took over config transfer.
+  // Content that ~/.claude/ carries must be left where it is, so that /import
+  // is the single thing deciding what lands in ~/.claudin/ and what conflicts.
   test('leaves CLAUDE.md, skills, agents, commands, plugins and keybindings to /import', async () => {
     mkdirSync(dirs.legacy, { recursive: true })
     writeFileSync(

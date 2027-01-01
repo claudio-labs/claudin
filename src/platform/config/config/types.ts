@@ -628,9 +628,6 @@ export type GlobalConfig = {
   // Set when the user explicitly skips the legacy /provider migration banner
   // ("Skip — start fresh"). Suppresses the banner for future sessions.
   legacyMigrationSkipped?: boolean
-  // Set once Claudin's logins are in a Keychain item of their own, so the one
-  // Claude Code uses is never read again (macOS; keychainItem.ts).
-  ownKeychainItem?: boolean
 
   // Knowledge Graph configuration
   knowledgeGraphEnabled: boolean

@@ -116,11 +116,11 @@ afterEach(() => {
   }
 })
 
-describe('a token refused in the middle of the loop', () => {
+describe('a token past its time, refused in the middle of the loop', () => {
   test.each([
     ['expired', EXPIRED],
     ['revoked', REVOKED],
-  ] as const)('because it %s is renewed, and the request goes out again', async (_why, refusal) => {
+  ] as const)('as %s is renewed, and the request goes out again', async (_why, refusal) => {
     const result = await ask([[500, 'down'], refusal], { 1: expire })
 
     expect(result).toEqual({ answered: true, notices: [500] })

@@ -23,7 +23,12 @@ import {
   type SecureStorageData,
   type StoredAccount,
 } from 'src/platform/secureStorage/index.js'
-import { leaveClaudeCodeItem, sharesClaudeCodeItem } from 'src/providers/oauth/keychainItem.js'
+import { plainTextStorage } from 'src/platform/secureStorage/plainTextStorage.js'
+import {
+  canLeaveClaudeCodeItem,
+  leaveClaudeCodeItem,
+  sharesClaudeCodeItem,
+} from 'src/providers/oauth/keychainItemMigration.js'
 import { LOGIN_PROFILES } from 'src/providers/oauth/loginProfiles.js'
 import {
   addProviderProfile,
@@ -97,10 +102,16 @@ function withAccounts(data: SecureStorageData, moved: ReadonlyMap<string, Stored
 }
 
 function moveLogins(): string[] {
-  const store = getSecureStorage({ allowPlainTextFallback: true })
+  let store = getSecureStorage({ allowPlainTextFallback: true })
   // Another process may have migrated while this one waited for the lock.
   clearKeychainCache()
-  const data = store.read()
+  let data = store.read()
+  // An old login in the item shared with Claude Code can be the one that program
+  // signs in with. While ours are still there, only the plain text file is moved.
+  if (sharesClaudeCodeItem()) {
+    store = plainTextStorage
+    data = store.read()
+  }
   if (!data || !hasLegacySlot(data)) return []
 
   const moved = new Map<string, StoredAccount>()
@@ -127,16 +138,14 @@ function moveLogins(): string[] {
 
 /**
  * Runs the migration when there is something to move; returns what the user
- * should be told. On macOS the logins leave the item Claude Code uses first, so
- * an old slot found after that is never the one Claude Code signs in with.
+ * should be told. On macOS the logins first leave the item Claude Code uses.
  */
 export async function migrateAccounts(): Promise<string[]> {
-  // A --bare session runs on an API key, so no login has to be in its place for
-  // it. Its MCP servers do read theirs, from the item that is left here.
-  const bare = isBareMode()
+  if (isBareMode()) return []
   try {
-    const shared = sharesClaudeCodeItem()
-    if (!shared && (bare || !hasLegacySlot(await getSecureStorage({ allowPlainTextFallback: true }).readAsync()))) return []
+    const data = await getSecureStorage({ allowPlainTextFallback: true }).readAsync()
+    const leaving = canLeaveClaudeCodeItem()
+    if (!leaving && !hasLegacySlot(data)) return []
 
     const configDir = getClaudinConfigHomeDir()
     await mkdir(configDir, { recursive: true })
@@ -150,8 +159,9 @@ export async function migrateAccounts(): Promise<string[]> {
         return undefined
       })
     try {
-      if (shared) leaveClaudeCodeItem()
-      return bare ? [] : moveLogins()
+      // That one is for the start with the lock: nothing is lost if it waits for the next.
+      if (leaving && release) leaveClaudeCodeItem()
+      return moveLogins()
     } finally {
       await release?.()
     }

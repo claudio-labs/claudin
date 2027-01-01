@@ -5,11 +5,13 @@ import { execSyncWithDefaults_DEPRECATED } from 'src/shared/proc/execFileNoThrow
 import { jsonParse, jsonStringify } from 'src/platform/slowOperations.js'
 import {
   clearKeychainCache,
-  getKeychainLoginsItem,
+  getClaudeCodeKeychainItem,
+  getOwnKeychainItem,
   getUsername,
   KEYCHAIN_CACHE_TTL_MS,
   keychainCacheState,
   keychainItemJson,
+  loginsIn,
 } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
 import type { SecureStorage, SecureStorageData } from 'src/platform/secureStorage/index.js'
 
@@ -26,18 +28,19 @@ const SECURITY_STDIN_LINE_LIMIT = 4096 - 64
 /** What `security` exits with for an item that is not there. */
 const ITEM_NOT_FOUND = 44
 
-/**
- * An item as it is now, past the cache: null when there is none, undefined when
- * the Keychain would not say (it is locked, or the item is not ours to read).
- */
-export function readKeychainItem(
-  serviceName: string,
-): SecureStorageData | null | undefined {
+/** Where `security` runs: a folder that is there even when the one the session started in is gone. */
+const SPAWN_CWD = '/'
+
+/** Null when there is none, undefined when the Keychain would not say: it is locked, or refuses. */
+type KeychainItem = SecureStorageData | null | undefined
+
+/** An item as it is now, past the cache. */
+export function readKeychainItem(serviceName: string): KeychainItem {
   try {
     const { exitCode, stdout } = execaSync(
       'security',
       ['find-generic-password', '-a', getUsername(), '-w', '-s', serviceName],
-      { stdio: ['ignore', 'pipe', 'pipe'], reject: false },
+      { cwd: SPAWN_CWD, stdio: ['ignore', 'pipe', 'pipe'], reject: false },
     )
     if (exitCode === ITEM_NOT_FOUND) return null
     return exitCode === 0 ? jsonParse(keychainItemJson(stdout)) : undefined
@@ -69,6 +72,7 @@ export function writeKeychainItem(
   let result
   if (command.length <= SECURITY_STDIN_LINE_LIMIT) {
     result = execaSync('security', ['-i'], {
+      cwd: SPAWN_CWD,
       input: command,
       stdio: ['pipe', 'pipe', 'pipe'],
       reject: false,
@@ -90,10 +94,47 @@ export function writeKeychainItem(
         '-X',
         hexValue,
       ],
-      { stdio: ['ignore', 'pipe', 'pipe'], reject: false },
+      { cwd: SPAWN_CWD, stdio: ['ignore', 'pipe', 'pipe'], reject: false },
     )
   }
   return result.exitCode === 0
+}
+
+type Found = { item: string; data: KeychainItem }
+
+/**
+ * Our own item has the logins from the moment it is there: it is made with all
+ * of them in it (oauth/keychainItemMigration.ts). Before that they are in the
+ * one of Claude Code. With neither there the first login makes our own, and a
+ * session that saw that looks no further.
+ */
+const isSettled = (own: KeychainItem): boolean =>
+  own !== null || keychainCacheState.item === getOwnKeychainItem()
+
+const found = (own: KeychainItem, claudeCodes: KeychainItem): Found =>
+  own === null && claudeCodes !== null
+    ? { item: getClaudeCodeKeychainItem(), data: claudeCodes }
+    : { item: getOwnKeychainItem(), data: own }
+
+function findLogins(): Found {
+  const own = readKeychainItem(getOwnKeychainItem())
+  if (isSettled(own)) return found(own, null)
+  const claudeCodes = readKeychainItem(getClaudeCodeKeychainItem())
+  // Again, because the move can have come between the two reads.
+  return found(claudeCodes ? readKeychainItem(getOwnKeychainItem()) : own, claudeCodes)
+}
+
+async function findLoginsAsync(): Promise<Found> {
+  const own = await readKeychainItemAsync(getOwnKeychainItem())
+  if (isSettled(own)) return found(own, null)
+  const claudeCodes = await readKeychainItemAsync(getClaudeCodeKeychainItem())
+  return found(claudeCodes ? await readKeychainItemAsync(getOwnKeychainItem()) : own, claudeCodes)
+}
+
+/** Where a write goes: the item its data was read from. */
+function itemInUse(): string {
+  const { item } = keychainCacheState
+  return item === getOwnKeychainItem() || item === getClaudeCodeKeychainItem() ? item : findLogins().item
 }
 
 export const macOsKeychainStorage = {
@@ -104,7 +145,9 @@ export const macOsKeychainStorage = {
       return prev.data
     }
 
-    const data = readKeychainItem(getKeychainLoginsItem())
+    const logins = findLogins()
+    keychainCacheState.item = logins.item
+    const data = loginsIn(logins.data)
     if (data) {
       keychainCacheState.cache = { data, cachedAt: Date.now() }
       return data
@@ -136,10 +179,12 @@ export const macOsKeychainStorage = {
     }
 
     const gen = keychainCacheState.generation
-    const promise = doReadAsync().then(data => {
+    const promise = findLoginsAsync().then(logins => {
+      const data = loginsIn(logins.data)
       // If the cache was invalidated or updated while we were reading,
       // our subprocess result is stale — don't overwrite the newer entry.
       if (gen === keychainCacheState.generation) {
+        keychainCacheState.item = logins.item
         // Stale-while-error — mirror read() above.
         if (data === null && prev.data !== null) {
           logForDebugging('[keychain] readAsync failed; serving stale cache', {
@@ -161,7 +206,7 @@ export const macOsKeychainStorage = {
     clearKeychainCache()
 
     try {
-      if (!writeKeychainItem(getKeychainLoginsItem(), data)) {
+      if (!writeKeychainItem(itemInUse(), data)) {
         return { success: false }
       }
 
@@ -177,9 +222,14 @@ export const macOsKeychainStorage = {
     clearKeychainCache()
 
     try {
-      const username = getUsername()
+      const item = itemInUse()
+      // Our own stays, empty: without it the next start would take the logins
+      // to be in the one of Claude Code again.
+      if (item === getOwnKeychainItem()) {
+        return readKeychainItem(item) === null || writeKeychainItem(item, {})
+      }
       execSyncWithDefaults_DEPRECATED(
-        `security delete-generic-password -a "${username}" -s "${getKeychainLoginsItem()}"`,
+        `security delete-generic-password -a "${getUsername()}" -s "${item}"`,
       )
       return true
     } catch (_e) {
@@ -188,20 +238,18 @@ export const macOsKeychainStorage = {
   },
 } satisfies SecureStorage
 
-async function doReadAsync(): Promise<SecureStorageData | null> {
+async function readKeychainItemAsync(serviceName: string): Promise<KeychainItem> {
   try {
     const { stdout, code } = await execFileNoThrow(
       'security',
-      ['find-generic-password', '-a', getUsername(), '-w', '-s', getKeychainLoginsItem()],
+      ['find-generic-password', '-a', getUsername(), '-w', '-s', serviceName],
       { useCwd: false, preserveOutputOnError: false },
     )
-    if (code === 0 && stdout) {
-      return jsonParse(keychainItemJson(stdout.trim()))
-    }
+    if (code === ITEM_NOT_FOUND) return null
+    return code === 0 ? jsonParse(keychainItemJson(stdout.trim())) : undefined
   } catch (_e) {
-    // fall through
+    return undefined
   }
-  return null
 }
 
 let keychainLockedCache: boolean | undefined

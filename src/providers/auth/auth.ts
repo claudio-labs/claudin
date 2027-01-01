@@ -1387,12 +1387,10 @@ async function handleOAuth401ErrorImpl(
   }
 
   // Same token that failed - force refresh, bypassing local expiration check
-  if (await checkAndRefreshOAuthTokenIfNeeded({ profileId: currentTokens.profileId, force: true })) {
-    return true
-  }
+  await checkAndRefreshOAuthTokenIfNeeded({ profileId: currentTokens.profileId, force: true })
 
-  // It also says false when another session renewed the login while this one
-  // waited for the lock: there is a new token then, and that is the question.
+  // Not its answer, which is also false when another session renewed the login
+  // while this one waited for the lock: what counts is a token to go on with.
   const renewed = await getClaudeAIOAuthTokensAsync(profileId)
   return renewed !== null && renewed.accessToken !== failedAccessToken
 }

@@ -24,8 +24,8 @@
 import { execFile } from 'child_process'
 import { isBareMode } from 'src/shared/envUtils.js'
 import {
-  getKeychainLoginsItem,
   getMacOsKeychainStorageServiceName,
+  getOwnKeychainItem,
   getUsername,
   primeKeychainCacheFromPrefetch,
 } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
@@ -72,7 +72,7 @@ export function startKeychainPrefetch(): void {
   // Fire both subprocesses immediately (non-blocking). They run in parallel
   // with each other AND with main.tsx imports. The await in Promise.all
   // happens later via ensureKeychainPrefetchCompleted().
-  const oauthSpawn = spawnSecurity(getKeychainLoginsItem())
+  const oauthSpawn = spawnSecurity(getOwnKeychainItem())
   const legacySpawn = spawnSecurity(getMacOsKeychainStorageServiceName())
 
   prefetchPromise = Promise.all([oauthSpawn, legacySpawn]).then(

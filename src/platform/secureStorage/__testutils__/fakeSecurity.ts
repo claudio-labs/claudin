@@ -11,16 +11,18 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { clearKeychainCache } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
+import { clearKeychainCache, keychainCacheState } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
 
 const SCRIPT = `
 const { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
+
+const fileOf = service => __dirname + '/items/' + encodeURIComponent(service)
 
 function run([operation, ...args]) {
   const option = {}
   for (let i = 0; i < args.length; i++) if (/^-[asX]$/.test(args[i])) option[args[i][1]] = args[++i]
   appendFileSync(__dirname + '/calls', operation.split('-')[0] + ' ' + option.s + '\\n')
-  const file = __dirname + '/items/' + encodeURIComponent(option.s)
+  const file = fileOf(option.s)
   const refused = kind => existsSync(file + '.' + kind)
   if (operation === 'add-generic-password') {
     if (refused('unwritable')) return 1
@@ -28,13 +30,24 @@ function run([operation, ...args]) {
     return 0
   }
   if (refused('unreadable')) return 36
-  if (!existsSync(file)) return 44
-  if (operation === 'delete-generic-password') rmSync(file)
+  const data = existsSync(file) ? readFileSync(file) : null
+  if (operation === 'delete-generic-password') rmSync(file, { force: true })
   else {
-    const data = readFileSync(file)
-    console.log(data.some(byte => byte > 126 || byte < 32) ? data.toString('hex') : data.toString())
+    if (data) console.log(data.some(byte => byte > 126 || byte < 32) ? data.toString('hex') : data.toString())
+    giveTurn()
   }
-  return 0
+  return data ? 0 : 44
+}
+
+function giveTurn() {
+  const file = __dirname + '/turn'
+  if (!existsSync(file)) return
+  const turn = JSON.parse(readFileSync(file, 'utf8'))
+  turn.afterReads--
+  writeFileSync(file, JSON.stringify(turn))
+  if (turn.afterReads > 0) return
+  rmSync(file)
+  for (const [service, item] of Object.entries(turn.items)) writeFileSync(fileOf(service), JSON.stringify(item))
 }
 
 const argv = process.argv.slice(2)
@@ -54,9 +67,19 @@ export type FakeSecurity = {
   /** Make the item answer as under a locked Keychain, or refuse to be written. */
   refuse: (service: string, kind: 'unreadable' | 'unwritable') => void
   allow: (service: string) => void
+  /** Another process writes these items, and this one does not know. */
+  leave: (items: Record<string, unknown>) => void
+  /** The same, after that many more reads of this process. */
+  giveTurn: (afterReads: number, items: Record<string, unknown>) => void
   /** Every call since the last time this was asked, as `find Claudin-credentials`. */
   calls: () => string[]
   restore: () => void
+}
+
+/** What a new process knows of the Keychain: nothing. */
+export function forgetKeychain(): void {
+  clearKeychainCache()
+  keychainCacheState.item = null
 }
 
 /** Puts the fake on PATH and the process on macOS, until `restore`. */
@@ -75,19 +98,24 @@ export function installFakeSecurity(): FakeSecurity {
   process.env.PATH = `${dir}:${saved.PATH}`
   process.env.USER = 'probe'
   Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' })
-  clearKeychainCache()
+  forgetKeychain()
 
   const fileOf = (service: string): string => join(items, encodeURIComponent(service))
+  const leave = (left: Record<string, unknown>): void => {
+    for (const [service, data] of Object.entries(left)) writeFileSync(fileOf(service), JSON.stringify(data))
+  }
   return {
     item: service => (existsSync(fileOf(service)) ? JSON.parse(readFileSync(fileOf(service), 'utf8')) : undefined),
     put: (service, data) => {
-      writeFileSync(fileOf(service), JSON.stringify(data))
+      leave({ [service]: data })
       clearKeychainCache()
     },
+    leave,
     refuse: (service, kind) => writeFileSync(`${fileOf(service)}.${kind}`, ''),
     allow: service => {
       for (const kind of ['unreadable', 'unwritable']) rmSync(`${fileOf(service)}.${kind}`, { force: true })
     },
+    giveTurn: (afterReads, left) => writeFileSync(join(dir, 'turn'), JSON.stringify({ afterReads, items: left })),
     calls: () => {
       const made = existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter(Boolean) : []
       rmSync(calls, { force: true })
@@ -99,7 +127,7 @@ export function installFakeSecurity(): FakeSecurity {
         if (saved[key] === undefined) delete process.env[key]
         else process.env[key] = saved[key]
       }
-      clearKeychainCache()
+      forgetKeychain()
       rmSync(dir, { recursive: true, force: true })
     },
   }

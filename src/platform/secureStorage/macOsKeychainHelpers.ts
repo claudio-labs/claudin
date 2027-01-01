@@ -46,18 +46,18 @@ export function getSecureStorageServiceName(
   return `${app}${getOauthConfig().OAUTH_FILE_SUFFIX}${serviceSuffix}${dirHash}`
 }
 
-export function getMacOsKeychainStorageServiceName(
-  serviceSuffix: string = '',
-): string {
-  return getSecureStorageServiceName(serviceSuffix)
+export function getMacOsKeychainStorageServiceName(): string {
+  return getSecureStorageServiceName()
 }
 
-/**
- * The Keychain item Claudin's logins are in. On macOS `Claude Code-credentials`
- * belongs to the official Claude Code: oauth/keychainItem.ts moved them out.
- */
-export function getKeychainLoginsItem(): string {
+/** The Keychain item for the logins of Claudin alone. */
+export function getOwnKeychainItem(): string {
   return getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX, 'Claudin')
+}
+
+/** The one of the official Claude Code, where the logins of Claudin used to be too. */
+export function getClaudeCodeKeychainItem(): string {
+  return getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX)
 }
 
 const HEX_RE = /^(?:[0-9a-f]{2})+$/
@@ -99,6 +99,8 @@ export function getUsername(): string {
 export const KEYCHAIN_CACHE_TTL_MS = 30_000
 
 export const keychainCacheState: {
+  // The item the last read found the logins in; null before the first one.
+  item: string | null
   cache: { data: SecureStorageData | null; cachedAt: number } // cachedAt 0 = invalid
   // Incremented on every cache invalidation. readAsync() captures this before
   // spawning and skips its cache write if a newer generation exists, preventing
@@ -109,6 +111,7 @@ export const keychainCacheState: {
   // a stale in-flight promise.
   readInFlight: Promise<SecureStorageData | null> | null
 } = {
+  item: null,
   cache: { data: null, cachedAt: 0 },
   generation: 0,
   readInFlight: null,
@@ -120,22 +123,28 @@ export function clearKeychainCache(): void {
   keychainCacheState.readInFlight = null
 }
 
+/** What an item has for us. Our own stays behind empty after signing out, and that is no logins. */
+export function loginsIn(item: SecureStorageData | null | undefined): SecureStorageData | null {
+  return item && Object.keys(item).length > 0 ? item : null
+}
+
 /**
- * Prime the keychain cache from a prefetch result (keychainPrefetch.ts).
+ * Prime the keychain cache from a prefetch of our own item (keychainPrefetch.ts).
  * Only writes if the cache hasn't been touched yet — if sync read() or
  * update() already ran, their result is authoritative and we discard this.
+ * Without an item there is nothing to prime: the logins can still be in the one
+ * of Claude Code, and that is for read() to find out.
  */
 export function primeKeychainCacheFromPrefetch(stdout: string | null): void {
-  if (keychainCacheState.cache.cachedAt !== 0) return
-  let data: SecureStorageData | null = null
-  if (stdout) {
-    try {
-      // eslint-disable-next-line custom-rules/no-direct-json-operations -- jsonParse() pulls slowOperations (lodash-es/cloneDeep) into the early-startup import chain; see file header
-      data = JSON.parse(keychainItemJson(stdout))
-    } catch {
-      // malformed prefetch result — let sync read() re-fetch
-      return
-    }
+  if (!stdout || keychainCacheState.cache.cachedAt !== 0) return
+  let data: SecureStorageData
+  try {
+    // eslint-disable-next-line custom-rules/no-direct-json-operations -- jsonParse() pulls slowOperations (lodash-es/cloneDeep) into the early-startup import chain; see file header
+    data = JSON.parse(keychainItemJson(stdout))
+  } catch {
+    // malformed prefetch result — let sync read() re-fetch
+    return
   }
-  keychainCacheState.cache = { data, cachedAt: Date.now() }
+  keychainCacheState.item = getOwnKeychainItem()
+  keychainCacheState.cache = { data: loginsIn(data), cachedAt: Date.now() }
 }

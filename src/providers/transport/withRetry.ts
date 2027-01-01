@@ -337,18 +337,14 @@ export async function* withRetry<T>(
 
       if (
         client === null ||
-        (isSdkApiError(lastError) && lastError.status === 401) ||
-        isOAuthTokenRevokedError(lastError) ||
+        isCredentialRefused(lastError) ||
         isBedrockAuthError(lastError, transport) ||
         isVertexAuthError(lastError, transport) ||
         isStaleConnection
       ) {
         // On 401 "token expired" or 403 "token revoked", force a token refresh.
         // A claude.ai login has been through it by now: see the catch below.
-        if (
-          (isSdkApiError(lastError) && lastError.status === 401) ||
-          isOAuthTokenRevokedError(lastError)
-        ) {
+        if (isCredentialRefused(lastError)) {
           // For GitHub Copilot, refresh the short-lived Copilot token using the
           // stored OAuth token so the next getClient() picks up the fresh token.
           if (requestProvider?.transport === 'github_copilot') {
@@ -510,8 +506,7 @@ export async function* withRetry<T>(
       // between two attempts) ended in "Please run /login" with a good login.
       if (
         loginToken &&
-        isSdkApiError(error) &&
-        (error.status === 401 || isOAuthTokenRevokedError(error)) &&
+        isCredentialRefused(error) &&
         (await handleOAuth401Error(loginToken, requestProvider?.profileId))
       ) {
         // A refused token gets the next attempt a client of its own, above.
@@ -709,6 +704,10 @@ function isOAuthTokenRevokedError(error: unknown): boolean {
     error.status === 403 &&
     (error.message?.includes('OAuth token has been revoked') ?? false)
   )
+}
+
+function isCredentialRefused(error: unknown): boolean {
+  return (isSdkApiError(error) && error.status === 401) || isOAuthTokenRevokedError(error)
 }
 
 function isBedrockAuthError(error: unknown, transport?: string): boolean {

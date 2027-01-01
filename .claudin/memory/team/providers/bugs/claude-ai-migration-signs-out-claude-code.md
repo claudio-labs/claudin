@@ -26,7 +26,7 @@ migration runs each time and Claude Code writes the old slot again when it signs
 sign-ins on one Mac (2.1.352, 2.1.358), four were gone after the next Claudin start; the fifth has no recorded
 start. Claudin then sent its requests as that login.
 
-**Status:** fixed on `fix/login-keeps`, 2027-01-01: [[own-keychain-item]]. Accepted on 2026-12-23 and released
+**Status:** fixed in #455, 2027-01-01: [[own-keychain-item]]. Accepted on 2026-12-23 and released
 in 1.2.10. `bun run build`, `bun test` and `verify:team-memory` no longer start the
 CLI on the real config dir. `bun run dev` and a bare `node dist/cli.mjs` still do: set
 `CLAUDIN_CONFIG_DIR` for them.

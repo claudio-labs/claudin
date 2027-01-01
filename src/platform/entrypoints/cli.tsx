@@ -204,7 +204,7 @@ async function main(): Promise<void> {
 
   // Before anything reads a stored login. Applying settings.env below can: it
   // asks if the account has managed settings, and keeps the answer. It overlaps
-  // the main import, and costs one secure-storage read with nothing to move.
+  // the main import, and only looks at the secure storage with nothing to move.
   {
     const { migrateAccounts } = await import('src/providers/oauth/accountMigration.js')
     for (const notice of await migrateAccounts()) {
