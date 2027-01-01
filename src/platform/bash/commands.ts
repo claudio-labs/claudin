@@ -904,7 +904,7 @@ function hasDangerousExpansion(target: ParseEntry | undefined): boolean {
     target.startsWith('=') || // Zsh equals expansion (=cmd -> /path/to/cmd)
     // ALL tilde-prefixed targets. Previously `~` and `~/path` were carved out
     // with a comment claiming "handled by expandTilde" — but expandTilde only
-    // runs via validateOutputRedirections(redirections), and for `~/path` the
+    // runs via checkRedirections(redirections), and for `~/path` the
     // redirections array is EMPTY (isSimpleTarget rejected it, so it was never
     // pushed). The carve-out created a gap where `> ~/.bashrc` was neither
     // captured nor flagged. See bug_007 / bug_022.

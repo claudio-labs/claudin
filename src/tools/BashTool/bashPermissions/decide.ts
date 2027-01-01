@@ -16,6 +16,7 @@ import {
 } from 'src/platform/bash/commands.js'
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
 import { writeOutShortVariables } from 'src/platform/bash/shortVariables.js'
+import { whatRuns } from 'src/platform/bash/whatRuns.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
@@ -26,9 +27,11 @@ import {
   getBashPromptDenyDescriptions,
   isClassifierPermissionsEnabled,
 } from 'src/permissions/bashClassifier.js'
-import type {
-  PermissionDecisionReason,
-  PermissionResult,
+import {
+  asksInEveryMode,
+  type PermissionDecisionReason,
+  type PermissionResult,
+  strictest,
 } from 'src/permissions/PermissionResult.js'
 import type {
   PermissionRule,
@@ -48,7 +51,7 @@ import {
   bashCommandIsSafeAsync_DEPRECATED,
   stripSafeHeredocSubstitutions,
 } from 'src/tools/BashTool/bashSecurity.js'
-import { checkPathConstraints } from 'src/tools/BashTool/pathValidation.js'
+import { checkPathConstraints, checkRedirections } from 'src/tools/BashTool/pathValidation.js'
 import { shouldUseSandbox } from 'src/tools/BashTool/shouldUseSandbox.js'
 import {
   stripAllLeadingEnvVars,
@@ -123,14 +126,44 @@ export async function bashToolHasPermission(
   getCommandSubcommandPrefixFn = getCommandSubcommandPrefix,
 ): Promise<PermissionResult> {
   const asSent = await decide(input, context, getCommandSubcommandPrefixFn)
-  if (asSent.behavior === 'allow' || asSent.behavior === 'deny') return asSent
-  const ruled = ruledBehindTheAsk(input, asSent, context.getAppState().toolPermissionContext)
+  if (asSent.behavior === 'deny') return asSent
+  const ruled = ruledSomewhereIn(input.command, asSent, context.getAppState().toolPermissionContext)
   if (ruled !== undefined) return ruled
+  if (asSent.behavior === 'allow') return asSent
   const command = writeOutShortVariables(input.command)
   if (command === input.command || !BashTool.isReadOnly({ command })) return asSent
   if (hasRuleAboutTheText(context.getAppState().toolPermissionContext)) return asSent
   const byPath = await decide({ ...input, command }, context, getCommandSubcommandPrefixFn)
   return byPath.behavior === 'allow' ? { ...byPath, updatedInput: input } : byPath
+}
+
+/**
+ * What the user ruled on any part of `line`, and a protected path in it: a
+ * deny, or an ask that holds in every mode. `asSent` is not the last word when
+ * it asks: bypassPermissions and a tool-wide Bash allow run what it is about,
+ * and look for a rule only in the reason on top.
+ */
+function ruledSomewhereIn(
+  line: string,
+  asSent: PermissionResult,
+  toolPermissionContext: ToolPermissionContext,
+): PermissionResult | undefined {
+  const ruled = strictest([
+    ...resultsOfWhatRuns(line, toolPermissionContext),
+    ...resultsOfParts(line, toolPermissionContext),
+  ])
+  if (ruled?.behavior === 'deny') return ruled
+  if (ruled?.behavior !== 'ask' || !asksInEveryMode(ruled)) return undefined
+  return { ...ruled, suggestions: offersFor(ruled.suggestions, 'suggestions' in asSent ? asSent.suggestions : undefined) }
+}
+
+/** Each command and each redirection, as a bash parser reads the line, judged in the directory it runs in. */
+function resultsOfWhatRuns(line: string, toolPermissionContext: ToolPermissionContext): PermissionResult[] {
+  const { commands, redirections } = whatRuns(line, getCwd())
+  return [
+    ...commands.map(({ text, cwd }) => bashToolCheckPermission({ command: text }, toolPermissionContext, false, cwd)),
+    ...redirections.map(each => checkRedirections([each], each.cwd, toolPermissionContext)),
+  ]
 }
 
 /**
@@ -141,31 +174,38 @@ export async function bashToolHasPermission(
 const LITERAL_HEREDOC_RE = /(?<!<)<<-?[ \t]*(['"\\])([\w.-]+)['"]?([^\n]*)\n(?:[^\n]*\n)*?[ \t]*\2(?=\n|$)/g
 
 /**
- * What a rule or a protected path says of one of the subcommands, when `decide`
- * asked without getting to it. Its gates (a comment, a subshell, a quote the
- * splitter cannot trust) come first, and their ask is not the last word:
- * bypassPermissions and a tool-wide Bash allow run it. So a deny holds behind
- * any ask, and an ask those two respect behind one they do not.
+ * Each part of the splitter, which `decide` does not get to when one of its
+ * gates asks (a comment, a subshell, a quote the splitter cannot trust). A
+ * parser has no command for what a rule can name besides one: `while true`,
+ * `cat <<EOF`, zsh's own syntax.
  */
-function ruledBehindTheAsk(
-  { command }: z.infer<typeof BashTool.inputSchema>,
-  asked: PermissionResult,
-  toolPermissionContext: ToolPermissionContext,
-): PermissionResult | undefined {
+function resultsOfParts(line: string, toolPermissionContext: ToolPermissionContext): PermissionResult[] {
   // The splitter leaves the heredocs in when it finds a `$'` anywhere, and then
   // takes the lines of a script being written for commands, or cannot parse it.
-  const text = command.replace(LITERAL_HEREDOC_RE, '$3')
+  const text = line.replace(LITERAL_HEREDOC_RE, '$3')
   const hasCd = commandHasAnyCd(text)
-  const results = [
+  return [
     ...splitCommand(text).map(each => bashToolCheckPermission({ command: each }, toolPermissionContext, hasCd)),
     checkPathConstraints({ command: text }, getCwd(), toolPermissionContext, hasCd),
   ]
-  const denied = results.find(result => result.behavior === 'deny')
-  if (denied !== undefined || asked.decisionReason?.type !== 'other') return denied
-  return results.find(
-    ({ behavior, decisionReason: reason }) =>
-      behavior === 'ask' && (reason?.type === 'rule' || reason?.type === 'safetyCheck'),
-  )
+}
+
+/**
+ * What to offer for the whole line, since approving runs all of it: what the
+ * parts offer (`asSent`). Without the rule for the path that is asked about,
+ * they did not see that path, or took it for one where the line starts, and
+ * only their rules for commands stand.
+ */
+function offersFor(ruled: PermissionUpdate[] | undefined, asSent: PermissionUpdate[] | undefined): PermissionUpdate[] | undefined {
+  const offered = extractRules(asSent)
+  const known = offered.map(permissionRuleValueToString)
+  const missing = extractRules(ruled).filter(rule => !known.includes(permissionRuleValueToString(rule)))
+  if (missing.length === 0) return asSent
+  const commands = offered.filter(rule => rule.toolName === BashTool.name)
+  return [
+    { type: 'addRules', rules: missing, behavior: 'allow', destination: 'session' },
+    ...(commands.length > 0 ? [{ type: 'addRules', rules: commands, behavior: 'allow', destination: 'localSettings' } as const] : []),
+  ]
 }
 
 /** Shell syntax, or a description for a classifier to match (`prompt:`), in the content of a rule. */

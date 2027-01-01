@@ -2,6 +2,7 @@
   "test": [
     "src/platform/bash/commands.test.ts",
     "src/tools/BashTool/bashPermissions.test.ts",
+    "src/tools/BashTool/bashPermissions.compound.test.ts",
     "src/tools/BashTool/commandSemantics.test.ts",
     "src/permissions/filePermissions.test.ts"
   ],
@@ -59,24 +60,14 @@
       "replace": ""
     },
     {
-      "name": "decide: an ask rule does not take over a gate's ask",
-      "find": "reason?.type === 'rule' || ",
-      "replace": ""
-    },
-    {
-      "name": "decide: a protected path does not take over a gate's ask",
-      "find": " || reason?.type === 'safetyCheck'",
-      "replace": ""
-    },
-    {
       "name": "decide: the body of a literal heredoc is commands",
-      "find": "command.replace(LITERAL_HEREDOC_RE, '$3')",
-      "replace": "command"
+      "find": "line.replace(LITERAL_HEREDOC_RE, '$3')",
+      "replace": "line"
     },
     {
       "name": "decide: the operator stays without its body, and takes a later one's word",
-      "find": "command.replace(LITERAL_HEREDOC_RE, '$3')",
-      "replace": "command.replace(LITERAL_HEREDOC_RE, \"<<'$2'$3\")"
+      "find": "line.replace(LITERAL_HEREDOC_RE, '$3')",
+      "replace": "line.replace(LITERAL_HEREDOC_RE, \"<<'$2'$3\")"
     },
     {
       "name": "decide: a here-string opens a heredoc",
@@ -87,11 +78,6 @@
       "name": "decide: a cd before the path is not seen",
       "find": "  const hasCd = commandHasAnyCd(text)\n",
       "replace": "  const hasCd = false\n"
-    },
-    {
-      "name": "decide: an ask rule takes over an ask that read it",
-      "find": " || asked.decisionReason?.type !== 'other'",
-      "replace": ""
     },
     {
       "name": "semantics: a comment is a command",

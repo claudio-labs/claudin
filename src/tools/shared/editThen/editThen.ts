@@ -57,6 +57,7 @@ import type { PermissionDecision, PermissionDecisionReason, PermissionResult } f
 import { bashToolHasPermission } from 'src/tools/BashTool/bashPermissions.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { hasHookForEvent, hasHookMatchingTool } from 'src/platform/lifecycleHooks/matching.js'
+import { asksInEveryMode } from 'src/permissions/PermissionResult.js'
 import { getAskRuleForTool, getDenyRuleForTool } from 'src/permissions/permissions/ruleLookup.js'
 import { getSessionId } from 'src/platform/bootstrap/state.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
@@ -162,13 +163,6 @@ export const DEFAULT_EDIT_THEN_DEPS: EditThenDeps = {
   },
 }
 
-/** An ask even bypass and auto mode turn into a prompt (permissions.ts, steps 1f and 1g). */
-function promptsInAnyMode(decision: PermissionResult): boolean {
-  const reason = decision.decisionReason
-  if (reason?.type === 'safetyCheck') return true
-  return reason?.type === 'rule' && reason.rule.ruleBehavior === 'ask'
-}
-
 const NO_BASH_TOOL = 'this agent has no Bash tool'
 const BASH_DENIED = 'a permission rule denies Bash'
 /** Skip reasons where running the commands as a Bash call of their own fails too. */
@@ -226,7 +220,7 @@ export async function thenSkipReason(
     const decision = await deps.permissionFor(command, context)
     if (decision.behavior === 'allow') continue
     if (decision.behavior === 'deny') return `\`${command}\` is denied by a permission rule`
-    if (!unattended || promptsInAnyMode(decision)) {
+    if (!unattended || asksInEveryMode(decision)) {
       return `\`${command}\` would need a permission prompt`
     }
   }

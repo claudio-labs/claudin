@@ -310,6 +310,8 @@ export const bashToolCheckPermission = (
   input: z.infer<typeof BashTool.inputSchema>,
   toolPermissionContext: ToolPermissionContext,
   compoundCommandHasCd?: boolean,
+  /** Where it runs, of a command known to be one (`whatRuns`): its paths are then checked strictly. */
+  cwd?: string,
 ): PermissionResult => {
   const command = input.command.trim()
 
@@ -363,9 +365,10 @@ export const bashToolCheckPermission = (
   // This check comes after deny/ask rules so explicit rules take precedence.
   const pathResult = checkPathConstraints(
     input,
-    getCwd(),
+    cwd ?? getCwd(),
     toolPermissionContext,
     compoundCommandHasCd,
+    cwd !== undefined,
   )
   if (pathResult.behavior !== 'passthrough') {
     return pathResult

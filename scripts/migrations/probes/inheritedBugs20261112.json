@@ -188,8 +188,8 @@
     {
       "name": ".env: the Bash prompt offers a directory rule again",
       "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "        if (operationType === 'read' && isSensitiveEnvFile(result.blockedPath)) {",
-      "replace": "        if (false) {"
+      "find": "  if (operationType === 'read' && isSensitiveEnvFile(blockedPath)) {",
+      "replace": "  if (false) {"
     },
     {
       "name": ".env: a Bash glob is judged by its base directory again",

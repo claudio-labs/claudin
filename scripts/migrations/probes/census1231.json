@@ -150,7 +150,7 @@
     {
       "name": "permission: an ask as sent is final",
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": "  if (asSent.behavior === 'allow' || asSent.behavior === 'deny') return asSent\n",
+      "find": "  if (asSent.behavior === 'allow') return asSent\n",
       "replace": "  if (asSent.behavior !== undefined) return asSent\n"
     },
     {
@@ -228,8 +228,8 @@
     {
       "name": "cd: /dev/null counts as a file written after it",
       "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "  const redirections = allRedirections.filter(({ target }) => target !== '/dev/null')\n",
-      "replace": "  const redirections = allRedirections\n"
+      "find": "target !== '/dev/null' && !(",
+      "replace": "!("
     },
     {
       "name": "cd: a write after it is let through",
