@@ -32,7 +32,7 @@ export function isScratchpadEnabled(): boolean {
 
 /**
  * Returns the scratchpad directory path for the current session.
- * Path format: /tmp/claude-{uid}/{project}-{hash}/{start of the session id}
+ * Path format: /tmp/claude-{uid}/{project}-{hash}/{hash of the session id}
  */
 export function getScratchpadDir(): string {
   return getSessionTempPath()

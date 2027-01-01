@@ -63,13 +63,15 @@ export const getClaudeTempDir = memoize(function getClaudeTempDir(): string {
 
 const MAX_PROJECT_NAME_CHARS = 24
 
+const shortHash = (text: string, chars: number): string => createHash('sha256').update(text).digest('hex').slice(0, chars)
+
 /** A project's temp directory: what it is called, and what tells it from another of that name. */
 function projectTempDirName(cwd: string): string {
   const name = basename(cwd)
     .replace(/[^\w-]+/g, '-')
     .slice(0, MAX_PROJECT_NAME_CHARS)
     .replace(/^-+|-+$/g, '')
-  return `${name || 'project'}-${createHash('sha256').update(cwd).digest('hex').slice(0, 6)}`
+  return `${name || 'project'}-${shortHash(cwd, 6)}`
 }
 
 /**
@@ -86,9 +88,10 @@ export function getProjectTempDir(): string {
  *
  * It is short because the model spells it in nearly half of its Bash commands
  * and reads it in what they print: 20,000 times in the 25 days to 2027-01-01,
- * at 105 characters, about $39. The start of a session's id is enough to tell
- * the sessions of one project apart.
+ * at 105 characters, about $39. A hash of the session's id, and not its start:
+ * an id a host passes may start with the time (UUIDv7), and be the same there
+ * for all the sessions of a minute.
  */
 export function getSessionTempPath(): string {
-  return join(getProjectTempDir(), getSessionId().slice(0, 8))
+  return join(getProjectTempDir(), shortHash(getSessionId(), 8))
 }

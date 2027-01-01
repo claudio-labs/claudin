@@ -65,10 +65,24 @@ describe('the directory is short', () => {
     }
   }
 
-  test('the project by its name and a hash of its path, the session by the start of its id', () => {
+  test('the project by its name and a hash of its path, the session by a hash of its id', () => {
     expect(getProjectTempDir().startsWith(realpathSync(root))).toBe(true)
     expect(project('/Users/someone/work/claudin')).toMatch(/^claudin-[0-9a-f]{6}$/)
-    expect(getScratchpadDir()).toBe(join(getProjectTempDir(), getSessionId().slice(0, 8)))
+    expect(relative(getProjectTempDir(), getScratchpadDir())).toMatch(/^[0-9a-f]{8}$/)
+  })
+
+  // A host may pass ids that start with the time (UUIDv7).
+  test('two sessions whose ids start the same do not share it', () => {
+    const before = getSessionId()
+    const dirOf = (id: string): string => {
+      switchSession(id as SessionId)
+      return getScratchpadDir()
+    }
+    try {
+      expect(dirOf('019b7b2c-4e10-7a31-8c55-1f0e6d2b9a01')).not.toBe(dirOf('019b7b2c-ea50-7c02-9b1f-77aa01d4ce55'))
+    } finally {
+      switchSession(before)
+    }
   })
 
   test('two projects of one name do not share it, and one project always gets the same', () => {

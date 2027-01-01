@@ -35,7 +35,7 @@ const savedProjectDir = getSessionProjectDir()
 const savedCheckpointing = process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING
 const session = randomUUID()
 const otherSession = randomUUID()
-/** <project tmp>/<start of the session id> */
+/** <project tmp>/<hash of the session id> */
 let pad = ''
 /** The same of another session. */
 let otherPad = ''
@@ -46,12 +46,14 @@ beforeAll(() => {
   setOriginalFsImplementation()
   // call() would back the file up under the config dir otherwise.
   process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING = '1'
+  switchSession(asSessionId(otherSession))
+  otherPad = getScratchpadDir()
   switchSession(asSessionId(session))
   pad = getScratchpadDir()
-  otherPad = join(dirname(pad), otherSession.slice(0, 8))
   mkdirSync(pad, { recursive: true, mode: 0o700 })
   outside = mkdtempSync(join(tmpdir(), 'write-scratchpad-outside-'))
-  expect(pad).toEndWith(session.slice(0, 8))
+  expect(dirname(pad)).toBe(dirname(otherPad))
+  expect(pad).not.toBe(otherPad)
   expect(outside.startsWith(pad)).toBe(false)
 })
 
