@@ -45,7 +45,7 @@ the model asked for. The table itself speaks for 13 of the 17,394 commands, sinc
 - A user's filter keeps every power it had, but no longer speaks for `cmd | tail -N` or `cmd | cat`.
 - Temp paths are `/private/tmp/claude-<uid>/<project, up to 24>-<6 of its hash>/<8 of the session id>`, the outputs of tasks in
   `<that>-tasks`. A session resumed from before names its old scratchpad, where a write asks again.
-- The hashes of a diff's `index` line are the one thing left out that the output does not say again.
+- Beside progress, the hashes of a diff's `index` line are the one thing left out that the output does not say again.
 
 **Rejected:**
 - Fixing the filters one by one: each answer they lost was one the type allowed them to lose.
