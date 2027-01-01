@@ -42,7 +42,7 @@ for (const model of ['claude-opus-5-5', 'gpt-5']) {
   test(`${model}: the session id is only in the element after the marker, which is last`, async () => {
     delete process.env.CLAUDIN_SCRATCHPAD
     const parts = await getSystemPrompt([], model)
-    const sessionId = getSessionId()
+    const sessionId = getSessionId().slice(0, 8)
 
     expect(parts.at(-2)).toBe(SYSTEM_PROMPT_SESSION_MARKER)
     expect(parts.at(-1)).toContain(sessionId)
@@ -76,14 +76,14 @@ test('a session switch moves the scratchpad path the prompt names', async () => 
   const before = getSessionId()
   const next = randomUUID() as SessionId
   const fresh = [before, next]
-    .map(id => join(getProjectTempDir(), id))
+    .map(id => join(getProjectTempDir(), id.slice(0, 8)))
     .filter(dir => !existsSync(dir))
   await getSystemPrompt([], 'claude-opus-5-5')
   switchSession(next)
   try {
     const parts = await getSystemPrompt([], 'claude-opus-5-5')
     expect(parts.at(-1)).toContain(getScratchpadDir())
-    expect(parts.at(-1)).not.toContain(before)
+    expect(parts.at(-1)).not.toContain(before.slice(0, 8))
   } finally {
     switchSession(before)
     for (const dir of fresh) rmSync(dir, { recursive: true, force: true })

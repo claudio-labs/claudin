@@ -238,7 +238,7 @@ const ANYWHERE_MARKERS: ReadonlyArray<[string, string | RegExp]> = [
   ['verify recalled memory', /verify/i],
   ['memory links', '[[name]]'],
   ['memory types', 'feedback'],
-  ['scratchpad', 'scratchpad'],
+  ['scratchpad', /scratchpad/i],
   ['results may be cleared', 'may be cleared'],
   ['token budget', 'token target'],
   ['answer length', 'shortest response'],

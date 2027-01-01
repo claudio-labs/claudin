@@ -156,7 +156,7 @@ describe('a session switch', () => {
   test('creates nothing with the killswitch set', () => {
     process.env[ENV] = '0'
     switchAndBack(next => {
-      expect(existsSync(join(getProjectTempDir(), next))).toBe(false)
+      expect(existsSync(join(getProjectTempDir(), next.slice(0, 8)))).toBe(false)
     })
   })
 

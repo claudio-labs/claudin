@@ -102,7 +102,7 @@ Default to the shortest response that fully answers the question. Prefer a few s
 # Scratchpad Directory
 
 IMPORTANT: Always use this scratchpad directory for temporary files instead of `/tmp` or other system temp directories:
-`<SESSION_TMP>/<PROJECT_SLUG>/<SESSION_ID>/scratchpad`
+`<SESSION_TMP>/<PROJECT_TMP>/<SESSION_ID>`
 
 Use this directory for ALL temporary file needs:
 - Storing intermediate results or data during multi-step tasks
