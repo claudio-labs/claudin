@@ -28,7 +28,7 @@ The money was in what Claudin itself repeats, at Opus 5.6's list price over the 
 | a scratchpad path of 105 characters, now 47 | 20.0 |
 | the tags on results | 3.5 |
 | the bars and columns of a diffstat | 2.2 |
-| the links of checks that passed | 1.8 |
+| the repository in the link of each check that passed | 0.9 |
 | a diff's header, which names its file three times | 0.8 |
 | the refs of a fetch, each named twice | 0.7 |
 
@@ -41,21 +41,28 @@ the model asked for. The table itself speaks for 13 of the 17,394 commands, sinc
 - No result has a tag, a filter of the user's own aside. A cut says so where it fell, and its first marker names the file with the
   whole output: `…73 lines omitted… (all 172 in /path)`. `linesOfCut` (`scripts/bench/tokens/transcriptCorpus.ts`)
   reads that and the tag of older transcripts. In a census the tags end on this date.
-- A failure behind a pipe is said under the output: ``Exit code 2 from `make big`, behind the pipe.``
+- A failure behind a pipe is said under the output: ``Exit code 2 from `make big`, behind the pipe.`` A run that ends in the
+  background has that exit for its own. It is the last pipeline that ran: nothing is said when two could be the one.
 - A user's filter keeps every power it had, but no longer speaks for `cmd | tail -N` or `cmd | cat`.
-- Temp paths are `/private/tmp/claude-<uid>/<project, up to 24>-<6 of its hash>/<8 of the session id>`, the outputs of tasks in
-  `<that>-tasks`. A session resumed from before names its old scratchpad, where a write asks again.
-- Beside progress, the hashes of a diff's `index` line are the one thing left out that the output does not say again.
+- Temp paths are `/private/tmp/claude-<uid>/<project, up to 24>-<6 of its hash>/<8 of a hash of the session id>`, the outputs of
+  tasks in `<that>-tasks`. A session resumed from before names its old ones, where a read or a write asks again.
+- Beside progress, two things leave that the output does not say again: the hashes of a diff's `index` line, and the
+  repository in the link of a check that passed, whose ids stay.
+- Our own instructions ask for the short form (`git status -sb`, `git log --oneline -10`). Nothing shortens a command later.
 
 **Rejected:**
 - Fixing the filters one by one: each answer they lost was one the type allowed them to lose.
+- Taking the whole link of a check that passed: after 11 of 177 such results the model asked for the run or the job, and a
+  call costs more than the links did.
+- Waking the Git tool's re-run delta, which the old filter kept asleep ([[git-tool-design]]).
 - A `| cat` or `full: true` hint on a shortened diff: Bash took the `| cat` off and gave the same table again.
 - Leaving out text the conversation already showed, about $47 in those 25 days and the largest saving left. The model asked
   for it again, so it is another problem. Not started.
 
-**Evidence:** `noiseOnly.test.ts` and `BashTool.asWritten.test.ts` (red on `main` first), `progress.test.ts`,
-`reductionFloors.test.ts`: over some thirty captures the table takes 46% of the characters, the filters took 57%, and the
-difference was answers. Break-probes in `noiseOnly.json`.
+**Evidence:** #457. `noiseOnly.test.ts` and `BashTool.asWritten.test.ts` (red on `main` first), `progress.test.ts`,
+`reductionFloors.test.ts`: over 35 captures the table takes 46% of the characters and the filters took 56%, answers
+included. Break-probes in `noiseOnly.json`. Of the same recorded results 206 would lose lines on `main` and the model asked
+again after 105 of them; here 154 and 60.
 
 **Supersedes in part:** [[bash-filter-shape-wontfix]] (there are no specs left to add), [[bash-output-noise]] (`noise.ts` has more
 rules) and [[bash-read-lane]] (no `<bash-output-read>`, and any diff with hunks is a read).

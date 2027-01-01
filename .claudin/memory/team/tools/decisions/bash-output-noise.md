@@ -66,7 +66,7 @@ new rule does to a long result, since the recorded text was cut already: run
 the search again.
 
 **Widened (user, 2027-01-01, [[bash-filter-only-noise]]):** five more rules, each on text the output says twice: the bars and
-columns of a diffstat, the links of checks that passed, the header of each file's diff, the refs of a fetch, and blank
-lines at the start. The header rule is the only one that runs on a diff the model reads, because a hunk's lines are
+columns of a diffstat, the repository in the links of checks that passed, the header of each file's diff, the branches of a
+fetch, and blank lines at the start. The header rule is the only one that runs on a diff the model reads, because a hunk's lines are
 never at the margin. A diffstat is told from any other table by its total, and a ref is named once only where both names
 are the same. A bare `grep -rn X src` is grouped too, now that no spec takes it.
