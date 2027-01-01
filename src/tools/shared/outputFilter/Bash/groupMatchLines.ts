@@ -14,15 +14,10 @@
  *
  * ## Why it reads the output, and what it asks of the command
  *
- * The obvious home for this is the `grep-rg` spec, and that is where it is
- * worth almost nothing. `scripts/bench/tokens/measure-bash-filter-replay.test.ts`
- * computes the reason on its `grep-rg routing` line rather than asserting it
- * here: over 19,060 recorded Bash calls, 690 route to `grep-rg` and **75.2% of
- * them print no `path:` prefix at all** — a grep of a single file, or of piped
- * stdin, has nothing to hoist — which leaves the arm at 0.14%. The traffic that
- * does carry prefixes arrives as `cmd | grep foo` and `cd x && rg …`, which the
- * registry bypasses by construction. So the trigger has to be the shape of the
- * body.
+ * Most of what a search prints arrives as `cmd | grep foo` or `cd x && rg …`, so
+ * the trigger has to be the shape of the body. Of 690 recorded calls that were a
+ * search and nothing else, 75.2% printed no `path:` prefix at all: a grep of a
+ * single file, or of piped stdin, has nothing to hoist.
  *
  * All it asks of the command is a search with `-n` somewhere in it
  * (`printsMatchLines`). A `path:12:` out of any other command is a linter's

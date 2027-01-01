@@ -81,7 +81,6 @@ import { readFileInRange } from 'src/shared/fs/readFileInRange.js'
 import { logError } from 'src/shared/log.js'
 import {
   mapShellResultToToolResultBlockParam,
-  trimShellStdout,
   type ShellToolResultData,
 } from 'src/tools/shellToolResultMappers.js'
 import {
@@ -216,7 +215,7 @@ export async function creditShownFiles(
     if (reads.length === 0 && slices.length === 0) return NO_CREDIT
 
     // Stdout alone, as the mapper trims it: a note after it is not output.
-    const body = stripOutputMarkers(trimShellStdout(shown.stdout ?? ''))
+    const body = stripOutputMarkers((shown.stdout ?? '').trimEnd())
     const judged: Judged[] = []
     for (const { path, inside } of await candidatesOf(reads, cwd, toolPermissionContext)) {
       const verdict = inside

@@ -35,9 +35,9 @@ const savedProjectDir = getSessionProjectDir()
 const savedCheckpointing = process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING
 const session = randomUUID()
 const otherSession = randomUUID()
-/** <project tmp>/<session>/scratchpad */
+/** <project tmp>/<hash of the session id> */
 let pad = ''
-/** <project tmp>/<other session>/scratchpad */
+/** The same of another session. */
 let otherPad = ''
 let outside = ''
 let ctx: ToolUseContext
@@ -46,12 +46,14 @@ beforeAll(() => {
   setOriginalFsImplementation()
   // call() would back the file up under the config dir otherwise.
   process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING = '1'
+  switchSession(asSessionId(otherSession))
+  otherPad = getScratchpadDir()
   switchSession(asSessionId(session))
   pad = getScratchpadDir()
-  otherPad = join(dirname(dirname(pad)), otherSession, 'scratchpad')
   mkdirSync(pad, { recursive: true, mode: 0o700 })
   outside = mkdtempSync(join(tmpdir(), 'write-scratchpad-outside-'))
-  expect(pad).toEndWith(join(session, 'scratchpad'))
+  expect(dirname(pad)).toBe(dirname(otherPad))
+  expect(pad).not.toBe(otherPad)
   expect(outside.startsWith(pad)).toBe(false)
 })
 
@@ -59,8 +61,9 @@ afterAll(() => {
   switchSession(savedSession, savedProjectDir)
   if (savedCheckpointing === undefined) delete process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING
   else process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING = savedCheckpointing
-  rmSync(dirname(pad), { recursive: true, force: true })
-  rmSync(dirname(otherPad), { recursive: true, force: true })
+  // Never their parent: it holds the scratchpad of every session of this project, one that runs these tests included.
+  rmSync(pad, { recursive: true, force: true })
+  rmSync(otherPad, { recursive: true, force: true })
   rmSync(outside, { recursive: true, force: true })
 })
 
@@ -160,10 +163,14 @@ describe('controls', () => {
   })
 
   test('a `scratchpad/../` path is not the scratchpad', async () => {
-    bashCreated(join(dirname(pad), 'escaped.json'))
-    // Kept literal: the check must normalize the `..`, not trust the prefix.
-    const r = await refusal(validate(`${pad}/../escaped.json`))
-    expect(r.errorCode).toBe(2)
+    const escaped = bashCreated(join(dirname(pad), `${session}.json`))
+    try {
+      // Kept literal: the check must normalize the `..`, not trust the prefix.
+      const r = await refusal(validate(`${pad}/../${session}.json`))
+      expect(r.errorCode).toBe(2)
+    } finally {
+      rmSync(escaped)
+    }
   })
 
   test("another session's scratchpad is not this one's", async () => {

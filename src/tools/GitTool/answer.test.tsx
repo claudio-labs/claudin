@@ -10,7 +10,6 @@ const ANSWERED = {
   outcomes: [
     {
       command: 'git rev-parse --abbrev-ref @{u}',
-      effectiveCommand: 'git rev-parse --abbrev-ref @{u}',
       exitCode: 128,
       output: "fatal: no upstream configured for branch 'feat/x'",
       interrupted: false,

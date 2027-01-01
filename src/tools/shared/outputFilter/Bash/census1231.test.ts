@@ -1,34 +1,24 @@
 // The Bash output filter findings of the 2026-12-25..31 census, through the
 // filter's public entry points. A `census 12-31` test states what the fix must
 // produce and is red on main; a `control` holds today and must keep holding.
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { applyBashFilterToStdout, overBudgetFileRead, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
+import { applyBashFilterToStdout, overBudgetFileRead } from "src/tools/shared/outputFilter/Bash/index.js";
 
-const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR;
 const priorOneCut = process.env.CLAUDIN_BASH_ONE_CUT;
-let configDir = "";
 
-beforeAll(() => {
-  configDir = mkdtempSync(join(tmpdir(), "census1231-filter-"));
-  process.env.CLAUDIN_CONFIG_DIR = configDir;
-});
 beforeEach(() => {
   delete process.env.CLAUDIN_BASH_ONE_CUT;
 });
 afterAll(() => {
-  if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR;
-  else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir;
   if (priorOneCut === undefined) delete process.env.CLAUDIN_BASH_ONE_CUT;
   else process.env.CLAUDIN_BASH_ONE_CUT = priorOneCut;
-  rmSync(configDir, { recursive: true, force: true });
 });
+useUserFilters();
 
 const run = (command: string, raw: string): string =>
-  applyBashFilterToStdout(raw, false, planBashFilter(command, { allowRewrite: false }));
+  applyBashFilterToStdout(raw, false, command);
 
 /** Exactly `chars` chars in lines of 50, all different, none a path or an error. */
 function text(chars: number): string {
@@ -79,7 +69,7 @@ describe("a result is cut by its size, not by its lines", () => {
     expect(out).toContain(rows[296]!);
   });
 
-  test("control: du alone keeps the cut of its own spec", () => {
+  test("control: du alone keeps the cut of its own filter", () => {
     const du = `${Array.from({ length: 200 }, (_, i) => `${i + 1}K\tsrc/dir${i}`).join("\n")}\n`;
     expect(run("du -h src", du)).toContain("lines omitted");
   });
@@ -96,17 +86,17 @@ describe("a read that names its directory in a variable comes back whole", () =>
     ["cd into it", "W=/tmp/x; cd $W && cat a.log"],
     ["one built from another", 'S=/tmp/x; W=$S/repo; ls $S; cat "$W/a.log"'],
   ])("census 12-31: %s", (_, command) => {
-    expect(run(command, FILE)).toBe(`<bash-output-read>${FILE}</bash-output-read>`);
+    expect(run(command, FILE)).toBe(FILE);
   });
 
   test("census 12-31: past the lane's size, its files are known by their paths, for the whole ones that fit to stay", () => {
-    const plan = planBashFilter("S=/tmp/x; cat $S/a.log $S/b.log", { allowRewrite: false });
+    const plan = "S=/tmp/x; cat $S/a.log $S/b.log";
     expect(overBudgetFileRead(text(40_000), plan, false)?.map((word) => word.text)).toEqual(["/tmp/x/a.log", "/tmp/x/b.log"]);
   });
 
   test("control: the same read by its path, and one with a bound, already do", () => {
     for (const command of ["cat /tmp/x/a.log", "S=/tmp/x; sed -n 1,400p $S/a.log", "S=/tmp/x\ngrep -n row $S/a.log $S/b.log | head -400"]) {
-      expect(run(command, FILE)).toBe(`<bash-output-read>${FILE}</bash-output-read>`);
+      expect(run(command, FILE)).toBe(FILE);
     }
   });
 
@@ -117,30 +107,5 @@ describe("a read that names its directory in a variable comes back whole", () =>
     ["another program beside the read", "S=/tmp/x; python3 $S/a.py; cat $S/a.log"],
   ])("control: still cut: %s", (_, command) => {
     expect(run(command, FILE)).toContain("lines omitted…");
-  });
-});
-
-describe("a `| tail` on the last step of a chain is about that step alone", () => {
-  // Five times in one session the model looked for DONE this way, and got the percentage.
-  test.each([
-    ["a search", "grep -E '^DONE' run.log; grep -oE '[0-9]+%' run.log | tail -1"],
-    ["a label", "echo '== tests'; bun test | tail -1"],
-    ["another program", "bash run.sh && bun test 2>&1 | tail -1"],
-    ["one more behind a cd", "cd src; ls; bun test | tail -1"],
-  ])("census 12-31: what the steps before it print is kept: %s", (_, command) => {
-    const plan = planBashFilter(command);
-    expect(plan.effectiveCommand).toBe(command);
-    expect(applyBashFilterToStdout("DONE 3 failed\n98%\n", false, plan)).toBe("DONE 3 failed\n98%\n");
-  });
-
-  test.each([
-    ["nothing", "bun test | tail -1"],
-    ["a cd", "cd src && bun test 2>&1 | tail -1"],
-    ["an assignment and an export", "S=/tmp/x; export CI=1; bun test $S | tail -1"],
-    ["a file it loads", "source .env && bun test | tail -1"],
-  ])("control: behind steps that print nothing the filter still takes it over: %s", (_, command) => {
-    const plan = planBashFilter(command);
-    expect(plan.effectiveCommand).toBe(command.replace(" | tail -1", ""));
-    expect(plan.droppedReducer?.lines).toBe(1);
   });
 });

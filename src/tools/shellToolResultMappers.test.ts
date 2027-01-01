@@ -120,7 +120,7 @@ test('BashTool result mapper tolerates null stdout', () => {
 test('BashTool result mapper puts a read note right after stdout', () => {
   const result = BashTool.mapToolResultToToolResultBlockParam(
     {
-      stdout: '<bash-output-read>a\nb\n</bash-output-read>\n',
+      stdout: 'a\nb\n',
       stderr: '',
       interrupted: false,
       readNote: 'Not shown — …\n(2 files printed whole — …)',
@@ -128,13 +128,13 @@ test('BashTool result mapper puts a read note right after stdout', () => {
     'tool-5',
   )
   expect(result.content).toBe(
-    '<bash-output-read>a\nb\n</bash-output-read>\nNot shown — …\n(2 files printed whole — …)',
+    'a\nb\nNot shown — …\n(2 files printed whole — …)',
   )
 })
 
 // Every shell run with both flags off: no note, and the block as it always was.
 test('BashTool result mapper without a read note is unchanged', () => {
-  const data = { stdout: '\n\nok\n', stderr: 'warning: x', interrupted: false }
+  const data = { stdout: 'ok\n', stderr: 'warning: x', interrupted: false }
   expect(BashTool.mapToolResultToToolResultBlockParam(data, 'tool-6')).toEqual({
     tool_use_id: 'tool-6',
     type: 'tool_result',
@@ -219,6 +219,14 @@ test('a failing run with stderr past the line keeps a real page, never a page of
   const shown = shownOf(page)
   expect(shown).toBeGreaterThan(0)
   expect(pageOf(page)).toBe(raw.split('\n').slice(0, shown).join('\n'))
+})
+
+// `git merge-base --is-ancestor a b` exits with its no, which is no error.
+test('an exit the line itself had is not laid to a pipe', () => {
+  const result = (hiddenExit: { code: number; answer: boolean; command?: string }) =>
+    BashTool.mapToolResultToToolResultBlockParam({ stdout: 'done', stderr: '', interrupted: false, hiddenExit }, 'tool-exit').content
+  expect(result({ code: 1, answer: false })).toBe('done')
+  expect(result({ code: 1, answer: false, command: 'make big' })).toBe('done\nExit code 1 from `make big`, behind the pipe.')
 })
 
 // The launch result is the last thing the model reads before its next call,

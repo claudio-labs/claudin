@@ -93,7 +93,7 @@ describe('isFailedResult', () => {
 
   test('a Bash whose verdict hid a non-zero exit that is not a query\'s answer is a failure', () => {
     const c = call('Bash')
-    // A stripped `| tail` over a failing test, or `find -delete && echo cleaned`.
+    // A `| tail` over a failing test, or `find -delete && echo cleaned`.
     expect(isFailedResult(c, result(c.id, { data: { stdout: '', hiddenExit: { code: 1, answer: false } } }))).toBe(true)
     expect(isFailedResult(c, result(c.id, { data: { stdout: '', hiddenExit: { code: 1 } } }))).toBe(true)
     // `grep` with no match, `test` false: the answer, not a failure.

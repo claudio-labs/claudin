@@ -150,15 +150,33 @@ describe("isModelDirectedRead — what the model asked to read", () => {
     expect(isModelDirectedRead("echo hi | cat")).toBe(false);
   });
 
-  // The diffs the lane still leaves to the cap: no path the model named, or a
-  // git that could run or write something else.
+  // Any diff that prints hunks is one the model asked to read, with or without
+  // a path: the lane's size is what bounds it. In 12-07..01-01 a table of counts
+  // stood in for 65 of them and was asked again 50 times.
   test.each([
+    ["the working tree", "git diff"],
+    ["a branch", "git diff main...HEAD"],
     ["a whole commit", "cd ../openclaude && git show 9b92b89c | head -300"],
-    ["a commit's file list", "git show HEAD~1 --stat | head"],
-    ["a commit message", "git show -s --format='%b' 3beebbfd | head -70"],
     ["the whole tree as the path", "git diff main...HEAD -- . | head -150"],
-    ["the tree spelled ./", "git diff -- ./"],
+    ["the whole tree as a pathspec glob", "git --no-pager diff main...HEAD -- '*'"],
     ["a pathspec with magic", "git show 63a6ffc2 -- src/utils/sliceAnsi.ts ':!*.test.ts'"],
+    ["the parent directory", "git -C sub diff -- .."],
+    ["no path after the separator", "git diff main --"],
+    ["a range shown commit by commit", "git --no-pager show main~30..HEAD -- src/a.ts"],
+    ["the staged changes behind the pager guard", "git diff --staged | cat"],
+    ["a diff beside matches", "grep -n export src/a.ts src/b.ts; git diff main -- src/a.ts"],
+    ["a diff into a bound", "git show 3beebbfd -- src/a.ts | grep -n '^[-+]' | head -150"],
+  ])("a diff: %s", (_, command) => {
+    expect(modelDirectedRead(command)).toBe("diff");
+  });
+
+  // What the lane still leaves to the cut: a git that could run or write
+  // something else, and one that prints no hunks.
+  test.each([
+    ["a commit's file list", "git show HEAD~1 --stat | head"],
+    ["a diffstat", "git diff --stat main...HEAD"],
+    ["the names of the files that changed", "git diff --name-only main"],
+    ["a commit message", "git show -s --format='%b' 3beebbfd | head -70"],
     ["a diff written to a file", "git diff --output=/tmp/d.patch -- src/a.ts"],
     ["an external diff driver", "git diff --ext-diff -- src/a.ts"],
     ["a text conversion filter", "git show --textconv HEAD -- src/a.ts"],
@@ -168,16 +186,7 @@ describe("isModelDirectedRead — what the model asked to read", () => {
     ["a variable revision", "git show $REV -- src/a.ts"],
     ["a log", "git log -p -- src/a.ts"],
     ["a diff into a filter with no bound", "git show 3beebbfd -- src/utils/memoize.ts | grep '^[-+]'"],
-    ["no path after the separator", "git diff main --"],
-    // The review of 11-26: each spells the whole tree, or walks commits.
-    ["the whole tree as a pathspec glob", "git --no-pager diff main...HEAD -- '*'"],
-    ["the whole tree as a shell glob", "git --no-pager diff main...HEAD -- *"],
-    ["the whole tree spelled .//", "git --no-pager diff main...HEAD -- .//"],
-    ["the whole tree spelled src/..", "git --no-pager diff main...HEAD -- src/.."],
-    ["the parent directory", "git -C sub diff -- .."],
-    ["the filesystem root", "git diff -- /"],
-    ["a range shown commit by commit, as git log -p", "git --no-pager show main~30..HEAD -- src/a.ts"],
-  ])("still capped: %s", (_, command) => {
+  ])("still cut by size: %s", (_, command) => {
     expect(isModelDirectedRead(command)).toBe(false);
   });
 
@@ -212,7 +221,7 @@ describe("isModelDirectedRead — what the model asked to read", () => {
   });
 });
 
-describe("modelDirectedRead — a file's own text, or only matches", () => {
+describe("modelDirectedRead — a file's own text, a diff, or only matches", () => {
   test.each([
     ["searches over named files", "grep -n export src/a.ts src/b.ts; grep -n import src/c.ts"],
     ["a recursive search into a bound", "cd sub && grep -rn TODO src | head -20"],
@@ -233,7 +242,9 @@ describe("modelDirectedRead — a file's own text, or only matches", () => {
     ["a file searched through a pipe", "cat src/a.ts | grep -n x | head -20"],
     ["a file printed behind a search", "grep -n x src/a.ts | cat src/b.ts | head -20"],
     ["a slice printed behind a search", "grep -n x src/a.ts | sed -n 1,9p src/b.ts | head -20"],
-    ["a diff of named files", "git diff -- src/a.ts"],
+    ["a file as a revision had it", "git show HEAD~3:src/a.ts"],
+    ["the start of a file as a revision had it", "git show HEAD~3:fix.patch | head -40"],
+    ["a file beside a diff of it", "git diff -- src/a.ts; cat src/a.ts"],
     // `path:12:` in what these print is the file's own text: grep adds it only under -n.
     ["a file less its blank lines", "grep -v '^$' notes.md | head -50"],
     ["two files with no names", "grep -h . a.md b.md | head -50"],

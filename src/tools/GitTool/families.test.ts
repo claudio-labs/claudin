@@ -268,9 +268,7 @@ describe('checkout / switch / restore', () => {
     const ran = await runIn(root, ['git status'])
 
     expect(ran.codes).toEqual([0])
-    // The Bash output filter rewrites a bare `git status` to
-    // `--porcelain --branch`, so the detached state arrives in porcelain form.
-    expect(ran.text).toContain('## HEAD (no branch)')
+    expect(ran.text).toContain('HEAD detached at')
   })
 
   test('a detached HEAD blocks `git pull` with an explanation', async () => {
@@ -370,7 +368,7 @@ describe('fetch / pull / push against a local bare origin', () => {
     const ran = await runIn(path, ['git pull'])
 
     expect(ran.codes).toEqual([0])
-    expect(ran.text).toContain('already up to date')
+    expect(ran.text).toContain('Already up to date.')
   })
 
   test('a pull refused over a dirty tree comes back with the way forward', async () => {
@@ -437,12 +435,12 @@ describe('gh, against a fake on PATH', () => {
 
     expect(ran.codes).toEqual([0, 0])
     expect(ran.text).toContain('Add the Git tool')
-    // Proof the fake really served both, rather than a real gh answering —
-    // and that the existing Bash output filter's rewrite still applies, which
-    // is why `gh pr list` arrives asking for specific JSON fields.
-    const invoked = fakeGh.invocations()
-    expect(invoked[0]).toEqual(['pr', 'view', '7'])
-    expect(invoked[1]?.slice(0, 3)).toEqual(['pr', 'list', '--json'])
+    // Proof the fake really served both, rather than a real gh answering, and
+    // that each ran as it was written.
+    expect(fakeGh.invocations()).toEqual([
+      ['pr', 'view', '7'],
+      ['pr', 'list'],
+    ])
   })
 
   test('an unauthenticated gh is named, and the batch stops there', async () => {

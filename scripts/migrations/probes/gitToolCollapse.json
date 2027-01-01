@@ -31,8 +31,8 @@
     },
     {
       "name": "root-commit header",
-      "find": "(?: \\(root-commit\\))?",
-      "replace": ""
+      "find": "/\\[[^\\][\\n]+ (",
+      "replace": "/\\[[\\w./-]+ ("
     },
     {
       "name": "push ref line tolerates the status flag",
@@ -81,14 +81,8 @@
     },
     {
       "name": "the filtered commit line is anchored",
-      "find": "`^${FILTERED_COMMIT_MARK} ([0-9a-f]{7,40})$`",
-      "replace": "`${FILTERED_COMMIT_MARK} ([0-9a-f]{7,40})`"
-    },
-    {
-      "name": "the filter speaks the parser's form",
-      "source": "src/tools/shared/outputFilter/Bash/filters/git.ts",
-      "find": "replacement: `${FILTERED_COMMIT_MARK} $2`,",
-      "replace": "replacement: '✓ commit $2',"
+      "find": "/^✓ committed ([0-9a-f]{7,40})$/m",
+      "replace": "/✓ committed ([0-9a-f]{7,40})/"
     },
     {
       "name": "a Bash command that is no lookup joins the group",

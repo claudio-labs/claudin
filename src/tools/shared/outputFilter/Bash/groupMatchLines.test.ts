@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
 
 const GREP = [
@@ -156,7 +156,7 @@ describe("groupMatchLines", () => {
 
 describe("grouping and the cut", () => {
   const run = (stdout: string, command = "grep -rn match src | sort"): string =>
-    stripOutputMarkers(applyBashFilterToStdout(stdout, false, planBashFilter(command, { allowRewrite: false })));
+    stripOutputMarkers(applyBashFilterToStdout(stdout, false, command));
   /** Six files, 50 matches each: the cut takes the middle four whole and part of the other two. */
   const MATCHES = Array.from({ length: 300 }, (_, i) => `src/tools/file${Math.floor(i / 50)}.ts:${i + 1}:match ${i} ${"·".repeat(40)}`);
 
@@ -209,13 +209,6 @@ describe("grouping and the cut", () => {
     expect(run(files, "git ls-files docs | sort")).toBe(files);
   });
 
-  test("the marker counts the lines the command printed, not the headers", () => {
-    const body = Array.from({ length: 40 }, (_, i) => `src/tools/file${Math.floor(i / 4)}.ts:${i + 1}:match ${i}`).join("\n");
-    const out = applyBashFilterToStdout(body, false, planBashFilter("grep -rn match src | sort", { allowRewrite: false }));
-    expect(out).toStartWith('<bash-output-filtered lines="40/40"');
-    expect(out.match(/^--- .* ---$|(?<=>)--- .* ---$/gm)).toHaveLength(10);
-  });
-
   test("an error among the matches keeps its window, and the lines around it their files", () => {
     const said = "(eval):1: command not found: gsed";
     const body = [...MATCHES.slice(0, 150), said, ...MATCHES.slice(150)];
@@ -228,7 +221,7 @@ describe("grouping and the cut", () => {
 
 describe("only what a search with line numbers prints is grouped", () => {
   const BODY = ["# log", "src/a.ts:1:one", "src/a.ts:2:two", "src/a.ts:3:three", ""].join("\n");
-  const run = (command: string): string => applyBashFilterToStdout(BODY, false, planBashFilter(command, { allowRewrite: false }));
+  const run = (command: string): string => applyBashFilterToStdout(BODY, false, command);
 
   test.each([
     ["behind a pipe", "cd sub && grep -rn 'a|b' src | grep -v test | sort"],
@@ -254,26 +247,25 @@ describe("only what a search with line numbers prints is grouped", () => {
 describe("grouping and the reads that come back whole", () => {
   const HITS = `${Array.from({ length: 120 }, (_, i) => `src/tools/file${Math.floor(i / 60)}.ts:${i + 1}:match ${i}`).join("\n")}\n`;
   const run = (command: string, stdout: string): string =>
-    applyBashFilterToStdout(stdout, false, planBashFilter(command, { allowRewrite: false }));
+    applyBashFilterToStdout(stdout, false, command);
 
-  // The bound is what brings a search here: one with no pipe is the `grep-rg` spec's.
   test("a search of named files is grouped, with every line of it", () => {
     const out = run("cd sub && grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; echo done", `${HITS}done\n`);
-    expect(out).toStartWith("<bash-output-read>--- src/tools/file0.ts ---\n1:match 0\n");
-    expect(ungroup(stripOutputMarkers(out))).toEqual(`${HITS}done\n`.split("\n"));
+    expect(out).toStartWith("--- src/tools/file0.ts ---\n1:match 0\n");
+    expect(ungroup(out)).toEqual(`${HITS}done\n`.split("\n"));
   });
 
   // The model edits from these bytes, and the read credit looks for them.
   test("nor one that a search with no line numbers prints", () => {
     const notes = ["# notes", "src/a.ts:1:quoted", "src/a.ts:2:quoted", "src/a.ts:3:quoted", ""].join("\n");
     for (const command of ["grep -v '^$' notes.md | head -50", "grep -h . a.md b.md | head -50", 'cd docs && grep "" notes.md']) {
-      expect(applyBashFilterToStdout(notes, false, planBashFilter(command, { allowRewrite: false }))).toContain(notes.trimEnd());
+      expect(applyBashFilterToStdout(notes, false, command)).toContain(notes.trimEnd());
     }
   });
 
   test("a file is never touched, not even one that holds match lines", () => {
-    expect(run("cat notes/hits.md", HITS)).toBe(`<bash-output-read>${HITS}</bash-output-read>`);
+    expect(run("cat notes/hits.md", HITS)).toBe(HITS);
     const both = "grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; sed -n 1,120p notes/hits.md";
-    expect(run(both, HITS + HITS)).toBe(`<bash-output-read>${HITS}${HITS}</bash-output-read>`);
+    expect(run(both, HITS + HITS)).toBe(`${HITS}${HITS}`);
   });
 });

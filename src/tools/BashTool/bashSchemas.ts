@@ -102,8 +102,9 @@ export const outputSchema = lazySchema(() => z.object({
   })).optional().describe('Line ranges of a sed -n slice the read credit counted as read; /resume rebuilds them from disk'),
   hiddenExit: z.object({
     code: z.number().describe('The non-zero exit code of the command that ran'),
-    answer: z.boolean().describe('True when that exit is a query\'s answer (grep no match, test false, printenv unset), false when it may be a step left undone (find, a stripped `bun test | tail`)')
-  }).optional().describe('The command\'s non-zero exit when the verdict did not report it as an error: a stripped trailing reducer (`| tail -N`) made it 0, a command-semantics rule read it as an answer, or an earlier command of the last pipeline failed behind the last one\'s status (`bun test | grep fail`). Read by `then` checks and the response-chain guard, which judge the real exit')
+    answer: z.boolean().describe('True when that exit is a query\'s answer (grep no match, test false, printenv unset), false when it may be a step left undone (find, `bun test | tail`)'),
+    command: z.string().optional().describe('The command of the pipeline that failed with it, when a later one\'s status stood for the line')
+  }).optional().describe('The command\'s non-zero exit when the verdict did not report it as an error: a command-semantics rule read it as an answer, or an earlier command of the last pipeline failed behind the last one\'s status (`bun test | grep fail`). Read by `then` checks and the response-chain guard, which judge the real exit, and said to the model when a pipe hid a failure')
 }));
 export type OutputSchema = ReturnType<typeof outputSchema>;
 export type Out = z.infer<OutputSchema>;

@@ -181,8 +181,6 @@ describe('cwd runs the batch in another checkout', () => {
     )
     expect(result.outcomes[0]?.exitCode).toBe(0)
     expect(result.outcomes[0]?.output).toContain('other-repo-subject-7f3a')
-    // The `cd` is visible in what ran.
-    expect(result.outcomes[0]?.effectiveCommand).toContain(`cd ${other}`)
   }, 60_000)
 
   test('the cd never moves the session cwd (source-asserted)', () => {

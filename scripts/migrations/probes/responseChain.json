@@ -174,25 +174,6 @@
       "replace": "name: toolUse.name,"
     },
     {
-      "name": "bash: a stripped `| tail` never reports the hidden code",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "return plan.droppedReducer && code !== 0 ? code : undefined;",
-      "replace": "return undefined;"
-    },
-    {
-      "name": "bash: a 0 exit behind a stripped `| tail` is reported as hidden",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "return plan.droppedReducer && code !== 0 ? code : undefined;",
-      "replace": "return plan.droppedReducer ? code : undefined;"
-    },
-    {
-      "name": "bash: a non-zero exit with nothing stripped is reported as hidden",
-      "comment": "BashTool returns (does not throw) when the last command is a grep/diff/test exiting 1. On a command that is not read-only, a code reported here would make the guard skip the calls behind it.",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "return plan.droppedReducer && code !== 0 ? code : undefined;",
-      "replace": "return code !== 0 ? code : undefined;"
-    },
-    {
       "name": "A: the chains bullet never renders",
       "source": "src/agent/prompts/sections/harness.ts",
       "find": "    ...(responseChains ? [RESPONSE_CHAINS_HARNESS_BULLET] : []),\n",

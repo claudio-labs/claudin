@@ -5,8 +5,8 @@
 // `test -f x && echo ok`, `grep -q X f && echo found`, a bare `pgrep`/`which`.
 // On main the first two ended in `echo` (default semantics → ShellError) and
 // pgrep/which had no rule, so all of these failed the check.
-// A stripped `| tail` hides its base's exit the same way: the filter runs the
-// base alone, and the pipeline the model wrote would have exited 0.
+// A `| tail` hides the exit of what is before it the same way: the pipeline
+// exits with tail's 0.
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
 import { mkdtempSync, realpathSync, rmSync } from 'fs'

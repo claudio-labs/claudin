@@ -18,17 +18,15 @@
  * cap off the tool-result summarizer cut them past 8k, and after either the
  * model fetched the same files again with Read. With both cutters off the
  * session cost 33% less (ranges separated, N=5) and the first edit came two
- * calls sooner. This is the one predicate both cutters answer to: the filter
- * returns such a read in `<bash-output-read>` (`index.ts`), which the
- * summarizer stands aside for.
+ * calls sooner. The summarizer no longer cuts Bash, and this predicate is what
+ * the filter's own cut answers to (`index.ts`).
  *
  * ## What counts
  *
  * Pipelines joined by `;`, `&&`, `||` or newlines, every one of them:
  *
  * - a print of files: `cat [-n]`, `head`/`tail` with a count (`printedBy`);
- * - a diff limited to paths it names: `git show <rev> -- <paths>`, `git diff
- *   [<range>] -- <paths>` (`isScopedGitDiff`) — those files' changes;
+ * - a diff: `git diff …`, `git show <rev> …` (`isGitDiff`);
  * - a slice the command bounds (`pipelineBound`): `sed -n A,Bp`, an awk `NR`
  *   range, and a file print or a search piped into `head -N` and line filters;
  * - a search over files it names, not recursive: `grep -n X a.ts b.ts` prints
@@ -67,8 +65,9 @@ import { walkCommandSegments } from "src/platform/bash/segments.js";
 import {
   cdTarget,
   expandHomeTilde,
+  isGitDiff,
   isListing,
-  isScopedGitDiff,
+  isRevisionFileShow,
   isStatusGlue,
   type Loop,
   parseLoopHeader,
@@ -95,12 +94,14 @@ const RECURSIVE_LONG_FLAGS_RE = /^--(?:recursive|dereference-recursive|directori
 const FILE_SEARCHERS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep"]);
 
 /**
- * What a read shows: a file's own text somewhere in it, or matches alone. The
- * model edits from a file's text and the read credit looks for it, so that
- * comes back byte for byte. A match carries its path and line, and may go
- * under a header that names the path once (`groupMatchLines`).
+ * What a read shows: a file's own text somewhere in it, a diff, or matches
+ * alone. The model edits from a file's text and the read credit looks for it,
+ * so that comes back byte for byte. A match carries its path and line, and may
+ * go under a header that names the path once (`groupMatchLines`).
  */
 export type ReadKind = Exclude<Shown, "glue">;
+/** A command that shows two kinds is the first of them here. */
+const KINDS: readonly ReadKind[] = ["files", "diff", "matches"];
 
 /** `cat` with no argument: what it reads from the pipe, it prints unchanged. */
 function isBareCat(words: readonly ReadWord[]): boolean {
@@ -150,7 +151,8 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
       return isListing(head.text, args) ? "glue" : null;
     case "git":
       if (isListing(head.text, args)) return "glue";
-      return isScopedGitDiff(words) ? "files" : null;
+      if (isRevisionFileShow(words)) return "files";
+      return isGitDiff(words) ? "diff" : null;
   }
   if (isFileSearch(head.text, args, loops)) return isNumberedSearch(words) ? "matches" : "files";
   // `sed -n`, awk NR ranges; and the glue lineBound knows: `wc`, `grep -c`, `true`, `X=1`.
@@ -189,7 +191,7 @@ export function modelDirectedRead(command: string): ReadKind | null {
     // Piped, only into a bound: `cat f | head -40`, `grep -n X f | head`.
     const shows = pipeline.length > 1 ? pipelineBound(pipeline, scope)?.shows : segmentVerdict(pipeline[0]!, loops, scope);
     if (!shows) return false;
-    if (shows !== "glue" && kind !== "files") kind = shows;
+    if (shows !== "glue" && (kind === null || KINDS.indexOf(shows) < KINDS.indexOf(kind))) kind = shows;
     return true;
   };
 

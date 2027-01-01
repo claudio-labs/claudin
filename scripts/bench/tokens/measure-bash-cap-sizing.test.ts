@@ -151,7 +151,7 @@ function run(entries: CorpusEntry[], s: FilterSpec): { kept: number; raw: number
   let raw = 0
   for (const e of entries) {
     raw += e.text.length
-    kept += applyPipeline(s, e.text, { allowShortCircuit: false }).body.length
+    kept += applyPipeline(s, e.text).body.length
   }
   return { kept, raw }
 }
@@ -218,7 +218,7 @@ test('bash filter floor and cap sizing', () => {
     for (const e of capable) {
       raw += e.text.length
       const before = lineCount(e.text)
-      const body = applyPipeline(s, e.text, { allowShortCircuit: false }).body
+      const body = applyPipeline(s, e.text).body
       kept += body.length
       if (body !== e.text) {
         hit += 1
@@ -243,7 +243,7 @@ test('bash filter floor and cap sizing', () => {
   let groupedCount = 0
   let rawGrepish = 0
   for (const e of capable) {
-    const body = applyPipeline(shipped, e.text, { allowShortCircuit: false }).body
+    const body = applyPipeline(shipped, e.text).body
     const grouped = groupMatchLines(body)
     if (grouped === null) continue
     rawGrepish += e.text.length
@@ -348,11 +348,10 @@ function today(command: string, text: string): Outcome {
     return { by: null, before: text.length, after: text.length, keptLines: lineCount(text) }
   }
   const floor = losslessFloor(eligible)
-  const before = applyPipeline(floor, text, { allowShortCircuit: false }).body.length
+  const before = applyPipeline(floor, text).body.length
   const result = applyPipeline(
     cap ? { ...floor, maxLines: FLOOR_CAP_LINES, keepLines: KEEP_PATH_LINES } : floor,
     text,
-    { allowShortCircuit: false },
   )
   if (result.applied.includes('maxLines')) {
     return { by: 'cap', before, after: result.body.length, keptLines: lineCount(result.body) }
@@ -398,7 +397,7 @@ function cutLines(lines: readonly string[], head: number, tail: number): string[
  * (the plan's char backstop) — keep `head`+`tail`+error windows+paths.
  */
 function oneCut(command: string, text: string, diagnostics: boolean, trigger: number, head: number, tail: number): Outcome {
-  const floored = applyPipeline(losslessFloor(true), text, { allowShortCircuit: false }).body
+  const floored = applyPipeline(losslessFloor(true), text).body
   const uncut: Outcome = { by: null, before: floored.length, after: floored.length, keptLines: lineCount(floored) }
   if (!diagnostics && isBoundedRead(command, text)) return uncut
   const lines = floored.split('\n')

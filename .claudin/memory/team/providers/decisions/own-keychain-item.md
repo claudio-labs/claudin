@@ -21,8 +21,9 @@ sign-in make our item with one login in it, and the move never ran.
 
 **Why:** sharing it signed Claude Code out at every Claudin start, and Claudin went on with its login. On one Mac four
 of five Claude Code sign-ins were gone after the next Claudin start (2026-12-25 to 12-31). The user took it for
-`/harness` using Claude's settings, and approved this with its costs. It ends what was accepted on 2026-12-23,
-[[claude-ai-migration-signs-out-claude-code]].
+`/harness` using Claude's settings, and approved this with its costs. It ends what was accepted on 2026-12-23 with
+[[one-account-one-profile]]. Releases 1.2.10 and 1.2.11 still do it, at every start: `accountMigration.ts` runs each
+time, and Claude Code writes the old slot again when it signs in.
 
 **What changes for a teammate:**
 - An older Claudin on the same config dir is signed out once a newer one has started, and so are its open sessions.
@@ -36,6 +37,10 @@ of five Claude Code sign-ins were gone after the next Claudin start (2026-12-25 
 - A suite that needs a Keychain calls `installFakeSecurity()`, which works on Linux too. Its `giveTurn` lets another
   process act between two reads.
 - A new entry of `SecureStorageData` has to say in `WRITTEN_BY` whose it is, or it does not compile.
+- `bun run dev` and a bare `node dist/cli.mjs` start on the developer's real config dir, and so on their logins: set
+  `CLAUDIN_CONFIG_DIR` for them. `bun run build`, `bun test` and `verify:team-memory` already do.
+- A Claudin up to 1.2.9 that signs in wipes the whole shared item, MCP and other providers' logins included (#426 fixed
+  that). It no longer reaches ours.
 
 **Limits left, both rare (#455):**
 - A Keychain that lets our item be read but not written loses the login at its next renewal: the new one goes to the

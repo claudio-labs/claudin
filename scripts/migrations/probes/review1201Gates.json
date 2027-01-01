@@ -9,13 +9,6 @@
   "source": "src/tools/BashTool/commandSemantics.ts",
   "probes": [
     {
-      "name": "a semantics answer no longer records its exit",
-      "comment": "BashTool must keep the real exit a command-semantics rule hid; without it `then` reads 0 and the guard sees no failure.",
-      "source": "src/tools/BashTool/BashTool.tsx",
-      "find": "?? (interpretationResult.isError || verdictCode === 0 ? undefined : verdictCode);",
-      "replace": "?? undefined;"
-    },
-    {
       "name": "every hidden exit is a query's answer",
       "comment": "find -delete && echo cleaned exiting 1 must stop the write behind it.",
       "source": "src/tools/BashTool/BashTool.tsx",
@@ -75,15 +68,15 @@
       "name": "grep stops being a query",
       "comment": "its non-error exit is an answer the guard must let through.",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: true,",
-      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: false,"
+      "find": "  ['grep', SEARCH_SEMANTIC],\n",
+      "replace": "  ['grep', (...args) => ({ ...SEARCH_SEMANTIC(...args), query: false })],\n"
     },
     {
       "name": "rg stops being a query",
       "comment": "its non-error exit is an answer the guard must let through.",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: true,",
-      "replace": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: false,"
+      "find": "  ['rg', SEARCH_SEMANTIC],\n",
+      "replace": "  ['rg', (...args) => ({ ...SEARCH_SEMANTIC(...args), query: false })],\n"
     },
     {
       "name": "diff stops being a query",
@@ -198,6 +191,12 @@
       "source": "src/agent/tools/responseChain.ts",
       "find": "/** A Bash `hiddenExit` that may be a step left undone, not a query's answer. */",
       "replace": "/** A Bash `hiddenExit` that is not a query's answer. */"
+    },
+    {
+      "name": "a semantics answer no longer records its exit",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "      if (!interpretationResult.isError && result.code !== 0) {\n        hiddenExit = ",
+      "replace": "      if (false) {\n        hiddenExit = "
     }
   ]
 }

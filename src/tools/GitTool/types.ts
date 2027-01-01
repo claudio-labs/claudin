@@ -4,8 +4,6 @@ import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
 export type GitCommandOutcome = {
   /** The command as the model wrote it. */
   command: string
-  /** What actually ran — differs when the output filter rewrote it. */
-  effectiveCommand: string
   exitCode: number
   /** Filtered stdout+stderr (the shell interleaves them onto one fd). */
   output: string

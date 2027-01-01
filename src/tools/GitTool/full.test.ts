@@ -87,15 +87,12 @@ describe('full: true', () => {
     expect(output).not.toContain('hunks omitted')
   }, 60_000)
 
-  test('full: true also skips the filter rewrite, not just the summarizer', async () => {
+  test('a command runs as it was written, with full: true or without', async () => {
     const root = repoWithCommits(3)
-    // Without it, `git log` is rewritten to `git log --oneline` before it runs,
-    // so "the whole body" would still be a one-line-per-commit summary.
-    const summarized = await run(root, ['git log'])
-    expect(summarized.outcomes[0]?.output ?? '').not.toContain('Author:')
-
-    const whole = await run(root, ['git log'], true)
-    expect(whole.outcomes[0]?.output ?? '').toContain('Author:')
+    for (const full of [false, true]) {
+      const ran = await run(root, ['git log'], full)
+      expect(ran.outcomes[0]?.output ?? '').toContain('Author:')
+    }
   }, 60_000)
 })
 

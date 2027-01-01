@@ -5,14 +5,14 @@
     {
       "name": "grep exit 1 becomes an error",
       "comment": "grep's no-match exit must stay an answer.",
-      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
-      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+      "find": "const SEARCH_SEMANTIC: CommandSemantic = exitCode => ({\n  isError: exitCode >= 2,",
+      "replace": "const SEARCH_SEMANTIC: CommandSemantic = exitCode => ({\n  isError: exitCode >= 1,"
     },
     {
       "name": "rg exit 1 becomes an error",
       "comment": "rg shares grep's semantics.",
-      "find": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
-      "replace": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+      "find": "  ['rg', SEARCH_SEMANTIC],\n",
+      "replace": "  ['rg', DEFAULT_SEMANTIC],\n"
     },
     {
       "name": "find exit 1 becomes an error",
@@ -41,14 +41,14 @@
     {
       "name": "grep exit 2 stops being an error",
       "comment": "the >= 2 bound must stay an error for real failures.",
-      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
-      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 3,"
+      "find": "const SEARCH_SEMANTIC: CommandSemantic = exitCode => ({\n  isError: exitCode >= 2,",
+      "replace": "const SEARCH_SEMANTIC: CommandSemantic = exitCode => ({\n  isError: exitCode >= 3,"
     },
     {
       "name": "grep's no-match message changes",
       "comment": "the grep row's exit-1 message is pinned.",
-      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,",
-      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No match' : undefined,"
+      "find": "exitCode === 1 ? 'No matches found' : undefined",
+      "replace": "exitCode === 1 ? 'No match' : undefined"
     },
     {
       "name": "find's partial-success message is dropped",

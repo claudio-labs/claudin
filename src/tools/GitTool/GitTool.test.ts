@@ -251,7 +251,6 @@ describe('GitTool — the rest of the tool surface', () => {
         outcomes: [
           {
             command: 'git merge-base --is-ancestor HEAD main',
-            effectiveCommand: 'git merge-base --is-ancestor HEAD main',
             exitCode: 1,
             output: '',
             interrupted: false,

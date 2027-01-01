@@ -1,6 +1,6 @@
 ---
 name: git-tool-design
-description: "Git tool design record (shipped 2026-08-04): batched git+gh, delegated permissions, delta lane"
+description: "Git tool design record (shipped 2026-08-04): batched git+gh, delegated permissions, no re-run delta"
 type: project
 scope: tools/git
 impact: structural
@@ -84,10 +84,10 @@ left a conflicted tree, exit 0 and the stash kept. A refused rebase does get `gi
    belongs to another file, making a PATH-based fake binary unreachable.
    `CLAUDIN_ENV_FILE` is the supported way in (sourced after the snapshot,
    `bashProvider.ts:157-169`).
-2. **The Bash output filter rewrites commands the tool runs**: `git status` →
-   `--porcelain --branch`, `git pull` → a one-line "already up to date",
-   `gh pr list` → `--json …`. Any test asserting on tool output must pin the
-   REWRITTEN form.
+2. **Until 2027-01-01 the Bash output filter rewrote commands the tool ran**
+   (`git status` → `--porcelain --branch`, `git log` → `--oneline`). It runs them
+   as written now ([[bash-filter-only-noise]]), and the commit protocol asks for
+   the short forms.
 3. **Real git error text is not what you remember.** A stale push says
    `! [rejected] … (fetch first)` and never the words "non-fast-forward"; a
    pre-commit hook prints only the hook's own stderr with no git marker at all.
@@ -95,10 +95,11 @@ left a conflicted tree, exit 0 and the stash kept. A refused rebase does get `gi
 4. **File-count pivots are useless for diffs** — 43 of 83 recorded unified diffs
    are single-file, so the pivot is on bytes (6 KB), not files.
 
-## Delta lane (on by default)
+## No re-run delta (removed 2027-01-01)
 
-Elides only per-file sections byte-identical to one already delivered, and only
-when the previous body's `tool_use_id` is absent from `getClippedIds()` — never
-elide text the model can no longer see. The stat table always lists **every**
-file. `full: true` and `CLAUDIN_DISABLE_GIT_DELTA=1` escape it. This is the
-working precedent for D3 (Read re-read dedup), which is 10× the surface.
+`delta.ts` answered a `git diff` sent again with the files that had changed. It
+never ran: the old filter took out the `diff --git` lines it split on. Once they
+came back it told a sub-agent, and a model whose context was compacted, that they
+already had a diff they had never seen: its key knew neither. Of 528 recorded
+diffs 2 were sent again in their conversation, none with a file that had not
+changed, so it went.

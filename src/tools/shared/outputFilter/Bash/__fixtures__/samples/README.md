@@ -14,10 +14,8 @@ Everything now reads this directory:
 
 | Consumer | What it does |
 |---|---|
-| `src/tools/shared/outputFilter/Bash/bashFilter.test.ts` | the ROI + safety harness (most of the assertions) |
-| `src/tools/shared/outputFilter/Bash/reductionFloors.test.ts` | the per-filter reduction floors + ROI table |
-| `scripts/bench/tokens/measure-bash-filter-roi.test.ts` | prints the ROI table; reads the whole dir, maps names via `FIXTURE_MAP` |
-| `scripts/bench/perf/bash-filter-gain.test.ts` | bench, opt-in with `CLAUDIN_BENCH=1` |
+| `src/tools/shared/outputFilter/Bash/reductionFloors.test.ts` | what the table of progress lines takes out of a capture, and what it leaves |
+| `src/tools/shared/outputFilter/Bash/compoundBody.test.ts` | every line of every capture up to 15,000 characters comes back |
 | `docs/archive/discovery/bash-output-filter/validation/validate.ts` | the original discovery runner, kept as a research artifact |
 
 ## Adding a sample
@@ -28,14 +26,14 @@ Capture straight into this directory:
 <command> > src/tools/shared/outputFilter/Bash/__fixtures__/samples/<name>.txt 2>&1
 ```
 
-Then map it in `FIXTURE_MAP` (`scripts/bench/tokens/measure-bash-filter-roi.test.ts`) if it
-should count toward the ROI table — an unmapped `.txt` is listed under "Skipped
-(no mapping)" instead of failing, and 88 of the 143 currently are.
+`compoundBody.test.ts` reads the whole directory, so the capture is checked from
+then on. Give it a row in `reductionFloors.test.ts` if its command has one in
+`progress.ts`.
 
 Two constraints before you edit an existing file:
 
-- **Byte length is load-bearing.** The harness asserts a reduction *percentage*
-  per sample, so scrubbing has to preserve length — that is why the usernames
+- **Byte length is load-bearing.** `reductionFloors.test.ts` asserts a reduction
+  *percentage* per sample, so scrubbing has to preserve length — that is why the usernames
   here read `devusr` rather than a shorter placeholder.
 - **Non-`.txt` files are ignored**, which is what makes this README safe to keep
   beside the corpus.

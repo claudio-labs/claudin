@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   applyBashFilterToStdout,
-  planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 import {
   detectGitOperation,
@@ -50,6 +49,10 @@ describe('detectGitOperation', () => {
 })
 
 describe('detectGitOperation — commits', () => {
+  test.each(['fix/#123-x', 'user@host', 'feat+x', 'função', 'detached HEAD', 'main (root-commit)'])('a commit on %s', branch => {
+    expect(detectGitOperation('git commit -m x', `[${branch} 1a2b3c4] x\n 1 file changed\n`).commit?.sha).toBe('1a2b3c')
+  })
+
   test('a commit whose output carries no sha is not reported', () => {
     expect(detectGitOperation('git commit -m x', 'nothing to commit\n').commit).toBeUndefined()
   })
@@ -197,7 +200,7 @@ describe('parseGitCommitId', () => {
     expect(parseGitCommitId('On branch main\nnothing to commit')).toBeUndefined()
   })
 
-  test('the Bash output filter\'s line', () => {
+  test('a commit in a transcript from before 2027-01-01, in the output filter\'s words', () => {
     expect(parseGitCommitId('✓ committed 1a2b3c4\n')).toBe('1a2b3c4')
   })
 
@@ -206,27 +209,12 @@ describe('parseGitCommitId', () => {
   })
 })
 
-describe('a bare git commit, after the Bash output filter', () => {
-  // The filter and the parser share FILTERED_COMMIT_MARK; this is the round
-  // trip that breaks if either stops speaking the other's form.
+test('a commit keeps its header through the Bash output filter', () => {
   const command = 'git commit -m "fix: thing"'
   const raw = '[main 1a2b3c4] fix: thing\n 2 files changed, 5 insertions(+), 1 deletion(-)\n'
-  const filtered = applyBashFilterToStdout(
-    raw,
-    false,
-    planBashFilter(command, { allowRewrite: true }),
-    0,
-  )
-
-  test('the filter does rewrite the header (or the next test proves nothing)', () => {
-    expect(filtered).not.toContain('[main')
-  })
-
-  test('still yields its sha', () => {
-    expect(detectGitOperation(command, filtered).commit).toEqual({
-      sha: '1a2b3c',
-      kind: 'committed',
-    })
+  expect(detectGitOperation(command, applyBashFilterToStdout(raw, false, command)).commit).toEqual({
+    sha: '1a2b3c',
+    kind: 'committed',
   })
 })
 

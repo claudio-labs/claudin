@@ -10,10 +10,10 @@
  * enforced HERE, once, rather than in each renderer, so a renderer cannot
  * forget it.
  *
- * Deliberately absent: `git log`. The Bash output filter already rewrites it to
- * `--oneline`, and replaying the corpus showed nothing left to take — a
- * summarizer that fires for no gain is worse than none, because it is one more
- * thing that can be wrong.
+ * Deliberately absent: `git log`. The commit protocol asks for it short
+ * (BashTool/prompt.ts), and of 1,055 recorded ones every one named its own
+ * format or length — a summarizer that fires for no gain is worse than none,
+ * because it is one more thing that can be wrong.
  *
  * `scripts/bench/perf/git-summarizer-replay.ts` replays the recorded corpus
  * through this module; every threshold below was chosen from that run.

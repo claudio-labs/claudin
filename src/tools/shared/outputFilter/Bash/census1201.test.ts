@@ -7,39 +7,27 @@
 //
 // The plan's two rules for this area: the filter never hands back less than
 // the model asked for, nor more bytes than the model's own command would print.
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import { isModelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 
-// The developer's own `~/.claudin` may hold user filters; none of these cases
-// is about them. The one-cut switch is read per call: pin its default.
-const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR;
+// The one-cut switch is read per call: pin its default.
 const priorOneCut = process.env.CLAUDIN_BASH_ONE_CUT;
-let configDir = "";
 
-beforeAll(() => {
-  configDir = mkdtempSync(join(tmpdir(), "census1201-filter-"));
-  process.env.CLAUDIN_CONFIG_DIR = configDir;
-});
 beforeEach(() => {
   delete process.env.CLAUDIN_BASH_ONE_CUT;
 });
 afterAll(() => {
-  if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR;
-  else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir;
   if (priorOneCut === undefined) delete process.env.CLAUDIN_BASH_ONE_CUT;
   else process.env.CLAUDIN_BASH_ONE_CUT = priorOneCut;
-  rmSync(configDir, { recursive: true, force: true });
 });
+useUserFilters();
 
-const run = (command: string, raw: string, exitCode = 0) =>
-  applyBashFilterToStdout(raw, false, planBashFilter(command), exitCode);
+const run = (command: string, raw: string) => applyBashFilterToStdout(raw, false, command);
 
 /** Distinct, digit-free, non-path lines: nothing but the cap can touch them. */
 const prose = (n: number, tag = "row") =>
@@ -47,10 +35,6 @@ const prose = (n: number, tag = "row") =>
     { length: n },
     (_, i) => `${tag} ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} value`,
   ).join("\n") + "\n";
-
-/** What `| tail -n` prints: the model's own baseline for a stripped reducer. */
-const tailLines = (raw: string, n: number) =>
-  raw.replace(/\n$/, "").split("\n").slice(-n).join("\n") + "\n";
 
 const linesOf = (raw: string) => raw.split("\n").filter(line => line !== "");
 
@@ -98,19 +82,19 @@ describe("F2 the read lane refuses a plain read over one extra segment", () => {
     ["bounded ls", "ls -la src/providers/ | head -40; sed -n 1,60p src/providers/presets/providerConfig.ts", lsRows + prose(60, "line")],
   ];
 
-  test.each(refused)("census 12-01 F2 (%s): `%s` comes back whole in <bash-output-read>", (_label, cmd, raw) => {
+  test.each(refused)("census 12-01 F2 (%s): `%s` comes back whole", (_label, cmd, raw) => {
     expect(isModelDirectedRead(cmd)).toBe(true);
-    expect(run(cmd, raw)).toBe(`<bash-output-read>${raw}</bash-output-read>`);
+    expect(run(cmd, raw)).toBe(raw);
   });
 
   test("F2 control: the same read without the extra segment comes back whole", () => {
     const raw = prose(200);
-    expect(run("cat .claudin/rules/testing.md | head -200", raw)).toBe(`<bash-output-read>${raw}</bash-output-read>`);
+    expect(run("cat .claudin/rules/testing.md | head -200", raw)).toBe(raw);
   });
 });
 
-describe("F3 one segment's spec cap applies to the whole chain", () => {
-  // agent-a33cd89f#6062, 2026-11-29: cut by the du spec's 30+30.
+describe("F3 one segment's filter cap applies to the whole chain", () => {
+  // agent-a33cd89f#6062, 2026-11-29: cut by the 30+30 of du's filter.
   const cmd = `du -sh src 2>/dev/null; ls; python3 -c "import json;d=json.load(open('scripts/migrations/probes/census1126.json'));print(d.keys(), len(d['probes']))"; sed -n 1,60p scripts/migrations/break-probe.ts`;
   const raw =
     "18M\tsrc\n" +
@@ -210,30 +194,5 @@ describe("F6 match grouping takes a grep -n number or a JSON line for a path", (
     const body = "main:src/agent/QueryEngine.ts:12:a\nmain:src/agent/QueryEngine.ts:40:b\nmain:src/mcp/a.ts:7:c";
     expect(groupMatchLines(body)).toBe("--- main:src/agent/QueryEngine.ts ---\n12:a\n40:b\nmain:src/mcp/a.ts:7:c");
     expect(groupMatchLines("Makefile:12:all:\nMakefile:30:test:\nMakefile:31:x\nsrc/a.ts:1:x")).toBeNull();
-  });
-});
-
-describe("F7 rewrite markers cost more than the output they replace", () => {
-  // 2026-12-01 (main): `✓ bun test: all tests passed` inside a 259-char
-  // marker, where bun's own last 5 lines are ~95.
-  const cmd = "bun test src/agent/prompts/ src/agent/outputStyles/ 2>&1 | tail -5";
-  const raw = "bun test v1.3.11 (af24e281)\n\n 41 pass\n 0 fail\n 96 expect() calls\nRan 41 tests across 3 files. [412.00ms]\n";
-
-  test("census 12-01 F7: a stripped `| tail -N` comes back no larger than the tail it replaced", () => {
-    const out = run(cmd, raw);
-    expect(out.length).toBeLessThanOrEqual(tailLines(raw, 5).length);
-  });
-
-  test("census 12-01 F7: no marker carries an `original=` attribute", () => {
-    expect(run(cmd, raw)).not.toContain("original=");
-    // Filter only: today this prints `original=""`.
-    expect(run("python3 scripts/report.py", prose(400))).not.toContain("original=");
-  });
-
-  test("F7 control: a failing run behind `| tail -N` still discloses its exit code", () => {
-    const fail = "bun test v1.3.11\n\nfail.test.ts:\n(fail) adds [0.2ms]\n 0 pass\n 1 fail\nRan 1 test across 1 file. [9.00ms]\n";
-    const out = run("bun test ./fail.test.ts 2>&1 | tail -5", fail, 1);
-    expect(out).toContain('exit="1"');
-    expect(out).toContain("1 fail");
   });
 });

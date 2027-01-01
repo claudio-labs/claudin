@@ -1,0 +1,408 @@
+{
+  "test": [
+    "src/tools/shared/outputFilter/Bash",
+    "src/tools/shellToolResultMappers.test.ts",
+    "src/tools/BashTool/BashTool.asWritten.test.ts",
+    "src/tools/BashTool/BashTool.outputFilter.test.ts",
+    "src/tools/BashTool/commandSemantics.test.ts",
+    "src/tools/BashTool/runShellCommand.test.ts",
+    "src/agent/scratchpad.test.ts",
+    "src/tools/FileWriteTool/FileWriteTool.scratchpad.test.ts",
+    "scripts/bench/tokens/reread-census.test.ts",
+    "scripts/bench/tokens/feature-usage-census.test.ts",
+    "scripts/bench/ab/session-cache-ab.test.ts",
+    "src/agent/tasks/LocalShellTask/LocalShellTask.pipeStatus.test.ts",
+    "src/platform/shell/bashProvider.test.ts"
+  ],
+  "source": "src/tools/shared/outputFilter/Bash/progress.ts",
+  "probes": [
+    {
+      "name": "table: another program in the chain does not stop it",
+      "find": "    if (!row) return [];\n",
+      "replace": "    if (!row) continue;\n"
+    },
+    {
+      "name": "table: a label beside the run stops it",
+      "find": "    if (isGlueSegment(step)) continue;\n",
+      "replace": ""
+    },
+    {
+      "name": "table: a label the command spells out is progress",
+      "find": " || command.includes(line.trim())",
+      "replace": ""
+    },
+    {
+      "name": "table: progress alone comes back empty",
+      "find": "left.trim() === \"\" ? text : left",
+      "replace": "left"
+    },
+    {
+      "name": "table: a coloured line is no progress",
+      "find": "stripAnsi(text)",
+      "replace": "text"
+    },
+    {
+      "name": "table: a reporter the model chose is progress",
+      "find": "bun test)\\b(?!.* --(?:verbose|reporter)\\b)/",
+      "replace": "bun test)\\b/"
+    },
+    {
+      "name": "table: a Gradle test that did not run again is progress",
+      "find": "/^> Task (?!\\S*[Tt]est)\\S+",
+      "replace": "/^> Task \\S+"
+    },
+    {
+      "name": "table: a local crate that compiled is progress",
+      "find": "/^\\s+(?:Compiling|Checking|Downloaded) \\S+ v\\S+$/",
+      "replace": "/^\\s+(?:Compiling|Checking|Downloaded) \\S+ v\\S+/"
+    },
+    {
+      "name": "table: it speaks over the user's filter",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "dropNoise(filter ? rawStdout : dropProgress(rawStdout, command))",
+      "replace": "dropNoise(dropProgress(rawStdout, command))"
+    },
+    {
+      "name": "table: a failing run loses its progress",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "applyPipeline(ERROR_FLOOR, rawStdout)",
+      "replace": "applyPipeline(ERROR_FLOOR, dropProgress(rawStdout, plan.command))"
+    },
+    {
+      "name": "table: what a banner leaves above the first line stays",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "dropNoise(filter ? rawStdout : dropProgress(rawStdout, command))",
+      "replace": "(filter ? dropNoise(rawStdout) : dropProgress(dropNoise(rawStdout), command))"
+    },
+    {
+      "name": "diff: it takes the cut",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      if (read === \"diff\") return whole(plainDiff(rawStdout, command));\n",
+      "replace": ""
+    },
+    {
+      "name": "diff: its headers stay whole",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      if (read === \"diff\") return whole(plainDiff(rawStdout, command));\n",
+      "replace": "      if (read === \"diff\") return whole(rawStdout);\n"
+    },
+    {
+      "name": "diff: every noise rule runs on its lines",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "whole(plainDiff(rawStdout, command))",
+      "replace": "whole(dropNoise(rawStdout))"
+    },
+    {
+      "name": "diff: one with a file beside it is a diff's",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "KINDS.indexOf(shows) < KINDS.indexOf(kind)",
+      "replace": "KINDS.indexOf(shows) > KINDS.indexOf(kind)"
+    },
+    {
+      "name": "diff: a summary of one is a diff",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": " || GIT_DIFF_SUMMARY_FLAG_RE.test(arg.text)",
+      "replace": ""
+    },
+    {
+      "name": "diff: a file as it was is a diff",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": " || isRevisionFileShow(words)) return false;\n",
+      "replace": ") return false;\n"
+    },
+    {
+      "name": "tag: the user's filter says nothing of what it took",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "return { text: wrapStdoutWithMarkers(stdout, result), cut };",
+      "replace": "return { text: result.body, cut };"
+    },
+    {
+      "name": "fold: two short lines come back longer than they were",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "result.body.length < stdout.length ? result.body : stdout",
+      "replace": "result.body"
+    },
+    {
+      "name": "cut: every marker names the file",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "omitMarker(run, keep) + (cut === 0 ? where : \"\")",
+      "replace": "omitMarker(run, keep) + where"
+    },
+    {
+      "name": "cut: a cut that spares lines names no file",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "omitMarker(run, keep) + (cut === 0 ? where : \"\")",
+      "replace": "omitMarker(run, keep)"
+    },
+    {
+      "name": "cut: a plain cut names no file",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "filter.keepLines ?? null) + where,\n",
+      "replace": "filter.keepLines ?? null),\n"
+    },
+    {
+      "name": "cut: the lines it counts are those left of the noise",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "lines: countLines(rawStdout)",
+      "replace": "lines: countLines(stdout)"
+    },
+    {
+      "name": "cut: the whole output is not saved",
+      "source": "src/tools/BashTool/runShellCommand.tsx",
+      "find": "if (filtered.cut && !result.outputFilePath) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "cut: an output with a file gets another",
+      "source": "src/tools/BashTool/runShellCommand.tsx",
+      "find": "if (filtered.cut && !result.outputFilePath) {",
+      "replace": "if (filtered.cut) {"
+    },
+    {
+      "name": "noise: blank lines at the start stay",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "text.replace(LEADING_BLANK_LINES_RE, \"\")",
+      "replace": "text"
+    },
+    {
+      "name": "noise: any row with a bar is a diffstat",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "    if (!STAT_TOTAL_RE.test(line)) return;\n",
+      "replace": ""
+    },
+    {
+      "name": "noise: a diffstat loses which way a file changed",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "${name} | ${count} ${added}${removed}",
+      "replace": "${name} | ${count}"
+    },
+    {
+      "name": "noise: a push's refs are named once",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "    else if (line.startsWith(\"To \")) fetched = false;\n",
+      "replace": ""
+    },
+    {
+      "name": "noise: refs are named once wherever they stand",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "else if (fetched) lines[i]",
+      "replace": "else lines[i]"
+    },
+    {
+      "name": "noise: a ref loses the name it has here",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "-> [\\w.-]+\\/\\2(?= |$)/",
+      "replace": "-> [\\w.-]+\\/\\S+(?= |$)/"
+    },
+    {
+      "name": "noise: a check that failed loses its link",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "\\t(?:pass|skipping)\\t",
+      "replace": "\\t(?:pass|fail|skipping)\\t"
+    },
+    {
+      "name": "pipe: the failure is not said",
+      "source": "src/tools/shellToolResultMappers.ts",
+      "find": "[pipedFailureNote(data), data.readNote,",
+      "replace": "[data.readNote,"
+    },
+    {
+      "name": "pipe: an exit the line itself has is said too",
+      "source": "src/tools/shellToolResultMappers.ts",
+      "find": "  if (!hiddenExit?.command) return ''\n",
+      "replace": "  if (!hiddenExit) return ''\n"
+    },
+    {
+      "name": "pipe: a group goes by its bracket",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "GROUP_NAMES.get(words) ?? ",
+      "replace": ""
+    },
+    {
+      "name": "pipe: what runs a command names it",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "  const words = parseBashCommand(command.words).command\n",
+      "replace": "  const words = command.words\n"
+    },
+    {
+      "name": "pipe: 2>&1 leaves its 2 in the name",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "      if (afterWord && redirected) redirected.words = redirected.words.replace(REDIRECTED_FD_RE, '')\n",
+      "replace": ""
+    },
+    {
+      "name": "temp: two projects of one name share a directory",
+      "source": "src/platform/tmpdir.ts",
+      "find": "-${shortHash(cwd, 6)}`",
+      "replace": "`"
+    },
+    {
+      "name": "temp: a name is as long as it likes",
+      "source": "src/platform/tmpdir.ts",
+      "find": "    .slice(0, MAX_PROJECT_NAME_CHARS)\n",
+      "replace": ""
+    },
+    {
+      "name": "temp: the outputs of tasks are in the scratchpad",
+      "source": "src/agent/tasks/diskOutput.ts",
+      "find": "`${getSessionTempPath()}-tasks`",
+      "replace": "`${getSessionTempPath()}/tasks`"
+    },
+    {
+      "name": "census: a cut with no tag is no cut",
+      "source": "scripts/bench/tokens/transcriptCorpus.ts",
+      "find": "  return total === 0 ? null : {",
+      "replace": "  return total >= 0 ? null : {"
+    },
+    {
+      "name": "table: a package pip was asked for is progress",
+      "find": ".*\\(from (?!-r )/",
+      "replace": "/"
+    },
+    {
+      "name": "table: a package a file asked pip for is progress",
+      "find": "\\(from (?!-r )",
+      "replace": "\\(from "
+    },
+    {
+      "name": "table: what cargo run prints is progress",
+      "find": "Updating (?:crates\\.io index|git (?:repository|submodule) .*))$/",
+      "replace": "Updating .*)$/"
+    },
+    {
+      "name": "table: what a container prints is progress",
+      "find": " (?!.*\\b(?:logs|run|exec|attach)\\b)/",
+      "replace": " /"
+    },
+    {
+      "name": "table: a page wget prints is progress",
+      "find": "(?!.* (?:-\\w*O ?|--output-document=)-(?:\\s|$))",
+      "replace": ""
+    },
+    {
+      "name": "table: a line a test printed is progress",
+      "find": " .*\\d ?m?s[)\\]]?$/",
+      "replace": " /"
+    },
+    {
+      "name": "noise: a check that passed loses its ids",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "replace(PASSED_CHECK_RE, \"$1$2\")",
+      "replace": "replace(PASSED_CHECK_RE, \"$1\")"
+    },
+    {
+      "name": "noise: any third column is a duration",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "(?:0|(?:\\d+[hms])+)\\t)https",
+      "replace": "[^\\t\\n]*\\t)https"
+    },
+    {
+      "name": "noise: a branch of ours is named once too",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "-> [\\w.-]+\\/\\2",
+      "replace": "-> (?:[\\w.-]+\\/)?\\2"
+    },
+    {
+      "name": "diff: a colored one keeps its escapes",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "colored ? stripAnsi(text) : text",
+      "replace": "text"
+    },
+    {
+      "name": "diff: the escapes of a file in one go",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "colored ? stripAnsi(text) : text",
+      "replace": "stripAnsi(text)"
+    },
+    {
+      "name": "pipe: the last one written is the one that ran",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "    if (pipeline[0]!.joinedBy !== skipped) break\n",
+      "replace": "    break\n"
+    },
+    {
+      "name": "pipe: what the last exit skipped is taken the other way",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "statuses.at(-1) === 0 ? '||' : '&&'",
+      "replace": "statuses.at(-1) === 0 ? '&&' : '||'"
+    },
+    {
+      "name": "pipe: two that could be it are one",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "  if (exits.length < 2) return exits[0]\n",
+      "replace": "  return exits[0]\n"
+    },
+    {
+      "name": "pipe: xargs of a search that matched nothing failed",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "XARGS_SEARCH_RE.test(words)",
+      "replace": "false"
+    },
+    {
+      "name": "pipe: curl into a reader that stops failed",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "  ['curl', 23],\n",
+      "replace": ""
+    },
+    {
+      "name": "background: a run is judged by the last command of its pipe",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "  return hidden?.command === undefined ? result.code : hidden.code;\n",
+      "replace": "  return result.code;\n"
+    },
+    {
+      "name": "background: a search with no match failed",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "hidden?.command === undefined ? result.code : hidden.code",
+      "replace": "hidden ? hidden.code : result.code"
+    },
+    {
+      "name": "prefix: one that is bash records no status",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "prefix && !BASH_OR_ZSH_RE.test(prefix)",
+      "replace": "prefix"
+    },
+    {
+      "name": "temp: a session by the start of its id",
+      "source": "src/platform/tmpdir.ts",
+      "find": "shortHash(getSessionId(), 8)",
+      "replace": "getSessionId().slice(0, 8)"
+    },
+    {
+      "name": "pipe: a script called test says no more than false",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "name: name === 'test' ? command.name : name",
+      "replace": "name"
+    },
+    {
+      "name": "pipe: a find that could not read a directory failed",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "if (!answer && !verdict.partial) return",
+      "replace": "if (!answer) return"
+    },
+    {
+      "name": "pipe: a search with no match is a failure",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "    const answer = verdict.query && !verdict.isError\n",
+      "replace": "    const answer = false\n"
+    },
+    {
+      "name": "pipe: of two that could be it the milder counts",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "exits.find(exit => exit?.answer === false) ?? ",
+      "replace": ""
+    },
+    {
+      "name": "background: an ls that listed something failed",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "result.pipeStatus, result.stdout)",
+      "replace": "result.pipeStatus)"
+    },
+    {
+      "name": "diff: color the model asked for goes",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": " && !COLOR_ASKED_RE.test(command)",
+      "replace": ""
+    }
+  ]
+}

@@ -6,10 +6,10 @@
  * controller), and the fourth only creates the directory at boot. Permission
  * checking consumes the path to allowlist writes into it; it does not own it.
  */
-import { join, normalize, sep } from 'path'
+import { normalize, sep } from 'path'
 
-import { getSessionId, onSessionSwitch } from 'src/platform/bootstrap/state.js'
-import { getProjectTempDir } from 'src/platform/tmpdir.js'
+import { onSessionSwitch } from 'src/platform/bootstrap/state.js'
+import { getSessionTempPath } from 'src/platform/tmpdir.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { logError } from 'src/shared/log.js'
@@ -32,10 +32,10 @@ export function isScratchpadEnabled(): boolean {
 
 /**
  * Returns the scratchpad directory path for the current session.
- * Path format: /tmp/claude-{uid}/{sanitized-cwd}/{sessionId}/scratchpad/
+ * Path format: /tmp/claude-{uid}/{project}-{hash}/{hash of the session id}
  */
 export function getScratchpadDir(): string {
-  return join(getProjectTempDir(), getSessionId(), 'scratchpad')
+  return getSessionTempPath()
 }
 
 /**
@@ -51,7 +51,7 @@ export function isInScratchpad(absolutePath: string): boolean {
   const scratchpadDir = getScratchpadDir()
   // SECURITY: Normalize the path to resolve .. segments before checking
   // This prevents path traversal bypasses like:
-  //   echo "malicious" > /tmp/claude-0/proj/session/scratchpad/../../../etc/passwd
+  //   echo "malicious" > /tmp/claude-0/proj/session/../../../etc/passwd
   // Without normalization, the path would pass the startsWith check but write to /etc/passwd
   const normalizedPath = normalize(absolutePath)
   return (

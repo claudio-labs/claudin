@@ -1,6 +1,6 @@
 // Found by the 12-01 review round (fix/census-2026-12-01): the E1 change made
 // some non-zero exits answers instead of errors, and the response-chain guard
-// only stops the calls after an `is_error` (or a stripped `| tail` exit). So
+// only stops the calls after an `is_error` (or an exit a `| tail` hid). So
 // `find … -delete && echo cleaned` exiting 1 — work left undone — no longer
 // stopped the write behind it. A query's non-zero exit (`printenv NOPE`, also
 // behind a write) is an answer and must still not stop anything.

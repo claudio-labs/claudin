@@ -29,44 +29,9 @@
       "replace": "  while (words[at]?.text === \"-C\" && words[at + 1]) {\n"
     },
     {
-      "name": "scoped diff: no -- separator is taken",
-      "find": "  if (separator < 0) return false;\n",
-      "replace": ""
-    },
-    {
       "name": "scoped diff: a flag that writes or runs something is taken",
-      "find": "  if (options.some((word) => GIT_DIFF_UNSAFE_FLAG_RE.test(word.text))) return false;\n",
-      "replace": ""
-    },
-    {
-      "name": "scoped diff: a show of a range is taken",
-      "find": "  if (git.subcommand === \"show\" && options.some(",
-      "replace": "  if (false && options.some("
-    },
-    {
-      "name": "scoped diff: no path names the whole tree",
-      "find": "!namesWholeTree(path.text) && ",
-      "replace": ""
-    },
-    {
-      "name": "whole tree: a glob of the tree is a path",
-      "find": "  if (WHOLE_TREE_GLOB_RE.test(path)) return true;\n",
-      "replace": ""
-    },
-    {
-      "name": "whole tree: src/.. and .. are paths",
-      "find": "  return normalized === \".\" || PARENTS_ONLY_RE.test(normalized);\n",
-      "replace": "  return false;\n"
-    },
-    {
-      "name": "scoped diff: pathspec magic is a path",
-      "find": " && !path.text.startsWith(\":\"));\n",
-      "replace": ");\n"
-    },
-    {
-      "name": "scoped diff: no path after the separator",
-      "find": "  return paths.length > 0 && paths.every(",
-      "replace": "  return paths.every("
+      "find": "GIT_DIFF_UNSAFE_FLAG_RE.test(arg.text) || GIT_DIFF_SUMMARY_FLAG_RE.test(arg.text)",
+      "replace": "GIT_DIFF_SUMMARY_FLAG_RE.test(arg.text)"
     },
     {
       "name": "scoped diff: git log joins show and diff",
@@ -106,7 +71,7 @@
     {
       "name": "read lane: a scoped diff is not a print",
       "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
-      "find": "      return isScopedGitDiff(words) ? \"files\" : null;\n",
+      "find": "      return isGitDiff(words) ? \"diff\" : null;\n",
       "replace": "      return null;\n"
     },
     {
@@ -124,14 +89,14 @@
     {
       "name": "line bound: a scoped diff feeds no bound",
       "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
-      "find": "  return isRevisionFileShow(words) || isScopedGitDiff(words);\n",
+      "find": "  return isRevisionFileShow(words) || isGitDiff(words);\n",
       "replace": "  return isRevisionFileShow(words);\n"
     },
     {
       "name": "line bound: a file as it was feeds no bound",
       "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
-      "find": "  return isRevisionFileShow(words) || isScopedGitDiff(words);\n",
-      "replace": "  return isScopedGitDiff(words);\n"
+      "find": "  return isRevisionFileShow(words) || isGitDiff(words);\n",
+      "replace": "  return isGitDiff(words);\n"
     },
     {
       "name": "batch Read: offset and limit refused again",

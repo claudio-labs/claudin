@@ -66,11 +66,12 @@ const CANONICAL_ROOT = (() => {
 const PROJECT_SLUG = CANONICAL_ROOT.replace(/[^a-zA-Z0-9]/g, '-')
 
 // The Scratchpad section (on by default, CLAUDIN_SCRATCHPAD=0 to drop it) names
-// `/tmp/claude-<uid>/<slug>/<sessionId>/scratchpad` — src/platform/tmpdir.ts,
-// with /tmp realpath-resolved (macOS: /private/tmp). The uid and the realpath
-// are this machine's own values, substituted like the paths above; the
-// session id is a fresh UUID per dump, so that one segment is matched by
-// shape, anchored between the two placeholders. (Not named after the dir's
+// `/tmp/claude-<uid>/<project>-<hash>/<hash of the session id>` —
+// src/platform/tmpdir.ts, with /tmp realpath-resolved (macOS: /private/tmp).
+// The uid and the realpath are this machine's own values, substituted like the
+// paths above; the project's name and hash are the checkout's and the session
+// id is a fresh UUID per dump, so those are matched by shape, anchored behind
+// the placeholder. (Not named after the dir's
 // `claude-` prefix: envNaming.test.ts treats any CLAUDE_* token as an env
 // var name.)
 const SESSION_TMP =
@@ -87,15 +88,9 @@ const ENV_VALUE_RES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^( - )?(OS Version: ).*$/gm, '$1$2<OS_VERSION>'],
   [/^( - )?(Is a git repository: ).*$/gm, '$1$2<IS_GIT_REPO>'],
   [/^(Is directory a git repo: ).*$/gm, '$1<IS_GIT_REPO>'],
-  [
-    /^(`<SESSION_TMP>\/<PROJECT_SLUG>\/)[0-9a-f-]{36}(\/scratchpad`)$/gm,
-    '$1<SESSION_ID>$2',
-  ],
+  [/^(`<SESSION_TMP>\/)[\w-]+-[0-9a-f]{6}\/[0-9a-f]{8}(`)$/gm, '$1<PROJECT_TMP>/<SESSION_ID>$2'],
   // The v2 prompt names the same directory in its one-line last element.
-  [
-    /(Scratchpad directory: <SESSION_TMP>\/<PROJECT_SLUG>\/)[0-9a-f-]{36}(\/scratchpad )/g,
-    '$1<SESSION_ID>$2',
-  ],
+  [/(Scratchpad directory: <SESSION_TMP>\/)[\w-]+-[0-9a-f]{6}\/[0-9a-f]{8}( )/g, '$1<PROJECT_TMP>/<SESSION_ID>$2'],
 ]
 
 /**

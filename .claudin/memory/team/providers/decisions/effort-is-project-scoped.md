@@ -4,13 +4,14 @@ description: "Effort is project-scoped: /effort writes activeEffortForProject, n
 type: project
 scope: /effort
 impact: functional
+verified: 2027-01-01
 ---
 
 **Decision:** Since 2026-07-26, effort follows the same project scoping as provider and model:
 the pin lives in `~/.claudin/config.json → projects[<git root>].activeEffortForProject`
 and the global `settings.effortLevel` is only the inherited fallback.
 
-**Why:** `/model` was already always project-scoped (`src/providers/model/model.ts:147`),
+**Why:** `/model` was already always project-scoped (`activeModelForProject`, `src/providers/model/model.ts`),
 but `/effort` still wrote `userSettings`, so an effort choice in one repo bled into
 every other one.
 

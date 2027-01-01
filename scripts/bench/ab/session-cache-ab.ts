@@ -10,8 +10,8 @@
  *    the two prompts.
  *  - TOOLS: which tools each CLI reaches for, how much each one puts back into
  *    the context, and what the redirects (Bash → RunTests/Git) cost in turns.
- *  - BASH FILTER: whether claudindev's Bash results really carry the filter's
- *    markers, and what the filter would have done to claude's raw Bash output
+ *  - BASH FILTER: what the filter cut of claudindev's Bash results, by its
+ *    markers, and what it would have done to claude's raw Bash output
  *    (replayed through `scripts/bench/tokens/measure-bash-filter-replay.test.ts`).
  *
  * The session is two prompts. Phase 1 asks for two features and a bug fix, with
@@ -100,6 +100,7 @@ import { homedir } from 'node:os'
 import picomatch from 'picomatch'
 import { parse as parseShell } from 'shell-quote'
 import { REPO_ROOT } from '../../repoRoot'
+import { linesOfCut } from '../tokens/transcriptCorpus'
 import { parseJsonl, transcriptPath } from './cliUsage'
 import {
   bashCommandOf,
@@ -1046,7 +1047,7 @@ function proxyCensus(logDir: string, label: string): RequestCensus {
 // Bash: markers, and the replay corpus
 // ---------------------------------------------------------------------------
 
-/** `read` wraps a pure file read the pass-through left whole (CLAUDIN_BASH_READ_LANE). */
+/** The filter's tags: none since 2027-01-01, but for a filter of the user's. `read` was a read left whole. */
 const BASH_MARKER_OPEN_RE = /^<bash-output-(filtered|rewritten|read)\b([^>]*)>/
 const LINES_ATTR_RE = /\blines="(\d+)\/(\d+)"/
 const REDUCTION_ATTR_RE = /\breduction="(\d+)%"/
@@ -1104,18 +1105,16 @@ function stripReadNotes(text: string): string {
 const CAT_COMMAND_RE = /(?:(?:^|[;&({\n]|\|\|)\s*|\b(?:do|then|else)\s+)cat(?=\s|$)/
 
 /**
- * A successful Bash call with a `cat` in it that did not come back in
- * `<bash-output-read>`: with the pass-through on, every pure read that
- * succeeds does, so this is a command the pure-read grammar refused
- * (fileReadShape.ts) — the misses a grammar change goes after. It cannot run
- * the grammar itself (its import chain reaches a module only the build
- * stubs), so it reads the verdict off the result, and means that only in an
- * arm with CLAUDIN_BASH_READ_LANE on; elsewhere nothing wears the
- * wrapper and it counts every such call. A pure read over 28k with a listing,
- * a `head` or a `tail` keeps the cap, and counts here too.
+ * A successful Bash call with a `cat` in it that came back cut: with the read
+ * lane on, every pure read under its size comes back whole, so this is a
+ * command the pure-read grammar refused (fileReadShape.ts) — the misses a
+ * grammar change goes after. It cannot run the grammar itself (its import
+ * chain reaches a module only the build stubs), so it reads the verdict off
+ * the result. A pure read over 28k with a listing, a `head` or a `tail` keeps
+ * the cut, and counts here too.
  */
 export function isCatReadMiss(info: BashInfo): boolean {
-  return !info.isError && !info.refused && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)
+  return !info.isError && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)
 }
 
 export function bashInfo(call: Call): BashInfo {
@@ -1126,14 +1125,21 @@ export function bashInfo(call: Call): BashInfo {
   const upstream = UPSTREAM_WRAPPER_RE.exec(body)
   const lines = open ? LINES_ATTR_RE.exec(open[2]!) : null
   const reduction = open ? REDUCTION_ATTR_RE.exec(open[2]!) : null
-  const reductionPct = reduction ? Number(reduction[1]) : null
+  const cut = open ? null : linesOfCut(body)
+  const reductionPct = reduction ? Number(reduction[1]) : cut ? Math.round(100 * (1 - cut.kept / cut.total)) : null
   return {
     command,
     chars: text.length,
     isError: call.isError,
     refused: HARNESS_MESSAGE_RE.test(text),
-    marker: open ? (open[1] as 'filtered' | 'rewritten' | 'read') : upstream ? (upstream[1] as BashInfo['marker']) : null,
-    lines: lines ? [Number(lines[1]), Number(lines[2])] : null,
+    marker: open
+      ? (open[1] as 'filtered' | 'rewritten' | 'read')
+      : cut
+        ? 'filtered'
+        : upstream
+          ? (upstream[1] as BashInfo['marker'])
+          : null,
+    lines: lines ? [Number(lines[1]), Number(lines[2])] : cut ? [cut.kept, cut.total] : null,
     reductionPct,
     rawChars:
       reductionPct !== null && reductionPct > 0 && reductionPct < 100
@@ -1163,7 +1169,7 @@ function writeReplayCorpus(configDir: string, calls: Call[]): number {
           chars: text.length,
           isError: c.isError,
           exitCode: exit ? Number(exit[1]) : null,
-          alreadyFiltered: BASH_MARKER_OPEN_RE.test(text),
+          alreadyFiltered: BASH_MARKER_OPEN_RE.test(text) || linesOfCut(text) !== null,
           truncatedUpstream: UPSTREAM_WRAPPER_RE.test(text),
           hardCapped: HARD_CAP_RE.test(text),
         },
@@ -1455,9 +1461,8 @@ function entriesOf(dir: string): string[] {
  * "Reads of files an uncut Bash cat printed" row, since a result does not say
  * which files it held. A file counts when
  *  - a `cat` segment of the command names it (`catReadsOf`), inside the workspace;
- *  - the call succeeded, and its result reached the model uncut: no floor cap
- *    (`lines="k/n"` with k < n), no rewrite, no summary, no persisted preview,
- *    no hard cap — a `<bash-output-read>` wrapper is whole;
+ *  - the call succeeded, and its result reached the model uncut: no lines left
+ *    out, no rewrite, no summary, no persisted preview, no hard cap;
  *  - the result does not name it as not shown, nor as not counted.
  * The read credit's own list (`creditedFiles`) joins in, which makes the
  * proxy exact on a run with the credit on. Blind spot: the file's bytes at
@@ -1468,7 +1473,7 @@ export function shownWholeFiles(call: Call, ws: string): string[] {
   if (call.refused || call.isError) return credited
   const text = call.text ?? ''
   const body = stripReadNotes(text)
-  if (UPSTREAM_WRAPPER_RE.test(body) || HARD_CAP_RE.test(body)) return credited
+  if (UPSTREAM_WRAPPER_RE.test(body) || HARD_CAP_RE.test(body) || linesOfCut(body)) return credited
   const marker = BASH_MARKER_OPEN_RE.exec(body)
   if (marker && marker[1] !== 'read') {
     const lines = LINES_ATTR_RE.exec(marker[2]!)
@@ -1541,7 +1546,7 @@ type Metrics = {
   bashReadMarkers: number
   bashNotShown: number
   bashCountAsRead: number
-  /** Successful Bash cats not in `<bash-output-read>`: see `isCatReadMiss`. */
+  /** Successful Bash cats that came back cut: see `isCatReadMiss`. */
   bashCatMisses: number
   testRuns: number
   gitOps: number

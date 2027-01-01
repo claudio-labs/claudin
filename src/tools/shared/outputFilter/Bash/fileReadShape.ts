@@ -15,13 +15,11 @@
  * default:
  *
  * - `CLAUDIN_BASH_READ_LANE=1` — the filter hands such a read back
- *   byte for byte up to 28k chars, inside a `<bash-output-read>` wrapper
- *   (`index.ts`, `markers.ts`); the
- *   lane takes the reads that mix these prints with bounded slices too
- *   (`readLane.ts`). A
- *   longer one that only prints files keeps the whole files that fit and names
- *   the rest (`fitWholeFiles`, `BashTool/creditShownFiles.ts`), where the cap
- *   would cut it or Bash would save it to disk and page it.
+ *   byte for byte up to 28k chars (`index.ts`); the lane takes the reads that
+ *   mix these prints with bounded slices too (`readLane.ts`). A longer one
+ *   that only prints files keeps the whole files that fit and names the rest
+ *   (`fitWholeFiles`, `BashTool/creditShownFiles.ts`), where the cap would cut
+ *   it or Bash would save it to disk and page it.
  * - `CLAUDIN_BASH_READ_CREDIT=1` — each file a `cat` printed whole counts as a
  *   Read for the read-before-edit gate (`BashTool/creditShownFiles.ts`). That
  *   one reaches past this grammar: `catReadsOf` below finds the `cat`
@@ -126,15 +124,13 @@ const COUNT_RE = /^\d+$/;
 const COUNT_FLAG_RE = /^-\d+$/;
 /** `tail -n +N`: from line N to the end. */
 const FROM_LINE_RE = /^\+\d+$/;
-/** The git subcommands `isScopedGitDiff` takes. */
+/** The git subcommands `isGitDiff` takes. */
 const GIT_DIFF_COMMANDS: ReadonlySet<string> = new Set(["show", "diff"]);
 /** Flags that write a file, run a program, or diff files outside the repository. */
 const GIT_DIFF_UNSAFE_FLAG_RE = /^--(?:output|ext-diff|textconv|no-index)(?:=|$)/;
-/** A path made of nothing but `*`, `.` and `/`: `*`, `**`, `.`, `.//`, `..`, `/`. */
-const WHOLE_TREE_GLOB_RE = /^[*./]+$/;
-/** `..`, `../..`: a path that climbs out and names nothing below. */
-const PARENTS_ONLY_RE = /^\.\.(?:\/\.\.)*$/;
-const TRAILING_SLASHES_RE = /\/+$/;
+/** Flags that print something in place of the hunks: counts, names, a commit's message alone. */
+const GIT_DIFF_SUMMARY_FLAG_RE =
+  /^(?:-s|--(?:no-patch|stat|numstat|shortstat|dirstat|name-only|name-status|summary|check|compact-summary))(?:=|$)/;
 /**
  * `<rev>:<path>`, a file as it was at a revision, or `:<path>`, as staged: a
  * rev that is no flag, then a path that is no pathspec magic (`:!x`, `:^x`,
@@ -549,41 +545,19 @@ function gitCommand(words: readonly ReadWord[]): { subcommand: string; args: rea
   return subcommand === undefined ? null : { subcommand, args: words.slice(at + 1) };
 }
 
-/** A path that names the whole tree, or climbs out of it: `.`, `src/..`, `'*'`, `/`. */
-function namesWholeTree(path: string): boolean {
-  if (WHOLE_TREE_GLOB_RE.test(path)) return true;
-  const normalized = normalize(path).replace(TRAILING_SLASHES_RE, "");
-  return normalized === "." || PARENTS_ONLY_RE.test(normalized);
-}
-
 /**
- * `git show <rev> -- <paths>`, `git diff [<range>] -- <paths>`: a diff limited
- * to paths the model named, which prints those files' changes and nothing
- * else. Explore's 43 caps of 11-22..26 were mostly this shape, `| head -150`
- * cut to 100 lines (team memory `census-2026-11-26-cache-clean-explore-caps`).
- *
- * After `show`/`diff` (`gitCommand`), at least one path follows `--`. A glob
- * the model wrote is a path like any other (`'*Tool.test.ts'`); refused are
- * the paths that spell the whole tree or climb out of it (`namesWholeTree`),
- * pathspec magic (`:!*.test.ts`), a range under `show` — which prints every
- * commit in it, a `git log -p` — and the flags that write a file, run a
- * program or diff outside the repository.
+ * `git diff …`, `git show <rev> …`: the changes the model asked to see, limited
+ * to paths or not. What bounds them is the lane's own ceiling, as for any other
+ * read. Refused are the flags that write a file, run a program or diff outside
+ * the repository, and the ones that print no hunks.
  *
  * A diff is not the file, so neither `walkReads` nor `parsePureFileRead` calls
  * this: the read credit and the whole-file fit never count one as a read.
  */
-export function isScopedGitDiff(words: readonly ReadWord[]): boolean {
+export function isGitDiff(words: readonly ReadWord[]): boolean {
   const git = gitCommand(words);
-  if (!git || !GIT_DIFF_COMMANDS.has(git.subcommand)) return false;
-  const separator = git.args.findIndex((word) => word.text === "--");
-  if (separator < 0) return false;
-  const options = git.args.slice(0, separator);
-  if (options.some((word) => GIT_DIFF_UNSAFE_FLAG_RE.test(word.text))) return false;
-  if (git.subcommand === "show" && options.some((word) => !word.text.startsWith("-") && word.text.includes(".."))) {
-    return false;
-  }
-  const paths = git.args.slice(separator + 1);
-  return paths.length > 0 && paths.every((path) => !namesWholeTree(path.text) && !path.text.startsWith(":"));
+  if (!git || !GIT_DIFF_COMMANDS.has(git.subcommand) || isRevisionFileShow(words)) return false;
+  return !git.args.some((arg) => GIT_DIFF_UNSAFE_FLAG_RE.test(arg.text) || GIT_DIFF_SUMMARY_FLAG_RE.test(arg.text));
 }
 
 /**

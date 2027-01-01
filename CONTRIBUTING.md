@@ -26,7 +26,7 @@ For performance, efficiency, and cache changes an approach is not enough on its 
 
 - `scripts/bench/ab/` — head-to-head benchmarks, where two or more arms are compared (`cache-ab-bench.ts`, `cache-lockstep-bench.ts`, `agent-bg-token-bench.ts`, `typecheck-ab.ts`).
 - `scripts/bench/perf/` — latency, memory and heap (`cold-start-bench.ts`, `memory-turn-by-turn-bench.ts`); see `scripts/bench/perf/README.md`.
-- `scripts/bench/tokens/measure-*.test.ts` — measurement tests that assert a budget or ROI for a single state (`measure-bash-filter-roi.test.ts`, `measure-token-budget.test.ts`, `measure-cache-invalidation-budget.test.ts`, etc.).
+- `scripts/bench/tokens/measure-*.test.ts` — measurement tests that assert a budget or ROI for a single state (`measure-bash-filter-replay.test.ts`, `measure-token-budget.test.ts`, `measure-cache-invalidation-budget.test.ts`, etc.).
 - `bun run test:coverage` (+ `scripts/codegen/render-coverage-heatmap.ts`) for coverage deltas.
 
 `scripts/README.md` has the directory-by-directory map, including which of the three a new bench belongs in.

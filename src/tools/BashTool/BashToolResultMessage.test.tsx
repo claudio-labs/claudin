@@ -4,7 +4,7 @@ import React from 'react'
 import stripAnsi from 'strip-ansi'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
 import { wrapStdoutWithMarkers } from 'src/tools/shared/outputFilter/Bash/markers.js'
-import type { PipelineResult, PreExecPlan } from 'src/tools/shared/outputFilter/Bash/types.js'
+import type { PipelineResult } from 'src/tools/shared/outputFilter/Bash/types.js'
 import { renderToAnsiString, renderToString } from 'src/terminal/render/staticRender.js'
 import BashToolResultMessage from 'src/tools/BashTool/BashToolResultMessage.js'
 
@@ -16,20 +16,9 @@ function render(stdout: string): Promise<string> {
   ).then(stripAnsi)
 }
 
-const REWRITE_PLAN: PreExecPlan = {
-  effectiveCommand: 'git status --porcelain --branch',
-  filter: null,
-  rewrite: { from: 'git status', to: 'git status --porcelain --branch' },
-}
-const FILTER_PLAN: PreExecPlan = {
-  effectiveCommand: 'ls -la',
-  filter: { name: 'ls', matchCommand: /^ls$/ },
-  rewrite: null,
-}
 const PIPELINE_RESULT: PipelineResult = {
   body: '[d] .',
   applied: ['ls'],
-  shortCircuited: false,
   reductionPct: 73,
   originalLines: 39,
   bodyLines: 39,
@@ -37,7 +26,7 @@ const PIPELINE_RESULT: PipelineResult = {
 
 describe('BashToolResultMessage marker stripping', () => {
   test('unwraps a bash-output-rewritten wrapper for display', async () => {
-    const wrapped = wrapStdoutWithMarkers('## main...origin/main', REWRITE_PLAN, null)
+    const wrapped = '<bash-output-rewritten actual="git status --porcelain --branch">## main...origin/main\n</bash-output-rewritten>'
     const out = await render(wrapped)
     expect(out).toContain('## main...origin/main')
     // The raw XML wrapper must never reach the screen.
@@ -45,7 +34,7 @@ describe('BashToolResultMessage marker stripping', () => {
   })
 
   test('unwraps a bash-output-filtered wrapper for display', async () => {
-    const wrapped = wrapStdoutWithMarkers('[d] .', FILTER_PLAN, PIPELINE_RESULT)
+    const wrapped = wrapStdoutWithMarkers('[d] .', PIPELINE_RESULT)
     const out = await render(wrapped)
     expect(out).toContain('[d] .')
     expect(out).not.toContain('bash-output-filtered')

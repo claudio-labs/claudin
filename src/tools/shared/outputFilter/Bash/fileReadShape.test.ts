@@ -500,7 +500,7 @@ describe("catReadsOf — a cd, a head, a tail", () => {
   }
 });
 
-// The read lane keeps a diff of named files whole (`isScopedGitDiff`), but a
+// The read lane keeps a diff whole (`isGitDiff`), but a
 // diff is not the file: it must never count as a read of one, for the credit
 // or for the over-budget fit of whole files.
 describe("a diff of named files is no file read", () => {

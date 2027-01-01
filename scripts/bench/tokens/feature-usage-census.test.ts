@@ -153,8 +153,8 @@ function bashCalls(): Call[] {
     // Capped, then the same head on another directory.
     bash('find src/a -name x', filteredOutput('lines="10/30" reduction="55%"', '…20 lines omitted…')),
     bash('find src/b -name y', filteredOutput('lines="9/10" reduction="5%"', 'q')),
-    // Capped, then a dedicated tool.
-    bash('cargo build', filteredOutput('lines="6/10" reduction="40%"', 'e\n…4 lines omitted…')),
+    // Capped, then a dedicated tool. No tag, as since 2027-01-01.
+    bash('cargo build', 'e\n…4 lines omitted… (all 10 in /r/toolu_1.txt)'),
     call('Grep', { pattern: 'e' }, 'a.rs'),
     bash('git status', filteredOutput('original="git status" actual="git status --short" lines="1/9" reduction="100%"', 'M a')),
     // Since 2026-12-01 a marker carries no `original`: the call's command stands in.
@@ -200,7 +200,7 @@ describe('bashReport', () => {
     expect(b.filteredHeads[0]![1].n).toBe(2)
     expect(b.filteredHeads[0]![1].body).toBe(26 + 9)
     expect(b.filteredHeads[0]![1].saved).toBeCloseTo(26 / 0.1 - 26 + 9 / 0.9 - 9)
-    expect(b.filteredBody).toBe(26 + 9 + 23 + 18 + 1 + 19 + 3 + 19)
+    expect(b.filteredBody).toBe(26 + 9 + 23 + 18 + 1 + 46 + 3 + 19)
     expect(b.filteredWrapped).toBeGreaterThan(b.filteredBody)
     expect(b.anomalies).toEqual({
       moreLinesThanOriginal: [{ head: 'bun test', lines: '5/4' }],

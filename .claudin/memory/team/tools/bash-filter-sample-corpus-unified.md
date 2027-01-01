@@ -2,7 +2,7 @@
 name: bash-filter-sample-corpus-unified
 description: Bash filter samples live in one dir; don't recreate the docs mirror, check what a harness loads
 type: project
-verified: 2026-12-30
+verified: 2027-01-01
 ---
 
 **Scope:** this file owns WHERE the corpus lives, why the mirror was merged and
@@ -17,12 +17,13 @@ load-bearing in both directions — which is why neither copy could just be
 deleted:
 
 - `bashFilter.test.ts` (602 assertions) and `phase12Report.test.ts` (31) read
-  `docs/discovery/bash-output-filter/validation/samples/`. That single test file
-  is gone as of 2026-09-19 — it is now the per-family `filters/*.test.ts` plus
-  `structural.test.ts`, all loading the corpus through
-  `filters/__testutils__/harness.ts`
-- `scripts/bench/tokens/measure-bash-filter-roi.test.ts` and
-  `scripts/bench/perf/bash-filter-gain.test.ts` read `__fixtures__/samples/`
+  `docs/discovery/bash-output-filter/validation/samples/`
+- the two benches of what the filters saved read `__fixtures__/samples/`
+
+All four are gone. Since 2027-01-01 two suites load it: `reductionFloors.test.ts`
+names the captures of the commands in the table of progress lines, and
+`compoundBody.test.ts` reads every file, so a new capture is checked from the
+moment it is there ([[bash-filter-only-noise]]).
 
 `phase12Report` loaded ~28 samples (shellcheck, hadolint, jj-log, prisma-*, the
 gradle/mvn/terraform sets) that existed only under `docs/`. The 21 files that
@@ -43,11 +44,5 @@ reproducible against it: 66/67 OK with `wget` now missing its own prediction
 (96% actual vs 72%). Revert `results.md` after running unless you mean to
 replace the record.
 
-Two traps when touching samples:
-
-- **Byte length is load-bearing** — see
-  [[bashfilter-fixtures-byte-length-sensitive]] before any find/replace.
-- **Pick a fixture the harness actually loads** when mutation-testing. Gutting
-  `pytest-real.txt` or `git-blame.txt` fails nothing — neither harness loads
-  them, though both appear in `FIXTURE_MAP`. 87 of the 142 are unmapped and are
-  silently listed under "Skipped (no mapping)"; the ROI table measures 55.
+**Byte length is load-bearing:** see [[bashfilter-fixtures-byte-length-sensitive]]
+before any find/replace.

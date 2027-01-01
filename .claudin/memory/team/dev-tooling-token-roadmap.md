@@ -101,10 +101,11 @@ not the body. Touches the clip-frontier cache invariant, so plan it separately.
 
 The 760-session re-measurement makes the ranking stark: **Read is 58.4% of all
 tool-result chars (19.8M) against git+gh's 5.0%** — an order of magnitude more
-than D2 was. `src/tools/GitTool/delta.ts` is now a working precedent for the
-elide-what-you-already-sent lane, including the rule that matters: fire only
-when the previous body's `tool_use_id` is absent from `getClippedIds()`, so
-nothing invisible is ever elided.
+than D2 was. The rule that matters for an elide-what-you-already-sent lane: fire
+only when the previous body is in the messages this very request sends. A
+`tool_use_id` absent from `getClippedIds()` is not enough, since a sub-agent and a
+compacted context never had it: that is how the Git tool's own delta went wrong
+before it was removed on 2027-01-01 ([[git-tool-design]]).
 
 **Re-sized 2026-08-07** (504 transcripts, 258 sessions with main-thread calls,
 2026-07-06 → 2026-08-07, 17,124 calls / 21.59M tool_result chars; method as
@@ -133,8 +134,8 @@ fires ONLY for an entry a Read wrote (`offset` set, not `isPartialView`, not
 `offset`/`limit` match and an unchanged mtime, and returns
 `{type:'file_unchanged'}`. A different range of the same file always gets its
 body, and that is exactly the 22.9% bucket.
-Constraints any delta reply must clear: gate on `getClippedIds()` like
-`GitTool/delta.ts`; `isPartialView: true` makes Write and NotebookEdit refuse,
+Constraints any delta reply must clear: the previous body is in this request's
+messages and not clipped; `isPartialView: true` makes Write and NotebookEdit refuse,
 so a delta must be modelled as a real body or it blocks them; `readFileState`
 is an LRU of 500 entries with a byte cap (`fileStateCache.ts`), so an eviction
 is indistinguishable from a first read; mtime is the only freshness signal.

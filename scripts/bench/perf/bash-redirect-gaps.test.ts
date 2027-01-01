@@ -28,10 +28,10 @@
 //     indistinguishable here from a command the mapper refused. Read a small
 //     `unclassified` bucket as noise of that kind.
 //
-// Implemented as a bun test rather than a plain script for the same reason as
-// bash-filter-gain.test.ts: bunfig.toml's `[test]` preload is what stubs the
-// modules this fork never received, and the analyzer's import chain reaches one
-// of them (`@anthropic-ai/sandbox-runtime`, via permissions/pathValidation).
+// Implemented as a bun test rather than a plain script because bunfig.toml's
+// `[test]` preload is what stubs the modules this fork never received, and the
+// analyzer's import chain reaches one of them (`@anthropic-ai/sandbox-runtime`,
+// via permissions/pathValidation).
 // `bun run` does not apply that preload and cannot load the analyzer at all.
 //
 // Default behaviour: skipped on `bun test`. Run explicitly with:

@@ -1,10 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { join, relative } from 'path'
 
-import { getSessionId, switchSession } from 'src/platform/bootstrap/state.js'
+import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
+import { getOriginalCwd, getSessionId, setOriginalCwd, switchSession } from 'src/platform/bootstrap/state.js'
 import { getClaudeTempDir, getProjectTempDir } from 'src/platform/tmpdir.js'
 import type { SessionId } from 'src/shared/types/ids.js'
 import {
@@ -51,11 +52,54 @@ describe('isScratchpadEnabled', () => {
   })
 })
 
-test('the directory is per session, under the project temp dir', () => {
-  expect(getProjectTempDir().startsWith(root)).toBe(true)
-  expect(getScratchpadDir()).toBe(
-    join(getProjectTempDir(), getSessionId(), 'scratchpad'),
-  )
+// Every command that uses the directory spells its path, and so does most of
+// what those commands print: 20,000 times in 25 days at 105 characters.
+describe('the directory is short', () => {
+  const project = (cwd: string): string => {
+    const before = getOriginalCwd()
+    setOriginalCwd(cwd)
+    try {
+      return relative(getClaudeTempDir(), getProjectTempDir())
+    } finally {
+      setOriginalCwd(before)
+    }
+  }
+
+  test('the project by its name and a hash of its path, the session by a hash of its id', () => {
+    expect(getProjectTempDir().startsWith(realpathSync(root))).toBe(true)
+    expect(project('/Users/someone/work/claudin')).toMatch(/^claudin-[0-9a-f]{6}$/)
+    expect(relative(getProjectTempDir(), getScratchpadDir())).toMatch(/^[0-9a-f]{8}$/)
+  })
+
+  // A host may pass ids that start with the time (UUIDv7).
+  test('two sessions whose ids start the same do not share it', () => {
+    const before = getSessionId()
+    const dirOf = (id: string): string => {
+      switchSession(id as SessionId)
+      return getScratchpadDir()
+    }
+    try {
+      expect(dirOf('019b7b2c-4e10-7a31-8c55-1f0e6d2b9a01')).not.toBe(dirOf('019b7b2c-ea50-7c02-9b1f-77aa01d4ce55'))
+    } finally {
+      switchSession(before)
+    }
+  })
+
+  test('two projects of one name do not share it, and one project always gets the same', () => {
+    expect(project('/a/app')).not.toBe(project('/b/app'))
+    expect(project('/a/app')).toBe(project('/a/app'))
+  })
+
+  test('a name is kept plain and bounded, whatever the directory is called', () => {
+    expect(project('/x/My App (v2)')).toMatch(/^My-App-v2-[0-9a-f]{6}$/)
+    expect(project(`/x/${'long-name-'.repeat(10)}`)).toMatch(/^[\w-]{1,24}-[0-9a-f]{6}$/)
+    expect(project('/')).toMatch(/^[\w-]+-[0-9a-f]{6}$/)
+  })
+
+  // A `rm -rf` of everything in the scratchpad must not take them.
+  test('the outputs of background tasks are not in it', () => {
+    expect(isInScratchpad(getTaskOutputPath('b1'))).toBe(false)
+  })
 })
 
 // Permission checking allowlists this directory and Write skips its read gate
@@ -126,7 +170,7 @@ describe('a session switch', () => {
   test('creates nothing with the killswitch set', () => {
     process.env[ENV] = '0'
     switchAndBack(next => {
-      expect(existsSync(join(getProjectTempDir(), next))).toBe(false)
+      expect(existsSync(join(getProjectTempDir(), next.slice(0, 8)))).toBe(false)
     })
   })
 

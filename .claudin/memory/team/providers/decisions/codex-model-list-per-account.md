@@ -4,6 +4,7 @@ description: Codex model list, windows and effort come from the account's own /c
 type: project
 scope: providers/model/codexModelCatalog
 impact: functional
+verified: 2027-01-01
 ---
 
 **Decision:** on the ChatGPT Codex backend, the account's own catalog answers everything:

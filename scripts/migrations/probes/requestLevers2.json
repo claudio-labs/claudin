@@ -229,13 +229,13 @@
     {
       "name": "one-call commit text: step 1 no longer warns about secrets",
       "source": "src/tools/BashTool/prompt.ts",
-      "find": "\\`git add .\\`; warn about any that likely hold secrets — then commit and run \\`git status\\`. That call",
-      "replace": "\\`git add .\\` — then commit and run \\`git status\\`. That call"
+      "find": "\\`git add .\\`; warn about any that likely hold secrets — then commit and run \\`git status -sb\\`. That call",
+      "replace": "\\`git add .\\` — then commit and run \\`git status -sb\\`. That call"
     },
     {
       "name": "one-call commit text: step 1 no longer runs `git status` after the commit",
       "source": "src/tools/BashTool/prompt.ts",
-      "find": "then commit and run \\`git status\\`. That call",
+      "find": "then commit and run \\`git status -sb\\`. That call",
       "replace": "then commit. That call"
     },
     {
@@ -277,8 +277,8 @@
     {
       "name": "one-call commit text: the fallback read no longer forbids `-uall`",
       "source": "src/tools/BashTool/prompt.ts",
-      "find": "read the repo first in a SINGLE ${GIT_TOOL_NAME} call: \\`git status\\` (never \\`-uall\\`),",
-      "replace": "read the repo first in a SINGLE ${GIT_TOOL_NAME} call: \\`git status\\`,"
+      "find": "read the repo first in a SINGLE ${GIT_TOOL_NAME} call: \\`git status -sb\\` (never \\`-uall\\`),",
+      "replace": "read the repo first in a SINGLE ${GIT_TOOL_NAME} call: \\`git status -sb\\`,"
     },
     {
       "name": "one-call commit text: the fallback may run more than the git steps",

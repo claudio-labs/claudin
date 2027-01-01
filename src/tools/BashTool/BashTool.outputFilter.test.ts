@@ -6,10 +6,11 @@
 // `CLAUDIN_DISABLE_BASH_OUTPUT_FILTER` kill switch, and the backgroundTaskId
 // guard.
 //
-// The outputFilter internals (pipeline stages, individual filters, markers)
-// are covered under src/tools/shared/outputFilter/Bash/ — structural.test.ts for
-// the planner/applier contract, registry.test.ts for routing, and one suite per
-// family in filters/. This suite tests only the BashTool integration boundary.
+// The outputFilter internals are covered under
+// src/tools/shared/outputFilter/Bash/ — structural.test.ts for the
+// planner/applier contract, registry.test.ts for routing, noiseOnly.test.ts for
+// what may leave a result. This suite tests only the BashTool integration
+// boundary.
 //
 // Mocking strategy — follows the project convention (no mock.module()):
 //   • Config  → saveGlobalConfig() mutates TEST_GLOBAL_CONFIG_FOR_TESTING
@@ -28,7 +29,6 @@ import { BashTool, fitOverBudgetRead } from 'src/tools/BashTool/BashTool.js'
 import { renderNotShownNote } from 'src/tools/BashTool/creditShownFiles.js'
 import {
   applyBashOutputFilter,
-  planBashFilterForExecution,
   shouldFilterOutput,
 } from 'src/tools/BashTool/runShellCommand.js'
 import type { BashToolInput } from 'src/tools/BashTool/bashSchemas.js'
@@ -50,15 +50,8 @@ function makeResult(overrides: Partial<ExecResult> = {}): ExecResult {
   }
 }
 
-/** Sample output that matches the ls-la filter (registered in Phase 6.1.2). */
-const LS_LA_SAMPLE = [
-  'total 64',
-  'drwxr-xr-x  2 root root 4096 Jan  1 00:00 .',
-  'drwxr-xr-x 19 root root 4096 Jan  1 00:00 ..',
-  '-rw-r--r--  1 root root  220 Jan  1 00:00 .bash_logout',
-  '-rw-r--r--  1 root root 3526 Jan  1 00:00 .bashrc',
-  '-rw-r--r--  1 root root  807 Jan  1 00:00 .profile',
-].join('\n') + '\n'
+/** What `npm install` prints, two lines of it progress (`progress.ts`). */
+const INSTALL = 'added 66 packages in 915ms\n\n24 packages are looking for funding\n  run `npm fund` for details\n\nfound 0 vulnerabilities\n'
 
 // ---------------------------------------------------------------------------
 // State management helpers
@@ -94,46 +87,35 @@ afterAll(() => {
 // ---------------------------------------------------------------------------
 
 describe('bash output filter — config guard', () => {
-  test('flag explicitly false → passthrough, no markers', () => {
+  test('flag explicitly false → passthrough', async () => {
     disableFilter()
 
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    await applyBashOutputFilter(result, 'npm install')
 
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
+    expect(result.stdout).toBe(INSTALL)
   })
 
-  test('config enabled + ls -la → stdout wrapped with filter markers', () => {
+  test('config enabled → progress goes, the result stays', async () => {
     enableFilter()
 
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    await applyBashOutputFilter(result, 'npm install')
 
-    expect(result.stdout).toContain('<bash-output-filtered')
-    expect(result.stdout).toContain('reduction=')
-    // Closing tag present (well-formed XML)
-    expect(result.stdout).toContain('</bash-output-filtered>')
+    expect(result.stdout).not.toContain('looking for funding')
+    expect(result.stdout).toContain('found 0 vulnerabilities')
   })
 
   // Kill switch tested via shouldFilterOutput (pure function) in Suite 3.
 
-  test('net reduction is recorded in the tokens-saved counter', () => {
-    // git-log filter caps at maxLines: 50, so a 1000-line log nets a real
-    // reduction past the marker overhead. Guards the recordBytesSaved wire in
-    // applyBashOutputFilter — remove it and this fails.
+  test('net reduction is recorded in the tokens-saved counter', async () => {
+    // Guards the recordBytesSaved wire in applyBashOutputFilter — remove it
+    // and this fails.
     enableFilter()
     resetBytesSaved()
 
-    const bigLog =
-      Array.from(
-        { length: 1000 },
-        (_, i) => `commit ${i} some message line here padding padding`,
-      ).join('\n') + '\n'
-    const result = makeResult({ stdout: bigLog })
-    applyBashOutputFilter(result, 'git log')
+    await applyBashOutputFilter(makeResult({ stdout: INSTALL }), 'npm install')
 
-    expect(result.stdout).toContain('<bash-output-filtered')
     expect(getBytesSaved()).toBeGreaterThan(0)
   })
 })
@@ -143,150 +125,54 @@ describe('bash output filter — config guard', () => {
 // ---------------------------------------------------------------------------
 
 describe('bash output filter — guard conditions', () => {
-  test('background task → stdout unchanged even when config is enabled', () => {
+  test('background task → stdout unchanged even when config is enabled', async () => {
     enableFilter()
 
     const result = makeResult({
-      stdout: LS_LA_SAMPLE,
+      stdout: INSTALL,
       backgroundTaskId: 'bg-task-123',
     })
-    applyBashOutputFilter(result, 'ls -la')
+    await applyBashOutputFilter(result, 'npm install')
 
     // backgroundTaskId guard → passthrough
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
+    expect(result.stdout).toBe(INSTALL)
   })
 
-  test('ls -la + empty stdout → returns empty string, no marker (pipeline short-circuits at line 61 of index.ts)', () => {
-    // applyBashFilterToStdout: `if (rawStdout === "") return ""` — empty output
-    // is always a passthrough regardless of which filter matched the command.
+  test('empty stdout → returns empty string, no marker', async () => {
     enableFilter()
 
     const result = makeResult({ stdout: '' })
-    applyBashOutputFilter(result, 'ls -la')
+    await applyBashOutputFilter(result, 'npm install')
 
     expect(result.stdout).toBe('')
-    expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 
-  test('command with no registered filter + empty stdout → passthrough, no crash', () => {
-    // Separate axis from above: no filter matched AND stdout is empty.
-    // Guard: !plan.filter && !plan.rewrite → return rawStdout (which is '').
+  test('semantic error verdict (even with exit code 0) skips the pipeline', async () => {
+    // call() folds interpretCommandResult.isError into the filter's isError —
+    // semantically-failed output must reach the model untouched.
+    const result = makeResult({ stdout: INSTALL, code: 0 })
+    await applyBashOutputFilter(result, 'npm install', true)
+    expect(result.stdout).toBe(INSTALL)
+  })
+
+  test('command with non-zero exit code → as printed, its progress too', async () => {
     enableFilter()
 
-    const result = makeResult({ stdout: '' })
-    applyBashOutputFilter(result, 'date')
+    const printed = `${INSTALL}npm error code E404\n`
+    const result = makeResult({ stdout: printed, code: 1 })
+    await applyBashOutputFilter(result, 'npm install')
 
-    expect(result.stdout).toBe('')
-    expect(result.stdout).not.toContain('<bash-output-filtered')
+    expect(result.stdout).toBe(printed)
   })
 
-  test('command with non-zero exit code → no filter marker (isError path in applyBashFilterToStdout)', () => {
-    // applyBashFilterToStdout skips the pipeline on errors and does not add
-    // a filter marker. With rewrite=null this is a pure passthrough.
-    enableFilter()
-
-    const stderr = 'ls: cannot access \'/nonexistent\': No such file or directory\n'
-    const result = makeResult({ stdout: stderr, code: 2 })
-    applyBashOutputFilter(result, 'ls -la /nonexistent')
-
-    // Error path: pipeline is skipped, no filter marker
-    expect(result.stdout).not.toContain('filter="ls-la"')
-    // Original error message preserved
-    expect(result.stdout).toContain('No such file or directory')
-  })
-
-  test('command with no matching filter → passthrough, no marker', () => {
+  test('command with no matching filter → passthrough, no marker', async () => {
     enableFilter()
 
     const output = 'Tue Jan  1 00:00:00 UTC 2000\n'
     const result = makeResult({ stdout: output })
-    applyBashOutputFilter(result, 'date')
+    await applyBashOutputFilter(result, 'date')
 
-    // date has no registered filter → filter=null + rewrite=null → passthrough
     expect(result.stdout).toBe(output)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
-  })
-})
-
-// ---------------------------------------------------------------------------
-// Suite 2b — pre-exec rewrite plan (planBashFilterForExecution)
-// ---------------------------------------------------------------------------
-
-describe('bash output filter — pre-exec rewrite plan', () => {
-  let savedRewriteEnabled: boolean | undefined
-
-  beforeEach(() => {
-    savedRewriteEnabled = getGlobalConfig().bashOutputFilterRewriteEnabled
-    enableFilter()
-  })
-
-  afterEach(() => {
-    saveGlobalConfig(c => ({
-      ...c,
-      bashOutputFilterRewriteEnabled: savedRewriteEnabled,
-    }))
-  })
-
-  test('foreground git log → plan rewrites to --oneline (the command that will execute)', () => {
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log --oneline')
-    expect(plan.rewrite).toEqual({ from: 'git log', to: 'git log --oneline' })
-  })
-
-  test('run_in_background → no rewrite (output goes to disk, keep the asked-for command)', () => {
-    const plan = planBashFilterForExecution({
-      command: 'git log',
-      run_in_background: true,
-    } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log')
-    expect(plan.rewrite).toBeNull()
-  })
-
-  test('bashOutputFilterRewriteEnabled: false → filter kept, rewrite suppressed', () => {
-    saveGlobalConfig(c => ({ ...c, bashOutputFilterRewriteEnabled: false }))
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log')
-    expect(plan.rewrite).toBeNull()
-    expect(plan.filter?.name).toBe('git-log')
-  })
-
-  test('master flag off → no rewrite either (never execute a command the filter will not annotate)', () => {
-    disableFilter()
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.effectiveCommand).toBe('git log')
-    expect(plan.rewrite).toBeNull()
-  })
-
-  test('applyBashOutputFilter without a plan never emits a rewrite marker', () => {
-    // Legacy/no-plan callers did not execute a rewritten command — the marker
-    // must not claim one. `git log` would plan a rewrite if allowed.
-    const result = makeResult({ stdout: 'commit abc123\nAuthor: x\n\n    msg\n' })
-    applyBashOutputFilter(result, 'git log')
-    expect(result.stdout).not.toContain('<bash-output-rewritten')
-    expect(result.stdout).not.toContain('actual=')
-  })
-
-  test('backgrounded run with an executed rewrite → disclosure note, no markers', () => {
-    // The background guard skips filtering (output goes to disk), but the
-    // rewritten command IS what's running — the model must learn that before
-    // it reads the task output file.
-    const plan = planBashFilterForExecution({ command: 'git log' } as BashToolInput)
-    expect(plan.rewrite).not.toBeNull()
-    const result = makeResult({ stdout: 'partial output', backgroundTaskId: 'bg-99' })
-    applyBashOutputFilter(result, 'git log', plan)
-    expect(result.stdout).toContain('partial output')
-    expect(result.stdout).toContain('running: git log --oneline')
-    expect(result.stdout).not.toContain('<bash-output-')
-  })
-
-  test('semantic error verdict (even with exit code 0) skips the pipeline', () => {
-    // call() folds interpretCommandResult.isError into the filter's isError —
-    // semantically-failed output must reach the model untouched.
-    const result = makeResult({ stdout: LS_LA_SAMPLE, code: 0 })
-    applyBashOutputFilter(result, 'ls -la', undefined, true)
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 })
 
@@ -331,24 +217,19 @@ describe('bash output filter — regression (filter off)', () => {
   // Filter is now default-on; explicitly disable for these passthrough tests.
   beforeEach(() => disableFilter())
 
-  test('ls -la with config off → raw output preserved exactly, no markers', () => {
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    applyBashOutputFilter(result, 'ls -la')
+  test('npm install with config off → raw output preserved exactly, no markers', async () => {
+    const result = makeResult({ stdout: INSTALL })
+    await applyBashOutputFilter(result, 'npm install')
 
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
-    // Spot-check raw content is intact
-    expect(result.stdout).toContain('total 64')
-    expect(result.stdout).toContain('drwxr-xr-x')
+    expect(result.stdout).toBe(INSTALL)
   })
 
-  test('echo output with config off → output unchanged', () => {
+  test('echo output with config off → output unchanged', async () => {
     const sentinel = `sentinel-${Date.now()}`
     const result = makeResult({ stdout: `${sentinel}\n` })
-    applyBashOutputFilter(result, `echo ${sentinel}`)
+    await applyBashOutputFilter(result, `echo ${sentinel}`)
 
     expect(result.stdout).toContain(sentinel)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 })
 
@@ -357,73 +238,33 @@ describe('bash output filter — regression (filter off)', () => {
 // ---------------------------------------------------------------------------
 
 describe('bash output filter — integration smoke', () => {
-  test('ps aux output with filter enabled → wrapped with markers, not empty', () => {
+  test('applyBashOutputFilter returns the same result object (mutates in place)', async () => {
     enableFilter()
 
-    // A realistic listing, not four rows. The marker is only emitted when it
-    // costs less than the filter saved, and `ps-aux` saves by stripping kthread
-    // rows and capping at 50 lines — so the fixture needs enough of both for the
-    // wrapper to pay for itself, or this asserts on the suppression path.
-    const psOutput =
-      [
-        'USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND',
-        'root           1  0.0  0.0 168928 11452 ?        Ss   00:00   0:01 /sbin/init',
-        'user        1234  0.1  0.5 123456  5678 pts/0    S+   00:01   0:00 bash',
-        ...Array.from(
-          { length: 20 },
-          (_, i) =>
-            `root      ${100 + i}  0.0  0.0      0     0 ?        S    00:00   0:00 [kworker/${i}:0H-events]`,
-        ),
-        ...Array.from(
-          { length: 60 },
-          (_, i) =>
-            `user   ${2000 + i}  0.0  0.3 987654  4321 ?        Sl   00:0${i % 10}   0:00 /usr/lib/some/long/path/worker-${i} --flag`,
-        ),
-      ].join('\n') + '\n'
-
-    const result = makeResult({ stdout: psOutput })
-    applyBashOutputFilter(result, 'ps aux')
-
-    expect(result.stdout).toContain('<bash-output-filtered')
-    expect(result.stdout).toContain('</bash-output-filtered>')
-    // Should not be empty inside the marker
-    const lines = result.stdout.split('\n').filter(Boolean)
-    expect(lines.length).toBeGreaterThan(1)
-  })
-
-  test('applyBashOutputFilter returns the same result object (mutates in place)', () => {
-    enableFilter()
-
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    const returned = applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    const returned = await applyBashOutputFilter(result, 'npm install')
 
     // Must return the same reference (not a copy)
     expect(returned).toBe(result)
   })
 
-  test('python3 --version (no registered filter) with filter enabled → passthrough, no crash', () => {
+  test('python3 --version with filter enabled → passthrough, no crash', async () => {
     enableFilter()
 
     const output = 'Python 3.11.0\n'
     const result = makeResult({ stdout: output })
-    applyBashOutputFilter(result, 'python3 --version')
+    await applyBashOutputFilter(result, 'python3 --version')
 
-    // No filter registered for python3 → pure passthrough
     expect(result.stdout).toBe(output)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 })
 
 // ---------------------------------------------------------------------------
-// Suite 5 — the double-processing guard
+// Suite 5 — what went through the filter already, and what it cuts
 // ---------------------------------------------------------------------------
-//
-// Verifies that bash output already wrapped in <bash-output-filtered> markers
-// is NOT re-processed by the bash filter pipeline. The filter pipeline must
-// short-circuit on already-filtered input to prevent double-wrapping.
 
-describe('bash output filter — the double-processing guard', () => {
-  test('already-filtered output is not re-wrapped when passed through the pipeline again', () => {
+describe('bash output filter — the double-processing guard and the cut', () => {
+  test('already-filtered output is not re-wrapped when passed through the pipeline again', async () => {
     enableFilter()
 
     // Simulate output that already went through the filter (e.g. from a
@@ -436,17 +277,16 @@ describe('bash output filter — the double-processing guard', () => {
     ].join('\n') + '\n'
 
     const result = makeResult({ stdout: preFiltered })
-    applyBashOutputFilter(result, 'ls -la')
+    await applyBashOutputFilter(result, 'npm install')
 
     // Must NOT contain a nested <bash-output-filtered inside the outer one
     const markerCount = (result.stdout.match(/<bash-output-filtered/g) ?? []).length
     expect(markerCount).toBe(1)
   })
 
-  test('the filter reduces a long listing and says so', () => {
+  test('a long listing is cut, and the cut names the file with all of it', async () => {
     enableFilter()
 
-    // ls-like output long enough for its spec to reduce.
     const lines = Array.from(
       { length: 300 },
       (_, i) => `-rw-r--r--  1 user group ${1000 + i} Jan  1 00:00 file-${i.toString().padStart(4, '0')}.ts`,
@@ -454,17 +294,25 @@ describe('bash output filter — the double-processing guard', () => {
     const bigLsOutput = ['total 300', ...lines].join('\n') + '\n'
 
     const result = makeResult({ stdout: bigLsOutput })
-    applyBashOutputFilter(result, 'ls -la')
+    await applyBashOutputFilter(result, 'ls -la', undefined, 'toolu_cut')
 
-    // Filter should have applied (markers present)
-    expect(result.stdout).toContain('<bash-output-filtered')
-    expect(result.stdout).toContain('</bash-output-filtered>')
-
-    // Filtered output must be strictly smaller than the original
+    const [, path] = /^…\d+ lines omitted… \(all 301 in (\/\S+toolu_cut\S*)\)$/m.exec(result.stdout)!
+    expect(readFileSync(path!, 'utf8')).toBe(bigLsOutput)
     expect(result.stdout.length).toBeLessThan(bigLsOutput.length)
   })
 
-  test('filter off → full output reaches downstream unchanged', () => {
+  test('an output the shell saved itself is not saved again: memory holds only its start', async () => {
+    enableFilter()
+
+    const start = Array.from({ length: 600 }, (_, i) => `row ${i} of an output the shell sent to disk`).join('\n')
+    const result = makeResult({ stdout: start, outputFilePath: '/tmp/spilled.output' })
+    await applyBashOutputFilter(result, './report.sh', undefined, 'toolu_spilled')
+
+    expect(result.stdout).toContain('lines omitted…')
+    expect(result.stdout).not.toContain('toolu_spilled')
+  })
+
+  test('filter off → full output reaches downstream unchanged', async () => {
     disableFilter()
 
     const lines = Array.from(
@@ -474,11 +322,10 @@ describe('bash output filter — the double-processing guard', () => {
     const raw = ['total 50', ...lines].join('\n') + '\n'
 
     const result = makeResult({ stdout: raw })
-    applyBashOutputFilter(result, 'ls -la')
+    await applyBashOutputFilter(result, 'npm install')
 
     // No filtering applied — downstream sees the original content
     expect(result.stdout).toBe(raw)
-    expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 })
 
@@ -487,48 +334,48 @@ describe('bash output filter — the double-processing guard', () => {
 // ---------------------------------------------------------------------------
 
 describe('bash output filter — catch path (fail-open)', () => {
-  // applyBashOutputFilter wraps planBashFilter + applyBashFilterToStdout in a
-  // try/catch. Both functions internally use safeApply, so the catch in
-  // applyBashOutputFilter is currently unreachable without mocking internals.
+  // applyBashOutputFilter wraps filterBashOutput in a try/catch, and that
+  // function uses safeApply, so the catch is currently unreachable without
+  // mocking internals.
   //
   // This suite tests the observable guarantee: `result.stdout` is always
   // returned unchanged when the filter pipeline is a no-op — verifying that
   // the fail-open contract holds end-to-end across all code paths.
   //
   // If the catch ever becomes reachable (e.g. safeApply removed from
-  // planBashFilter), the integration tests in Suite 1 would catch the
+  // filterBashOutput), the integration tests in Suite 1 would catch the
   // regression. A direct unit test requires mock.module which this file
   // deliberately avoids to keep test isolation simple.
 
-  test('result.stderr is never mutated regardless of filter path', () => {
+  test('result.stderr is never mutated regardless of filter path', async () => {
     enableFilter()
 
     const originalStderr = 'some error on stderr\n'
-    const result = makeResult({ stdout: LS_LA_SAMPLE, stderr: originalStderr })
-    applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL, stderr: originalStderr })
+    await applyBashOutputFilter(result, 'npm install')
 
     // filter only touches stdout — stderr must be preserved exactly
     expect(result.stderr).toBe(originalStderr)
   })
 
-  test('result object identity preserved — always returns same reference', () => {
+  test('result object identity preserved — always returns same reference', async () => {
     // Verifies fail-open contract: every code path (guard passthrough, filter
     // applied, catch) returns the original result object, never a copy.
     enableFilter()
 
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    const returned = applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    const returned = await applyBashOutputFilter(result, 'npm install')
     expect(returned).toBe(result)
 
     // Also verify for the guard passthrough path (backgroundTaskId set)
-    const result2 = makeResult({ stdout: LS_LA_SAMPLE, backgroundTaskId: 'bg-1' })
-    const returned2 = applyBashOutputFilter(result2, 'ls -la')
+    const result2 = makeResult({ stdout: INSTALL, backgroundTaskId: 'bg-1' })
+    const returned2 = await applyBashOutputFilter(result2, 'npm install')
     expect(returned2).toBe(result2)
 
     // And for the config-off path (no filter applied)
     disableFilter()
-    const result3 = makeResult({ stdout: LS_LA_SAMPLE })
-    const returned3 = applyBashOutputFilter(result3, 'ls -la')
+    const result3 = makeResult({ stdout: INSTALL })
+    const returned3 = await applyBashOutputFilter(result3, 'npm install')
     expect(returned3).toBe(result3)
   })
 })
@@ -597,7 +444,7 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
   test('the whole files that fit, the spill dropped, and no preview of a saved file', async () => {
     enableFilter()
     expect(printed.length).toBeGreaterThan(55_000)
-    const plan = on.planBashFilter(LOOP, { allowRewrite: false })
+    const plan = LOOP
     const fit = (await fitOverBudgetRead(spilled(), plan, dir, on.overBudgetFileRead))!
     expect(fit).not.toBeNull()
     expect(fit.result.outputFilePath).toBeUndefined()
@@ -606,8 +453,8 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
     expect(printed.startsWith(fit.result.stdout)).toBe(true)
     expect(fit.fitted.notShown.length).toBeGreaterThan(0)
 
-    // Mapped as BashTool maps it once the filter has run: the files in the
-    // read wrapper, the line naming the rest, and nothing persisted.
+    // Mapped as BashTool maps it once the filter has run: the files, the line
+    // naming the rest, and nothing persisted.
     const content = String(
       BashTool.mapToolResultToToolResultBlockParam(
         {
@@ -619,9 +466,9 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
         'toolu_fit',
       ).content,
     )
-    expect(content).toStartWith('<bash-output-read>=== dump/f00.ts\n')
+    expect(content).toStartWith('=== dump/f00.ts\n')
     expect(content).toContain(
-      `</bash-output-read>\nNot shown — over the 28k a Bash result shows whole: ${fit.fitted.notShown.join(', ')}. cat them in another call, or Read them.`,
+      `'\nNot shown — over the 28k a Bash result shows whole: ${fit.fitted.notShown.join(', ')}. cat them in another call, or Read them.`,
     )
     expect(content).not.toContain('<persisted-output>')
     expect(content.length).toBeLessThan(30_000)
@@ -630,18 +477,18 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
   test('a read with a listing segment keeps today: nothing fitted', async () => {
     enableFilter()
     const command = `ls dump; ${LOOP}`
-    const plan = on.planBashFilter(command, { allowRewrite: false })
+    const plan = command
     expect(await fitOverBudgetRead(spilled(), plan, dir, on.overBudgetFileRead)).toBeNull()
   })
 
   test('with the flag off, nothing fitted', async () => {
     enableFilter()
-    const plan = off.planBashFilter(LOOP, { allowRewrite: false })
+    const plan = LOOP
     expect(await fitOverBudgetRead(spilled(), plan, dir, off.overBudgetFileRead)).toBeNull()
   })
 
   test('where the filter does not run, nor an interrupted run: nothing fitted', async () => {
-    const plan = on.planBashFilter(LOOP, { allowRewrite: false })
+    const plan = LOOP
     enableFilter()
     expect(
       await fitOverBudgetRead({ ...spilled(), interrupted: true }, plan, dir, on.overBudgetFileRead),
@@ -810,9 +657,9 @@ describe('call() with both flags on — what reaches the result', () => {
     expect(page).toBe(file.slice(0, shown).join('\n'))
   })
 
-  test('a read that fits: its bytes in the read wrapper, its files counted as read, and the result says so', () => {
+  test('a read that fits: its bytes, its files counted as read, and the result says so', () => {
     const data = fits.data!
-    expect(data.stdout).toBe(`<bash-output-read>${A}${B}</bash-output-read>`)
+    expect(data.stdout).toBe(`${A}${B}`.trimEnd())
     expect(data.creditedFiles).toEqual([join(dir, 'a.ts'), join(dir, 'b.ts')])
     expect(data.readNote).toBe(`(2 ${COUNT_AS_READ}`)
     // Registered in the call's read state too (an LRU, most recent first).
@@ -822,8 +669,8 @@ describe('call() with both flags on — what reaches the result', () => {
   test('a read past 28k: the whole files that fit, the rest named once, then the credit line', () => {
     const data = overBudget.data!
     expect(data.persistedOutputPath).toBeUndefined()
-    expect(data.stdout).toStartWith('<bash-output-read>=== dump/f00.ts\n')
-    expect(data.stdout).toEndWith("_79 = 'xxxxxxxxxxxx'\n</bash-output-read>")
+    expect(data.stdout).toStartWith('=== dump/f00.ts\n')
+    expect(data.stdout).toEndWith("_79 = 'xxxxxxxxxxxx'")
     const shown = data.creditedFiles?.length ?? 0
     expect(shown).toBeGreaterThan(5)
     expect(data.creditedFiles).toEqual(Array.from({ length: shown }, (_, i) => join(dir, dumpName(i))))
@@ -857,7 +704,7 @@ describe('call() with both flags on — what reaches the result', () => {
   // not twice.
   test('a read after a cd: its files found from where the command started, and named from there', () => {
     const data = afterCd.data!
-    expect(data.stdout).toBe(`<bash-output-read>${SUB_A}${ONE_LINE}</bash-output-read>`)
+    expect(data.stdout).toBe(`${SUB_A}${ONE_LINE}`.trimEnd())
     expect(data.creditedFiles).toEqual([join(dir, 'sub', 'a.ts')])
     expect(data.readNote).toBe(
       '(1 file printed whole — it counts as read: Edit, Patch and Write accept it without a Read.) ' +
@@ -869,7 +716,7 @@ describe('call() with both flags on — what reaches the result', () => {
   test('a read past 28k after a cd: fitted to the whole files, the rest named from where it started', () => {
     const data = overBudgetAfterCd.data!
     expect(data.persistedOutputPath).toBeUndefined()
-    expect(data.stdout).toStartWith('<bash-output-read>=== f00.ts\n')
+    expect(data.stdout).toStartWith('=== f00.ts\n')
     const shown = data.creditedFiles?.length ?? 0
     expect(shown).toBeGreaterThan(5)
     expect(data.creditedFiles).toEqual(Array.from({ length: shown }, (_, i) => join(dir, dumpName(i))))

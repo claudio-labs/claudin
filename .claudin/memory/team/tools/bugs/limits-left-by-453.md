@@ -30,7 +30,8 @@ any error that is no `ShellError`, the same value as for a command interrupted o
 **Repro:** 1: a Patch of two files where the lines of the second are not in it. 2: an edit with a `then` after the current
 and the original working directory are both gone.
 
-**Status:** open, 2026-12-31, listed in the text of #453, which was not merged yet when this was written.
+**Status:** open, 2026-12-31, listed in the text of #453 (merged 2027-01-01).
 
 **Why not fixed:** 1 was there before. 2 is rare. 3 was offered to the user, with no answer. 4 has nothing to read it from.
-5 was measured on the built app before the review fixes, on a busy machine, and not again.
+5 was measured on the built app before the review fixes, on a busy machine, and not again. Drawn under `bun test`, 600
+such calls cost less than on `main` (about 4 s of CPU against 7 to 8), so only the built app shows it.

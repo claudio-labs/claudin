@@ -37,7 +37,7 @@ export function collapseIdenticalRuns(lines: string[]): string[] {
 // catch progress bars / percentage dumps / tick counters.
 const DIGIT_TEMPLATE_MIN_RUN = 5;
 
-export function collapseDigitTemplates(lines: string[]): string[] {
+export function collapseDigitTemplates(lines: string[], minRun = DIGIT_TEMPLATE_MIN_RUN): string[] {
   if (lines.length === 0) return lines;
   const out: string[] = [];
   let template: string | null = null;
@@ -45,7 +45,7 @@ export function collapseDigitTemplates(lines: string[]): string[] {
   let runCount = 0;
 
   const emitRun = (endExclusive: number) => {
-    if (runCount >= DIGIT_TEMPLATE_MIN_RUN) {
+    if (runCount >= minRun) {
       // One sample line + count marker.
       out.push(`${lines[runStart] ?? ""} (${runCount} updates)`);
     } else {

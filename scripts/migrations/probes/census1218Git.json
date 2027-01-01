@@ -11,7 +11,6 @@
     "src/tools/GitTool/prompt.test.ts",
     "src/tools/GitTool/batch.test.ts",
     "src/tools/GitTool/full.test.ts",
-    "src/tools/GitTool/delta.test.ts",
     "src/tools/GitTool/watch.test.ts",
     "src/tools/GitTool/permissions.test.ts",
     "src/tools/BashTool/commandSemantics.census1218.test.ts",
@@ -300,14 +299,8 @@
     {
       "name": "a raw pipeline goes through the budget",
       "source": "src/tools/GitTool/run.ts",
-      "find": "              full || raw ? filtered : budgetFilteredOutput(command, filtered),",
-      "replace": "              full ? filtered : budgetFilteredOutput(command, filtered),"
-    },
-    {
-      "name": "a raw pipeline is delta-elided like a plain read",
-      "source": "src/tools/GitTool/run.ts",
-      "find": "              { full: full || raw, toolUseId: opts.toolUseId, cwd: opts.cwd },",
-      "replace": "              { full, toolUseId: opts.toolUseId, cwd: opts.cwd },"
+      "find": "answer !== null || full || raw\n",
+      "replace": "answer !== null || full\n"
     },
     {
       "name": "a batch stopped by an answer says the answer failed",

@@ -60,6 +60,7 @@ import { basename, dirname, isAbsolute, resolve, sep } from 'path'
 import { isDirAnchoredGlob, splitGlobInput } from 'src/tools/GrepTool/globAnchor.js'
 import {
   contentText,
+  linesOfCut,
   pad,
   padLeft,
   pct,
@@ -334,13 +335,19 @@ export function bashReport(calls: Call[]) {
     const compound = SHAPE_RE.test(stripLeadingCd(command.trim()))
     const text = c.text
     const fm = FILTERED_TAG_RE.exec(text)
-    if (fm) {
+    // Since 2027-01-01 a result the filter cut has no tag: its first marker says how many lines there were.
+    const untagged = fm ? null : linesOfCut(text)
+    if (fm || untagged) {
       filtered++
       const attrs = new Map<string, string>()
-      for (const m of fm[1]!.matchAll(ATTR_RE)) attrs.set(m[1]!, m[2]!)
+      for (const m of (fm?.[1] ?? '').matchAll(ATTR_RE)) attrs.set(m[1]!, m[2]!)
+      if (untagged) {
+        attrs.set('lines', `${untagged.kept}/${untagged.total}`)
+        attrs.set('reduction', `${Math.round(100 * (1 - untagged.kept / untagged.total))}%`)
+      }
       // `original` left the marker on 2026-12-01; the call's own command is the same string.
       if (attrs.get('actual')) bump(rewrites, `${attrs.get('original') ?? command} → ${attrs.get('actual')}`)
-      const body = fm[2]!
+      const body = fm?.[2] ?? text
       const reduction = Number((attrs.get('reduction') ?? '0').replace('%', ''))
       const lines = attrs.get('lines') ?? ''
       const [bodyLines, origLines] = lines.split('/').map(Number)

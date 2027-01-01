@@ -372,15 +372,10 @@ async function credit(shown: Shown, instance: Credit = on): Promise<readonly str
   return (await creditWithNote(shown, instance)).credited
 }
 
-/** The wrapper the pass-through puts on a read it left whole. */
+/** The tag a filter of the user's puts on what it left, here all of it. */
 function wrappedWhole(body: string): string {
   const lines = body.split('\n').length
   return `<bash-output-filtered original="" lines="${lines}/${lines}" reduction="0%">${body}</bash-output-filtered>`
-}
-
-/** The wrapper the pass-through puts on a read it left whole, since it has one of its own. */
-function readWrapped(body: string): string {
-  return `<bash-output-read>${body}</bash-output-read>`
 }
 
 const COUNT_AS_READ =
@@ -433,7 +428,7 @@ describe('a complete read credits every file it printed', () => {
     ])
   })
 
-  test('a whole read inside the pass-through wrapper credits', async () => {
+  test('a whole read inside the tag of a user filter credits', async () => {
     const shown = ran('for f in src/*.ts; do echo "=== $f"; cat $f; done')
     expect(
       await credit({ ...shown, stdout: wrappedWhole(shown.stdout) }),
@@ -454,6 +449,16 @@ describe('a complete read credits every file it printed', () => {
     }
   })
 
+  // Bash drops the first blank lines of any other output, and never a file's.
+  test('a file that starts with a blank line credits', async () => {
+    writeFixture(at('leading-blank.md'), '\n\n# notes\n- one\n')
+    try {
+      expect(await credit(ran('cat leading-blank.md README.md'))).toEqual([at('leading-blank.md'), at('README.md')])
+    } finally {
+      rmSync(at('leading-blank.md'))
+    }
+  })
+
   test('an absolute path inside the project credits', async () => {
     expect(await credit(ran(`cat ${at('README.md')}`))).toEqual([at('README.md')])
   })
@@ -463,10 +468,10 @@ describe('a complete read credits every file it printed', () => {
     expect(cache.size).toBe(0)
   })
 
-  test('a whole read inside the read wrapper credits, from 8k up as below it', async () => {
+  test('a whole read credits from 8k up as below it', async () => {
     const shown = ran(DUMP_LOOP.replace('dump/*.ts', [0, 1, 2, 3].map(dumpName).join(' ')))
     expect(shown.stdout.length).toBeGreaterThan(8_000)
-    expect(await credit({ ...shown, stdout: readWrapped(`${shown.stdout}\n`) })).toEqual(
+    expect(await credit({ ...shown, stdout: `${shown.stdout}\n` })).toEqual(
       [0, 1, 2, 3].map(i => at(dumpName(i))),
     )
   })
@@ -653,11 +658,11 @@ describe('what the model did not receive is never credited', () => {
   })
 
   // Over the 30k BashTool's result is persisted at, the model gets a page of a
-  // saved file, whatever wrapper the output wears.
-  test('a wrapped result over the 30k the harness persists at', async () => {
+  // saved file.
+  test('a result over the 30k the harness persists at', async () => {
     const files = Array.from({ length: 11 }, (_, i) => dumpName(i))
     const shown = ran(DUMP_LOOP.replace('dump/*.ts', files.join(' ')))
-    const stdout = readWrapped(`${shown.stdout}\n`)
+    const stdout = `${shown.stdout}\n`
     expect(stdout.length).toBeGreaterThan(30_000)
     expect(await creditWithNote({ ...shown, stdout })).toEqual({ credited: [], note: null })
     expect(cache.size).toBe(0)
@@ -978,7 +983,7 @@ describe('a head or tail credits a file it printed whole', () => {
         'cat -n src/types.ts; head -c 1500 data/catalog.json; echo; cat data/carts/basic-us.json; for f in test/*.ts; do echo "=== $f"; cat -n $f; done',
       )
       // What the pass-through hands the model for it now that it is a pure read.
-      expect(await creditWithNote({ ...shown, stdout: readWrapped(`${shown.stdout}\n`) })).toEqual({
+      expect(await creditWithNote({ ...shown, stdout: `${shown.stdout}\n` })).toEqual({
         credited: [
           at('src/types.ts'),
           at('data/carts/basic-us.json'),
@@ -1125,7 +1130,7 @@ describe('fitWholeFiles — a read too long to show whole', () => {
     const fitted = (await on.fitWholeFiles(shown.stdout, DUMP_READS, dir, BUDGET))!
     const result = await creditWithNote({
       ...shown,
-      stdout: readWrapped(fitted.shown),
+      stdout: fitted.shown,
       notShown: fitted.notShown,
     })
     const shownFiles = DUMP_FILES - fitted.notShown.length

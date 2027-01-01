@@ -56,7 +56,7 @@ import {
   cdTarget,
   expandHomeTilde,
   isRevisionFileShow,
-  isScopedGitDiff,
+  isGitDiff,
   type ReadWord,
   sedPrintOf,
   wordsOf,
@@ -284,8 +284,8 @@ function isBoundedFeed(words: readonly ReadWord[]): boolean {
   const [head] = words;
   if (!head) return false;
   if (FILE_PRINTERS.has(head.text) || SEARCHERS.has(head.text) || RANGE_PRINTERS.has(head.text)) return true;
-  // A file as it was (`git show <rev>:<path>`), or a diff of named files.
-  return isRevisionFileShow(words) || isScopedGitDiff(words);
+  // A file as it was (`git show <rev>:<path>`), or a diff.
+  return isRevisionFileShow(words) || isGitDiff(words);
 }
 
 /** Whether a stage after the bound prints no more lines than it reads, all of them from stdin. */
@@ -312,10 +312,10 @@ function isStdinByteCap(args: readonly ReadWord[]): boolean {
 }
 
 /**
- * What a command shows: a file's own text somewhere in it, matches alone, or
- * neither (glue).
+ * What a command shows: a file's own text somewhere in it, a diff, matches
+ * alone, or none of these (glue).
  */
-export type Shown = "files" | "matches" | "glue";
+export type Shown = "files" | "diff" | "matches" | "glue";
 
 /**
  * The lines one pipeline prints and what they are, or null when it has
@@ -323,8 +323,9 @@ export type Shown = "files" | "matches" | "glue";
  * past the head, over stdin, fed only by what `isBoundedFeed` accepts. Every
  * stage after it must be a line filter.
  *
- * `matches` when nothing but searches feeds the bound: `grep -n X src | head
- * -40` prints matches, and `grep X a | cat b | head -40` prints b.
+ * `diff` when a diff opens it. `matches` when nothing but searches feeds the
+ * bound: `grep -n X src | head -40` prints matches, and `grep X a | cat b |
+ * head -40` prints b.
  */
 export function pipelineBound(
   stages: readonly (readonly ReadWord[])[],
@@ -344,6 +345,7 @@ export function pipelineBound(
   if (at === 0 ? bound.files.length === 0 : bound.files.length > 0) return null;
   if (!stages.slice(0, at).every(isBoundedFeed)) return null;
   if (!stages.slice(at + 1).every(isLineFilter)) return null;
+  if (isGitDiff(stages[0]!)) return { lines: bound.lines, shows: "diff" };
   const onlyMatches = isNumberedSearch(stages[0]!) && stages.slice(1, at).every(isSearch);
   return { lines: bound.lines, shows: onlyMatches ? "matches" : "files" };
 }

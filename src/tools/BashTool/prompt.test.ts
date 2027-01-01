@@ -119,9 +119,9 @@ const GIT_PROTOCOL_RULES: ReadonlyArray<{
     rule: 'read in one Git call, then stage + commit + status in one more',
     says: [
       `SINGLE ${GIT_TOOL_NAME} call`,
-      '`git status` (never `-uall`',
+      '`git status -sb` (never `-uall`',
       '`git diff`',
-      '`git log`',
+      '`git log --oneline -10`',
       /(?:Don't run anything|Run nothing) beyond/,
       `one more ${GIT_TOOL_NAME} call`,
       /nothing to commit[^.]*empty/i,
@@ -256,7 +256,7 @@ describe('getBashGitInstructionsBody', () => {
   // back to that read whenever those cannot carry it.
   it('CLAUDIN_ONE_CALL_COMMIT=1 names what the one call leans on, and when to read first', () => {
     for (const phrase of [
-      'then commit and run `git status`. That call can share the response with your last edit or check',
+      'then commit and run `git status -sb`. That call can share the response with your last edit or check',
       'Match the style of the recent commits in your context, in a 1-2 sentence message saying why, not what.',
       `a tree you are unsure of, or no recent commits in your context — read the repo first in a SINGLE ${GIT_TOOL_NAME} call`,
     ]) {

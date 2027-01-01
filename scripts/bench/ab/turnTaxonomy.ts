@@ -40,8 +40,8 @@
  *                       same-response guard's refusals
  *   commitAfterFailure  git commits that ran after an earlier call of the same
  *                       response failed: an error result, a nonzero exitCode
- *                       from RunTests/Typecheck/Build, a stripped `| tail`'s
- *                       `exit="N"` marker, or failing tests in the output
+ *                       from RunTests/Typecheck/Build, a failure a pipe hid
+ *                       (`HIDDEN_EXIT_RE`), or failing tests in the output
  *   gitOnlyCalls        the commit protocol's own requests: responses whose
  *                       every call is git — the Git tool, or a Bash whose
  *                       every command is git or a head/tail its output is
@@ -1265,10 +1265,10 @@ function knownPattern(pat: string, corpus: string): boolean {
 
 const RETRY_HEAD_RE = /^(bun (test|run|x)|tsc|bunx|npx|git (add|commit|stash|checkout))$/
 const TSC_RETRY_HEAD_RE = /^(tsc|bunx|npx|bun x)$/
-const CUT_OUTPUT_RE = /bash-output-filtered|tool-result-summary|characters truncated/
+const CUT_OUTPUT_RE = /bash-output-filtered|tool-result-summary|characters truncated|^…\d+ lines omitted…/m
 const NOW_READ_RE = /now count as read/
 /** A Bash result cut by the floor cap or by the tool-result summarizer. */
-const FILTERED_RE = /<bash-output-filtered|<tool-result-summary/
+const FILTERED_RE = /<bash-output-filtered|<tool-result-summary|^…\d+ lines omitted…/m
 
 /**
  * Every request of a session with its label, levers and notes. `fixtureDir`
@@ -1521,8 +1521,11 @@ const GIT_READ_SUBS = new Set(['status', 'diff', 'log', 'show'])
 const SKIPPED_RE = /^<tool_use_error>Skipped:/
 /** A call the harness refused before it ran: skipped, blocked, invalid input. */
 const REFUSED_RE = /^<tool_use_error>/
-/** The Bash filter's marker, disclosing the real status of a base whose `| tail` it stripped (`outputFilter/Bash/markers.ts`). */
-const STRIPPED_EXIT_RE = /^<bash-output-(?:filtered|rewritten)\b[^>]*\sexit="[1-9]\d*"/
+/**
+ * What a Bash result says of a failure the pipe hid: its own line (`shellToolResultMappers.ts`) or, until
+ * 2027-01-01, the `exit=` the filter's marker had for a `| tail` it stripped.
+ */
+const HIDDEN_EXIT_RE = /^<bash-output-(?:filtered|rewritten)\b[^>]*\sexit="[1-9]\d*"|^Exit code [1-9]\d* from `[^`\n]+`, behind the pipe\.$/m
 const TEST_PATH_RE = /(^|\/)(__tests__|tests?|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/
 const SOURCE_PATH_RE = /\.[cm]?[jt]sx?$/
 const DOC_PATH_RE = /\.(md|mdx|markdown|rst)$/i
@@ -1580,7 +1583,7 @@ function callFailed(u: ToolUse, t: ToolInfo, revertCheck: boolean): boolean {
   if (CHECK_TOOLS.has(u.name) && isRec(s) && typeof s.exitCode === 'number' && s.exitCode !== 0) return true
   // The request's flag already covers a Bash revert check: it starts as "any tool is one".
   if (revertCheck) return false
-  return (u.name === 'Bash' && STRIPPED_EXIT_RE.test(u.result)) || testFailed(u, t)
+  return (u.name === 'Bash' && HIDDEN_EXIT_RE.test(u.result)) || testFailed(u, t)
 }
 
 /** The mechanism metrics of one request. */

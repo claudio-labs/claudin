@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { randomUUID } from 'crypto'
 import { existsSync, rmSync } from 'fs'
-import { join } from 'path'
+import { basename } from 'path'
 
 // MACRO is replaced at build time by Bun.define but not in test mode.
 ;(globalThis as Record<string, unknown>).MACRO = {
@@ -14,7 +14,6 @@ import { join } from 'path'
 }
 
 import { getSessionId, switchSession } from 'src/platform/bootstrap/state.js'
-import { getProjectTempDir } from 'src/platform/tmpdir.js'
 import type { SessionId } from 'src/shared/types/ids.js'
 import { getScratchpadDir } from 'src/agent/scratchpad.js'
 import {
@@ -25,10 +24,11 @@ import {
 } from 'src/agent/prompts/prompts.js'
 import { clearSystemPromptSections } from 'src/agent/prompts/systemPromptSections.js'
 
-// The session id may appear in exactly one system prompt element, the one
-// after SYSTEM_PROMPT_SESSION_MARKER: splitSysPromptPrefix sends that one
-// uncached and last, and everything else must render the same bytes in the
-// next session so its cache breakpoint is read back instead of rewritten.
+// What is the session's own, its id or the name its scratchpad has for it, may
+// appear in exactly one system prompt element, the one after
+// SYSTEM_PROMPT_SESSION_MARKER: splitSysPromptPrefix sends that one uncached
+// and last, and everything else must render the same bytes in the next session
+// so its cache breakpoint is read back instead of rewritten.
 
 const priorScratchpad = process.env.CLAUDIN_SCRATCHPAD
 
@@ -39,14 +39,14 @@ afterEach(() => {
 })
 
 for (const model of ['claude-opus-5-5', 'gpt-5']) {
-  test(`${model}: the session id is only in the element after the marker, which is last`, async () => {
+  test(`${model}: the session is only in the element after the marker, which is last`, async () => {
     delete process.env.CLAUDIN_SCRATCHPAD
     const parts = await getSystemPrompt([], model)
-    const sessionId = getSessionId()
+    const own = [getSessionId(), basename(getScratchpadDir())]
 
     expect(parts.at(-2)).toBe(SYSTEM_PROMPT_SESSION_MARKER)
-    expect(parts.at(-1)).toContain(sessionId)
-    expect(parts.slice(0, -2).filter(p => p.includes(sessionId))).toEqual([])
+    expect(parts.at(-1)).toContain(getScratchpadDir())
+    expect(parts.slice(0, -2).filter(p => own.some(name => p.includes(name)))).toEqual([])
   })
 }
 
@@ -74,16 +74,15 @@ test('withoutSystemPromptMarkers keeps the text and its order', async () => {
 test('a session switch moves the scratchpad path the prompt names', async () => {
   delete process.env.CLAUDIN_SCRATCHPAD
   const before = getSessionId()
-  const next = randomUUID() as SessionId
-  const fresh = [before, next]
-    .map(id => join(getProjectTempDir(), id))
-    .filter(dir => !existsSync(dir))
+  const old = getScratchpadDir()
+  const fresh = [old].filter(dir => !existsSync(dir))
   await getSystemPrompt([], 'claude-opus-5-5')
-  switchSession(next)
+  switchSession(randomUUID() as SessionId)
+  fresh.push(getScratchpadDir())
   try {
     const parts = await getSystemPrompt([], 'claude-opus-5-5')
     expect(parts.at(-1)).toContain(getScratchpadDir())
-    expect(parts.at(-1)).not.toContain(before)
+    expect(parts.at(-1)).not.toContain(old)
   } finally {
     switchSession(before)
     for (const dir of fresh) rmSync(dir, { recursive: true, force: true })

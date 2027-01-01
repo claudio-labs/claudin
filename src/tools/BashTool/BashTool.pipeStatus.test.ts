@@ -63,7 +63,7 @@ describe('census 12-18: an earlier pipe segment that failed becomes hiddenExit',
   test("linux 56ab0905: a red `bun test 2>&1 | grep -E 'pass|fail'` stand-in → hiddenExit {1, answer: false}", async () => {
     const data = await call(RED_RUNNER_PIPE)
     expect(data.stdout).toContain('1 fail')
-    expect(data.hiddenExit).toEqual({ code: 1, answer: false })
+    expect(data.hiddenExit).toEqual({ code: 1, answer: false, command: 'sh -c' })
   }, T)
 
   test('linux 56ab0905: the response-chain guard reads that run as a failure', async () => {
@@ -87,7 +87,7 @@ describe('census 12-18: an earlier pipe segment that failed becomes hiddenExit',
   // before it failed, and that failure replaces the answer.
   test("`sh -c 'echo x; exit 1' | grep zz` → hiddenExit {1, answer: false}: a failure behind the pipe wins over grep's answer", async () => {
     const data = await call("sh -c 'echo x; exit 1' | grep zz")
-    expect(data.hiddenExit).toEqual({ code: 1, answer: false })
+    expect(data.hiddenExit).toEqual({ code: 1, answer: false, command: 'sh -c' })
   }, T)
 })
 

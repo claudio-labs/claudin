@@ -43,14 +43,9 @@
  *      git log is unchanged; its control, every guard off, commits
  *   5. chains on  — [Patch a.ts (bad hunk), Patch b.ts]: the second Patch applies
  *   6. chains on  — [Bash `bun test ./fail.test.ts | tail -5`, Git add + commit].
- *      The Bash output filter strips the trailing tail and runs the base, so the
- *      verdict is the pipeline's 0 and the result is not is_error; the commit
- *      is skipped anyway, on BashTool's `hiddenExit`. The strip needs the
- *      filter, which is on unless the global config sets
- *      `bashOutputFilterEnabled` (or, for the strip itself,
- *      `bashOutputFilterRewriteEnabled`) to false. The seeded config.json sets
- *      neither, so this runs on the default, and the marker's `exit="1"` proves
- *      the strip happened
+ *      The pipeline exits with tail's 0, so the result is not is_error; the
+ *      commit is skipped anyway, on BashTool's `hiddenExit`, and the result
+ *      says which command failed
  *   7. chains on  — [Bash `exit 3`, Read a.ts, Git `git status`]: the Read and the
  *      read-only Git still run
  *   8. wire, chains on/off — the `# Harness` bullet in the system prompt, and the
@@ -396,13 +391,8 @@ const ranClean = (r: ToolResult): boolean => !r.isError && !r.text.includes(SKIP
 /** The call ran and failed on its own, not on the guard's skip. */
 const failedItself = (r: ToolResult): boolean => r.isError && !r.text.includes(SKIP_PHRASE)
 const isPatchSuccess = (r: ToolResult): boolean => !r.isError && r.text.startsWith('Success.')
-/**
- * `$ command` followed by what it printed. A chained command's result is the
- * Bash result the model would get, so a read comes inside the read lane's
- * `<bash-output-read>` (since #252, 2026-09-25) and anything else bare.
- */
-const printed = (text: string, command: string, output: string): boolean =>
-  text.includes(`$ ${command}\n${output}`) || text.includes(`$ ${command}\n<bash-output-read>${output}`)
+/** `$ command` followed by what it printed: a chained command's result is the Bash result the model would get. */
+const printed = (text: string, command: string, output: string): boolean => text.includes(`$ ${command}\n${output}`)
 
 function resultAt(run: Run, step: number, index: number): ToolResult | undefined {
   return [...run.results.values()].find(r => r.step === step && r.index === index)
@@ -561,9 +551,9 @@ const SCENARIOS: Scenario[] = [
       },
     ],
     expect: ([run]) => [
-      onResult(run, 0, 0, 'the Bash result is not is_error: stripped of its tail, the verdict is the pipeline\'s 0', r => !r.isError),
-      onResult(run, 0, 0, 'the tail was stripped: the marker says actual="bun test ./fail.test.ts" and exit="1"', r =>
-        r.text.includes('actual="bun test ./fail.test.ts"') && r.text.includes('exit="1"'),
+      onResult(run, 0, 0, 'the Bash result is not is_error: the verdict is the pipeline\'s 0', r => !r.isError),
+      onResult(run, 0, 0, 'the result says that `bun test` exited 1 behind the pipe', r =>
+        r.text.endsWith('Exit code 1 from `bun test`, behind the pipe.'),
       ),
       onResult(run, 0, 1, `the Git add + commit comes back "Skipped: Bash(${TEST_TAIL_COMMAND}) failed earlier…", is_error`, r =>
         isSkipOf(r, `Bash(${TEST_TAIL_COMMAND})`, 'Git'),

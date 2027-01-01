@@ -1,6 +1,5 @@
 import {
   applyBashFilterToStdout,
-  planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 import { stripOutputMarkers } from 'src/tools/shared/outputFilter/Bash/markers.js'
 import { SIGPIPE_EXIT } from 'src/platform/bash/bashPipeCommand.js'
@@ -17,7 +16,6 @@ import { trackGitOperations } from 'src/tools/shared/gitOperationTracking.js'
 import { setAsideHealerOnlyRuleMap } from 'src/memory/instructions/ruleMapAutoSync.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { summarizeGitOutput } from 'src/tools/GitTool/budget.js'
-import { applyGitDelta } from 'src/tools/GitTool/delta.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 import {
   blockedByUncommittedChanges,
@@ -120,18 +118,9 @@ export type RunGitBatchOptions = {
   timeoutMs?: number
   /**
    * `full: true` on the tool input means the whole body: it opts out of the
-   * delta lane, out of the summarizers, AND out of the Bash filter's command
-   * rewrites, so the command runs as written. Without that last part
-   * `full: true` on `git log` would still return the `--oneline` rewrite
-   * capped at 50 lines, which is not what the flag says.
+   * summarizers and of the Bash filter.
    */
   full?: boolean
-  /**
-   * The `tool_use_id` this batch's result will be delivered under. The delta
-   * lane needs it to ask whether the body it wants to elide is still visible
-   * to the model; absent, the lane declines and returns everything.
-   */
-  toolUseId?: string
   /** TUI-only; see `GitProgress`. */
   onProgress?: (progress: GitProgress) => void
   /**
@@ -155,15 +144,12 @@ export type RunGitBatchOptions = {
 /**
  * Run the summarizers over the filtered output.
  *
- * The filter wraps its result in `<bash-output-filtered …>` markers, glued to
- * the first line, and every summarizer here parses a line-anchored format. That
- * one line was enough to make a wide diff lose its FIRST file from the stat
- * table, silently — a stat table that lies is worse than no summary. So parse
- * the bare body.
- *
- * When the summarizer declines, the marker-wrapped text is what goes back, not
- * the bare body: the markers are how the model learns the filter already
- * trimmed this output, and dropping them would invite a `| head` on top.
+ * What a filter of the user's own left comes in a `<bash-output-filtered …>`
+ * tag glued to the first line, and every summarizer here parses a line-anchored
+ * format. That one line was enough to make a wide diff lose its FIRST file from
+ * the stat table, silently — a stat table that lies is worse than no summary.
+ * So parse the bare body. When the summarizer declines, the tagged text is what
+ * goes back, so the model still learns that a filter trimmed it.
  */
 function budgetFilteredOutput(command: string, filtered: string): string {
   const body = stripOutputMarkers(filtered)
@@ -409,21 +395,7 @@ export async function runGitBatch(
     // model asked for — a grep of a diff is no longer a diff the budget could
     // parse — so it comes back as printed, like `full: true`.
     const raw = parsed.ok && parsed.raw
-    // Tier B: keep the existing command-aware Bash filter, which already knows
-    // how to strip git noise and rewrite `git log` → `git log --oneline`.
-    // `callerBudgets`: everything below this line is GitTool budgeting the same
-    // text — `budgetFilteredOutput` strips our marker and applies the diff/log
-    // budget, and `applyGitDelta` elides against what a previous read produced.
-    // The Bash filter's job here is noise removal only; a destructive cut would
-    // be spent twice and would leave the delta lane diffing text it never made.
-    const plan = planBashFilter(command, {
-      allowRewrite: !full,
-      callerBudgets: true,
-    })
-    const effectiveCommand =
-      opts.cwd === undefined
-        ? plan.effectiveCommand
-        : `cd ${quote([opts.cwd])} && ${plan.effectiveCommand}`
+    const effectiveCommand = opts.cwd === undefined ? command : `cd ${quote([opts.cwd])} && ${command}`
 
     let outcome: GitCommandOutcome
     let stopsBatch = false
@@ -472,10 +444,10 @@ export async function runGitBatch(
       // A stall is the one way a non-zero exit is NOT an error: the command was
       // stopped mid-poll, or reported pending checks. Its output still goes
       // through the summarizer, which is what collapses the stack of refreshes.
-      // A filter does not make one either: `run.code` is git's own status, and
-      // a stripped trailing `| tail -N` reports it too, where Bash reports the
-      // 0 the model's pipeline would have exited with — a git that failed is
-      // an error with its diagnosis, with or without a filter (census 12-18).
+      // A filter does not make one either: `run.code` is git's own status,
+      // where Bash reports the one the model's pipeline exited with — a git
+      // that failed is an error with its diagnosis, with or without a filter
+      // (census 12-18).
       // With git at 0, a non-zero exit is the last filter's: a grep that
       // matched nothing answers, whatever git did in front of it.
       const answer =
@@ -487,29 +459,21 @@ export async function runGitBatch(
               ? readOnlyAnswer(command, run.code, rawStdout)
               : null
       const isError = !stall && answer === null && (run.code !== 0 || run.interrupted)
+      // Tier B: the Bash filter, for what git prints that says nothing.
+      // `callerBudgets`: GitTool budgets the same text below
+      // (`budgetFilteredOutput`), and a cut before it would be spent twice.
       const filtered = full
         ? rawStdout
-        : applyBashFilterToStdout(rawStdout, isError, plan, run.code)
-      // This branch IS the guarantee that errors are never budgeted and never
-      // delta'd — both lanes are unreachable from a non-zero exit, an answer's
-      // included.
-      // `full` skips the summarizer but still goes THROUGH the delta lane,
-      // which returns the body unchanged for a full run and is also where a
-      // history-touching command drops the remembered baselines. Skipping it
-      // would leave a stale diff baseline alive across a `full: true` commit.
-      // A `raw` pipeline takes the same path.
+        : applyBashFilterToStdout(rawStdout, isError, command, { callerBudgets: true })
+      // This branch IS the guarantee that errors are never budgeted: the
+      // summarizer is unreachable from a non-zero exit, an answer's included.
       const rendered = isError
         ? diagnoseGitFailure(command, run.code, filtered)
-        : answer !== null
+        : answer !== null || full || raw
           ? filtered
-          : applyGitDelta(
-              command,
-              full || raw ? filtered : budgetFilteredOutput(command, filtered),
-              { full: full || raw, toolUseId: opts.toolUseId, cwd: opts.cwd },
-            )
+          : budgetFilteredOutput(command, filtered)
       outcome = {
         command,
-        effectiveCommand,
         exitCode: run.code,
         output: ruleMapSetAside ? `${RULE_MAP_SET_ASIDE_NOTE}\n\n${rendered}` : rendered,
         interrupted: run.interrupted,

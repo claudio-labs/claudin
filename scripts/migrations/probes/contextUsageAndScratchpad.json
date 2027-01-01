@@ -17,11 +17,6 @@
       "replace": "return true"
     },
     {
-      "name": "the scratchpad dir loses its session id",
-      "find": "join(getProjectTempDir(), getSessionId(), 'scratchpad')",
-      "replace": "join(getProjectTempDir(), 'scratchpad')"
-    },
-    {
       "name": "the scratchpad dir is created world-readable",
       "find": "await fs.mkdir(scratchpadDir, { mode: 0o700 })",
       "replace": "await fs.mkdir(scratchpadDir, { mode: 0o755 })"
@@ -166,6 +161,12 @@
       "source": "src/agent/compact/autoCompact.ts",
       "find": "  if (!shouldCompact) {\n    return { wasCompacted: false }\n  }",
       "replace": "  if (!shouldCompact) {\n    return { wasCompacted: true }\n  }"
+    },
+    {
+      "name": "the scratchpad dir loses its session id",
+      "source": "src/platform/tmpdir.ts",
+      "find": "join(getProjectTempDir(), shortHash(getSessionId(), 8))",
+      "replace": "join(getProjectTempDir(), 'scratchpad')"
     }
   ]
 }

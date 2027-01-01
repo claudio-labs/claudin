@@ -634,7 +634,6 @@ export type GlobalConfig = {
 
   // Bash output filter (roadmap 6.1) — Phase 3+ reads these; undefined → true (default on since Phase 7)
   bashOutputFilterEnabled?: boolean
-  bashOutputFilterRewriteEnabled?: boolean
   bashOutputFilterUserEnabled?: boolean
   // The floor's head/tail line cap, separately switchable because it is the one
   // stage that can delete the line that mattered — everything else the filter

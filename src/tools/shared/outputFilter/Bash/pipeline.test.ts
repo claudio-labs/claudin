@@ -1,14 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  exitCodeAfterRewrite,
-  planBashFilter,
-} from "src/tools/shared/outputFilter/Bash/index.js";
-import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
-import {
   applyPipeline,
-  hasCompound,
-  matchesCommand,
-  maybeRewrite,
+  matchesAtomicCommand,
   parseBashCommand,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
@@ -17,29 +10,31 @@ import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
 // parseBashCommand
 // ---------------------------------------------------------------------------
 
+const hasCompound = (command: string): boolean => splitTopLevelSegments(command)?.length !== 1;
+
 describe("parseBashCommand", () => {
   test("parses simple command", () => {
     const ctx = parseBashCommand("npm install");
     expect(ctx.verb).toBe("npm");
-    expect(ctx.args).toEqual(["install"]);
+    expect(ctx.command).toBe("npm install");
   });
 
   test("strips env assignments", () => {
     const ctx = parseBashCommand("FOO=bar BAZ=qux node server.js");
     expect(ctx.verb).toBe("node");
-    expect(ctx.args).toEqual(["server.js"]);
+    expect(ctx.command).toBe("node server.js");
   });
 
   test("strips sudo prefix", () => {
     const ctx = parseBashCommand("sudo apt update");
     expect(ctx.verb).toBe("apt");
-    expect(ctx.args).toEqual(["update"]);
+    expect(ctx.command).toBe("apt update");
   });
 
   test("strips time prefix", () => {
     const ctx = parseBashCommand("time make build");
     expect(ctx.verb).toBe("make");
-    expect(ctx.args).toEqual(["build"]);
+    expect(ctx.command).toBe("make build");
   });
 
   test("strips runner prefixes (npx, poetry run, pnpm dlx, …)", () => {
@@ -55,7 +50,7 @@ describe("parseBashCommand", () => {
   test("strips env + wrapper + runner in any interleaving", () => {
     const ctx = parseBashCommand("sudo CI=1 npx eslint src/");
     expect(ctx.verb).toBe("eslint");
-    expect(ctx.args).toEqual(["src/"]);
+    expect(ctx.command).toBe("eslint src/");
   });
 
   test("does not strip script-by-name runners", () => {
@@ -155,7 +150,6 @@ describe("hasCompound", () => {
 
 import {
   splitTopLevelSegments,
-  splitTrailingReducerPipe,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 
 describe("splitTopLevelSegments", () => {
@@ -243,95 +237,6 @@ describe("splitTopLevelSegments", () => {
 // splitTrailingReducerPipe
 // ---------------------------------------------------------------------------
 
-describe("splitTrailingReducerPipe", () => {
-  test("strips `| tail -N`", () => {
-    expect(splitTrailingReducerPipe("bun test src/x | tail -40")).toEqual({
-      base: "bun test src/x",
-      reducer: { text: "tail -40", lines: 40 },
-    });
-  });
-
-  test("strips `| tail -n N`", () => {
-    expect(splitTrailingReducerPipe("git log | tail -n 5")).toEqual({
-      base: "git log",
-      reducer: { text: "tail -n 5", lines: 5 },
-    });
-  });
-
-  test("strips `| tail -1` (any count)", () => {
-    expect(splitTrailingReducerPipe("git log --oneline | tail -1")).toEqual({
-      base: "git log --oneline",
-      reducer: { text: "tail -1", lines: 1 },
-    });
-  });
-
-  test("strips `| cat` (bare)", () => {
-    expect(splitTrailingReducerPipe("ls -R src | cat")).toEqual({
-      base: "ls -R src",
-      // `cat` caps nothing, so there is no line count to make good on later.
-      reducer: { text: "cat", lines: null },
-    });
-  });
-
-  test("keeps redirection in the base (2>&1)", () => {
-    expect(splitTrailingReducerPipe("git diff 2>&1 | tail -50")).toEqual({
-      base: "git diff 2>&1",
-      reducer: { text: "tail -50", lines: 50 },
-    });
-  });
-
-  test("returns null for `| head` (SIGPIPE early-exit)", () => {
-    expect(splitTrailingReducerPipe("ls -R src | head -200")).toBeNull();
-  });
-
-  test("returns null for `tail -f`", () => {
-    expect(splitTrailingReducerPipe("cmd | tail -f")).toBeNull();
-  });
-
-  test("returns null for `cat` with args", () => {
-    expect(splitTrailingReducerPipe("cmd | cat -A")).toBeNull();
-    expect(splitTrailingReducerPipe("cmd | cat file")).toBeNull();
-  });
-
-  test("returns null when a non-reducer sits between (sort)", () => {
-    expect(
-      splitTrailingReducerPipe("git diff --stat | sort -rn | tail"),
-    ).toBeNull();
-  });
-
-  test("returns null for two top-level pipes to a reducer", () => {
-    expect(splitTrailingReducerPipe("a | b | tail -5")).toBeNull();
-  });
-
-  test("returns null for a bare atomic command (no pipe)", () => {
-    expect(splitTrailingReducerPipe("git log")).toBeNull();
-  });
-
-  test("returns null for subshell / background / heredoc", () => {
-    expect(splitTrailingReducerPipe("echo $(date) | tail -5")).toBeNull();
-    expect(splitTrailingReducerPipe("cmd & | tail -5")).toBeNull();
-  });
-
-  test("respects quotes around the pipe", () => {
-    expect(splitTrailingReducerPipe("echo 'a | tail' | tail -5")).toEqual({
-      base: "echo 'a | tail'",
-      reducer: { text: "tail -5", lines: 5 },
-    });
-  });
-
-  test("reads the line cap the caller has to make good on", () => {
-    // Bare `tail` keeps 10; `-c` counts bytes, which we do not reproduce.
-    expect(splitTrailingReducerPipe("git log | tail")?.reducer).toEqual({
-      text: "tail",
-      lines: 10,
-    });
-    expect(splitTrailingReducerPipe("git log | tail -c 200")?.reducer).toEqual({
-      text: "tail -c 200",
-      lines: null,
-    });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // splitTrailingReducerPipe — the chain in front of the reducer
 //
@@ -343,102 +248,23 @@ describe("splitTrailingReducerPipe", () => {
 // routing consequence for all 104 specs; this block pins the scanner.
 // ---------------------------------------------------------------------------
 
-describe("splitTrailingReducerPipe — chained base", () => {
-  test("strips the reducer off the last command of an && chain", () => {
-    expect(
-      splitTrailingReducerPipe("cd /repo && bun test src/x 2>&1 | tail -30"),
-    ).toEqual({
-      base: "cd /repo && bun test src/x 2>&1",
-      reducer: { text: "tail -30", lines: 30 },
-    });
-  });
-
-  test("works for ; and || chains too", () => {
-    expect(splitTrailingReducerPipe("cd /repo; make lint | cat")).toEqual({
-      base: "cd /repo; make lint",
-      reducer: { text: "cat", lines: null },
-    });
-    expect(splitTrailingReducerPipe("a || b | tail -5")).toEqual({
-      base: "a || b",
-      reducer: { text: "tail -5", lines: 5 },
-    });
-  });
-
-  test("keeps a three-segment prefix intact", () => {
-    expect(
-      splitTrailingReducerPipe("cd /repo && source .env && make lint | tail -20"),
-    ).toEqual({
-      base: "cd /repo && source .env && make lint",
-      reducer: { text: "tail -20", lines: 20 },
-    });
-  });
-
-  // Named for what it pins, not for the guard it looks like it pins. The
-  // `pipeIndex >= 0` test in the separator branches is defence in depth and
-  // this passes with it deleted: the first case is caught by the second-pipe
-  // check, and the second by `isPureReducer`, since `reducer` is sliced to the
-  // end of the string and `tail -4 && b` is not a pure reducer.
-  test("a pipe that is not the chain's trailing one never yields a base", () => {
-    expect(splitTrailingReducerPipe("a | tail -4 && b | tail -3")).toBeNull();
-    expect(splitTrailingReducerPipe("a | tail -4 && b")).toBeNull();
-    expect(splitTrailingReducerPipe("a | cat; b")).toBeNull();
-  });
-
-  test("refuses a second pipe inside the last command", () => {
-    expect(splitTrailingReducerPipe("cd /repo && a | b | tail -5")).toBeNull();
-  });
-
-  test("refuses a non-reducer sink even behind a chain", () => {
-    expect(splitTrailingReducerPipe("cd /repo && ls -R | head -50")).toBeNull();
-    expect(splitTrailingReducerPipe("cd /repo && ls -R | grep foo")).toBeNull();
-  });
-
-  test("a separator inside quotes does not start a new command", () => {
-    expect(splitTrailingReducerPipe("echo 'a && b' | tail -5")).toEqual({
-      base: "echo 'a && b'",
-      reducer: { text: "tail -5", lines: 5 },
-    });
-  });
-
-  test("still refuses background, subshell and heredoc in the prefix", () => {
-    expect(splitTrailingReducerPipe("a & b | tail -5")).toBeNull();
-    expect(splitTrailingReducerPipe("cd $(pwd) && ls | tail -5")).toBeNull();
-    expect(splitTrailingReducerPipe("cd /repo && echo `date` | tail -5")).toBeNull();
-  });
-
-  // The base is EXECUTED, so it has to be the string the user wrote. Rebuilding
-  // it from the scanner's buffer dropped the backslash of an escaped character,
-  // and `echo a&b` is not `echo a\&b` — bash backgrounds `echo a` and runs `b`.
-  test("the base is sliced from the original, not rebuilt from the scan buffer", () => {
-    expect(splitTrailingReducerPipe("echo a\\&b | tail -5")?.base).toBe(
-      "echo a\\&b",
-    );
-    expect(splitTrailingReducerPipe('echo "a\\"b" | tail -5')?.base).toBe(
-      'echo "a\\"b"',
-    );
-  });
-});
-
 // ---------------------------------------------------------------------------
 // matchesCommand
 // ---------------------------------------------------------------------------
 
-describe("matchesCommand", () => {
+describe("matchesAtomicCommand", () => {
   const filter: FilterSpec = {
     name: "npm",
     matchCommand: /^npm$/,
   };
 
   test("matches simple command", () => {
-    expect(matchesCommand(filter, "npm install")).toBe(true);
+    expect(matchesAtomicCommand(filter, "npm install")).toBe(true);
   });
 
-  test("rejects compound command", () => {
-    expect(matchesCommand(filter, "npm install && npm test")).toBe(false);
-  });
 
   test("rejects non-matching command", () => {
-    expect(matchesCommand(filter, "yarn install")).toBe(false);
+    expect(matchesAtomicCommand(filter, "yarn install")).toBe(false);
   });
 
   test("respects matchCommandReject", () => {
@@ -447,69 +273,14 @@ describe("matchesCommand", () => {
       matchCommand: /^npm$/,
       matchCommandReject: /npm\s+run/,
     };
-    expect(matchesCommand(filterWithReject, "npm install")).toBe(true);
-    expect(matchesCommand(filterWithReject, "npm run build")).toBe(false);
+    expect(matchesAtomicCommand(filterWithReject, "npm install")).toBe(true);
+    expect(matchesAtomicCommand(filterWithReject, "npm run build")).toBe(false);
   });
 });
 
 // ---------------------------------------------------------------------------
 // maybeRewrite
 // ---------------------------------------------------------------------------
-
-describe("maybeRewrite", () => {
-  test("returns null when no rewriteCommand", () => {
-    const filter: FilterSpec = { name: "test", matchCommand: /^test$/ };
-    expect(maybeRewrite(filter, "test foo")).toBeNull();
-  });
-
-  test("returns null when rewrite returns same command", () => {
-    const filter: FilterSpec = {
-      name: "test",
-      matchCommand: /^test$/,
-      rewriteCommand: () => "test foo",
-    };
-    expect(maybeRewrite(filter, "test foo")).toBeNull();
-  });
-
-  test("returns rewrite result when different", () => {
-    const filter: FilterSpec = {
-      name: "docker",
-      matchCommand: /^docker$/,
-      rewriteCommand: (ctx) =>
-        ctx.args[0] === "build" ? `${ctx.command} --progress=plain` : null,
-    };
-    const result = maybeRewrite(filter, "docker build .");
-    expect(result).toEqual({
-      rewritten: "docker build . --progress=plain",
-      original: "docker build .",
-    });
-  });
-
-  test("returns null when rewriteCommand returns null", () => {
-    const filter: FilterSpec = {
-      name: "docker",
-      matchCommand: /^docker$/,
-      rewriteCommand: (ctx) =>
-        ctx.args[0] === "build" ? `${ctx.command} --progress=plain` : null,
-    };
-    expect(maybeRewrite(filter, "docker run .")).toBeNull();
-  });
-
-  test("re-prepends runner prefix onto the rewritten command", () => {
-    // The rewritten command is executed — dropping the runner would change
-    // which binary runs (`fake` from PATH instead of via npx).
-    const filter: FilterSpec = {
-      name: "fake",
-      matchCommand: /^fake\b/,
-      rewriteCommand: (ctx) => `${ctx.command} --quiet`,
-    };
-    const result = maybeRewrite(filter, "npx -y fake build");
-    expect(result).toEqual({
-      rewritten: "npx -y fake build --quiet",
-      original: "npx -y fake build",
-    });
-  });
-});
 
 // ---------------------------------------------------------------------------
 // applyPipeline — individual stages
@@ -601,7 +372,6 @@ describe("applyPipeline", () => {
       filter,
       "some output\nERROR: something broke\nmore output",
     );
-    expect(result.shortCircuited).toBe(true);
     expect(result.body).toBe("Build failed");
   });
 
@@ -617,7 +387,6 @@ describe("applyPipeline", () => {
       filter,
       "WARNING: something\nERROR: something broke",
     );
-    expect(result.shortCircuited).toBe(false);
   });
 
   test("stripLinesMatching removes matching lines", () => {
@@ -823,7 +592,6 @@ describe("applyPipeline", () => {
       matchOutput: [{ pattern: /ENGLISH-ONLY/, message: "Build failed" }],
     };
     const result = applyPipeline(filter, "FALLOU: idioma diferente\nlinha 2");
-    expect(result.shortCircuited).toBe(false);
     expect(result.body).toBe("FALLOU: idioma diferente\nlinha 2");
   });
 
@@ -842,7 +610,6 @@ describe("applyPipeline", () => {
     // Output contains ANSI codes around the sentinel text
     const raw = `${ansiGreen}Finished release [optimized] target(s)${ansiReset}`;
     const result = applyPipeline(filter, raw);
-    expect(result.shortCircuited).toBe(true);
     expect(result.body).toBe("Build succeeded");
     expect(result.applied).toContain("stripAnsi");
   });
@@ -860,53 +627,12 @@ describe("applyPipeline", () => {
     // "\x1b[32m" prefix prevents "^Finished" from matching at the start of the string
     const raw = `${ansiGreen}Finished release [optimized] target(s)${ansiReset}`;
     const result = applyPipeline(filter, raw);
-    expect(result.shortCircuited).toBe(false);
   });
 });
 
 // ---------------------------------------------------------------------------
 // Rewrite gating + compound short-circuit safety
 // ---------------------------------------------------------------------------
-
-describe("planBashFilter — allowRewrite gate", () => {
-  test("allowRewrite: false → filter resolved but command untouched, no rewrite claim", () => {
-    const plan = planBashFilter("git log", { allowRewrite: false });
-    expect(plan.filter?.name).toBe("git-log");
-    expect(plan.rewrite).toBeNull();
-    expect(plan.effectiveCommand).toBe("git log");
-  });
-
-  test("allowRewrite: false → trailing reducer pipe is not stripped either", () => {
-    const plan = planBashFilter("git status | tail -40", { allowRewrite: false });
-    expect(plan.effectiveCommand).toBe("git status | tail -40");
-    expect(plan.rewrite).toBeNull();
-  });
-
-  test("rewrite preserves quoted-argument whitespace verbatim", () => {
-    // args.join(' ') would collapse the double space inside the quotes; the
-    // rewritten command is executed, so it must stay byte-identical.
-    const plan = planBashFilter('git log --grep="a  b"');
-    expect(plan.rewrite?.to).toBe('git log --oneline --grep="a  b"');
-  });
-});
-
-describe("exitCodeAfterRewrite", () => {
-  test("a stripped reducer reports the status the model's pipeline would have", () => {
-    // No `pipefail` anywhere in the bash provider, so `make lint | tail -40`
-    // exits with tail's 0 however badly `make lint` failed. Reporting the base's
-    // 2 turned a success into a tool error — which then skipped the filter and
-    // handed back everything the `| tail -40` was there to cut.
-    const plan = planBashFilter("make lint | tail -40");
-    expect(plan.droppedReducer).toEqual({ text: "tail -40", lines: 40 });
-    expect(exitCodeAfterRewrite(plan, 2)).toBe(0);
-  });
-
-  test("every other plan keeps the real status", () => {
-    expect(exitCodeAfterRewrite(planBashFilter("make lint"), 2)).toBe(2);
-    // `git log` → `git log --oneline` is a flag rewrite: same process, same exit.
-    expect(exitCodeAfterRewrite(planBashFilter("git log"), 2)).toBe(2);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Trailing reducer pipe (`| tail -N` / `| cat`) per filter family.
@@ -916,69 +642,3 @@ describe("exitCodeAfterRewrite", () => {
 // this holds for ~3 representative commands of every filter family, across the
 // tail/`tail -n N`/cat reducer variants. `head` is NOT stripped (SIGPIPE).
 // ---------------------------------------------------------------------------
-
-describe("trailing reducer pipe — per family", () => {
-  // [family label, expected filter name, [representative base commands]]
-  const FAMILIES: Array<[string, string, string[]]> = [
-    ["pkg/bundle", "bundle-install", ["bundle install"]],
-    ["tests/pytest", "pytest", ["pytest", "pytest -q", "pytest tests/"]],
-    ["tests/rspec", "rspec", ["rspec", "rspec spec/", "rspec --format progress"]],
-    ["tests/go", "go-test", ["go test ./...", "go test -run X", "go test -v"]],
-    ["tests-js/bun", "bun-test", ["bun test", "bun test src/x", "bun test --coverage"]],
-    ["tests-js/jest", "jest", ["jest", "jest --ci", "jest path/to/x"]],
-    ["tests-js/vitest", "vitest", ["vitest", "vitest run", "vitest --coverage"]],
-    ["tsc", "tsc", ["tsc", "tsc --noEmit", "tsc -p tsconfig.json"]],
-    ["system/ps", "ps-aux", ["ps aux"]],
-    ["system/df", "df", ["df -h", "df", "df -h /"]],
-    ["system/du", "du", ["du -sh .", "du -h", "du -sh node_modules"]],
-    ["system/find", "find", ["find . -name x", "find src -type f", "find . -maxdepth 2"]],
-    ["linters/rubocop", "rubocop", ["rubocop", "rubocop -a", "rubocop app/"]],
-    ["linters/ruff", "ruff-check", ["ruff check", "ruff check .", "ruff check src/"]],
-    ["linters/mypy", "mypy", ["mypy", "mypy .", "mypy src/"]],
-    ["ls", "ls-la", ["ls -la", "ls -la src", "ls -la /tmp"]],
-    ["grep", "grep-rg", ["grep -r foo .", "rg foo", "rg -n pattern src/"]],
-    ["git/log", "git-log", ["git log", "git log --stat", "git log -n 20"]],
-    ["git/status", "git-status", ["git status", "git status -v"]],
-    ["git/diff", "git-diff", ["git diff", "git diff HEAD~1", "git diff --cached"]],
-    ["gh/pr", "gh-pr-list", ["gh pr list", "gh pr list --state open"]],
-    ["vcs/jj", "jj", ["jj log", "jj status", "jj diff"]],
-    ["java/gradle", "gradle", ["gradle build", "gradle test", "gradle :app:assemble", "gradle clean build"]],
-    ["java/mvn", "mvn", ["mvn package", "mvn test", "mvn clean install"]],
-    ["iac/terraform", "terraform", ["terraform plan", "terraform apply"]],
-    ["cargo/test", "cargo-test", ["cargo test", "cargo test --release", "cargo test foo"]],
-    ["cargo/build", "cargo-build", ["cargo build", "cargo build --release"]],
-    ["go/build", "go-build", ["go build ./...", "go build", "go build -v ./..."]],
-    ["containers/ps", "docker-ps", ["docker ps", "docker ps -a"]],
-    ["network/curl", "curl-plain", ["curl http://x", "curl https://api/y"]],
-    ["js-pkg/npm-run", "npm-run", ["npm run build", "npm run test", "npm run lint"]],
-  ];
-
-  // Reducer suffixes that MUST be stripped (tail/cat, all lossless).
-  const STRIP_VARIANTS = ["| tail -40", "| tail -n 5", "| cat"];
-
-  for (const [label, expectedFilter, bases] of FAMILIES) {
-    for (const base of bases) {
-      test(`${label}: \`${base}\` resolves filter through tail/cat`, () => {
-        // Sanity: the bare base resolves to the expected family filter.
-        expect(findFilterForCommand(base)?.name).toBe(expectedFilter);
-
-        for (const suffix of STRIP_VARIANTS) {
-          const piped = `${base} ${suffix}`;
-          // Filter is resolved against the base despite the trailing reducer.
-          expect(findFilterForCommand(piped)?.name).toBe(expectedFilter);
-          // The planner strips the reducer and runs the base raw, recording the rewrite.
-          const plan = planBashFilter(piped);
-          expect(plan.filter?.name).toBe(expectedFilter);
-          expect(plan.effectiveCommand).toBe(base);
-          expect(plan.rewrite).toEqual({ from: piped, to: base });
-        }
-
-        // `head` is never stripped — the command runs untouched (SIGPIPE early-exit guard).
-        const headPiped = `${base} | head -40`;
-        const headPlan = planBashFilter(headPiped);
-        expect(headPlan.effectiveCommand).toBe(headPiped);
-        expect(headPlan.rewrite).toBeNull();
-      });
-    }
-  }
-});

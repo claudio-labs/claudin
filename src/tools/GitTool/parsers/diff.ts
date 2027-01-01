@@ -47,34 +47,7 @@ export const DIFF_PIVOT_FILES = 6
  */
 export const DIFF_FILE_LINE_BUDGET = 60
 
-/**
- * Who gets the rendering, which decides the way out it names. The Git tool has
- * `full: true` and is the tool to ask for one file. Bash has neither, and the
- * caller may have no Git tool at all (a read-only search sub-agent does not): it
- * gets the shell's way, `-- <path>` for one file and `| cat`, which the output
- * filter passes through, for the raw diff. A search sub-agent given the Git
- * tool's wording in 10-25..30 re-ran its diff `| cat` on its own.
- */
-export type DiffReader = 'git-tool' | 'shell'
-
 const FILE_SPLIT_RE = /^diff --git /m
-/**
- * The Bash output filter strips `diff --git` header lines (13 of 95 recorded
- * diff bodies arrive that way), leaving the `--- a/x` / `+++ b/x` pair as the
- * only file boundary. Splitting on that pair is the fallback.
- */
-const MINUS_HEADER_SPLIT_RE = /^--- /m
-const PLUS_HEADER_RE = /^\+\+\+ (?:.\/)?(.+)$/m
-/**
- * Multiline on purpose. The Bash output filter strips the `diff --git` and
- * `index` headers, so for most users the FIRST thing in a diff is `--- a/…`
- * and the only proof it is a diff is a hunk header partway down. Without the
- * `m` this matched at position 0 only, `isUnifiedDiff` said no, and the diff
- * budget quietly never fired on a filtered diff — which is the default
- * configuration. `summarizeDiffFiles` has always handled the headerless shape;
- * this is what lets it be reached.
- */
-const HUNK_HEADER_RE = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/m
 const BINARY_RE = /^Binary files /m
 const NEW_FILE_RE = /^new file mode /m
 const DELETED_FILE_RE = /^deleted file mode /m
@@ -88,11 +61,6 @@ export type DiffFileSummary = {
   isNew: boolean
   isDeleted: boolean
   renamedFrom?: string
-}
-
-/** True when the text looks like a unified diff rather than `--stat` output. */
-export function isUnifiedDiff(text: string): boolean {
-  return text.includes('diff --git ') || HUNK_HEADER_RE.test(text)
 }
 
 /**
@@ -125,49 +93,11 @@ function summarizeSection(section: string): DiffFileSummary | null {
   }
 }
 
-/**
- * Counts for a section whose `diff --git` line the output filter removed.
- *
- * The `+++` header must be on the line straight after the split point. A
- * removed content line that happens to start with `--- ` also splits, and
- * accepting it would put a phantom path in the stat table — a stat table that
- * lies is worse than no summary.
- */
-function summarizeHeaderlessSection(section: string): DiffFileSummary | null {
-  const second = section.split('\n', 2)[1]
-  if (second === undefined || !second.startsWith('+++ ')) return null
-  const plus = section.match(PLUS_HEADER_RE)
-  if (!plus?.[1]) return null
-  let added = 0
-  let removed = 0
-  for (const line of section.split('\n')) {
-    if (line.startsWith('+++') || line.startsWith('---')) continue
-    if (line.startsWith('+')) added++
-    else if (line.startsWith('-')) removed++
-  }
-  return {
-    path: plus[1],
-    added,
-    removed,
-    isBinary: BINARY_RE.test(section),
-    isNew: false,
-    isDeleted: false,
-  }
-}
-
 export function summarizeDiffFiles(text: string): DiffFileSummary[] {
   const out: DiffFileSummary[] = []
-  if (text.includes('diff --git ')) {
-    for (const section of text.split(FILE_SPLIT_RE)) {
-      if (!section.trim()) continue
-      const summary = summarizeSection(section)
-      if (summary) out.push(summary)
-    }
-    return out
-  }
-  for (const section of text.split(MINUS_HEADER_SPLIT_RE)) {
+  for (const section of text.split(FILE_SPLIT_RE)) {
     if (!section.trim()) continue
-    const summary = summarizeHeaderlessSection(section)
+    const summary = summarizeSection(section)
     if (summary) out.push(summary)
   }
   return out
@@ -191,23 +121,15 @@ function hunkText(hunk: StructuredPatchHunk): string {
 }
 
 /** The stat table, i.e. what a pivoted diff returns instead of hunks. */
-export function renderDiffStat(
-  files: readonly DiffFileSummary[],
-  reason: string,
-  reader: DiffReader = 'git-tool',
-): string {
+export function renderDiffStat(files: readonly DiffFileSummary[], reason: string): string {
   const added = files.reduce((n, f) => n + f.added, 0)
   const removed = files.reduce((n, f) => n + f.removed, 0)
   const noun = files.length === 1 ? 'file' : 'files'
   // With one file, asking for that file's hunks pivots to this same table.
   const wayOut =
-    reader === 'shell'
-      ? files.length === 1
-        ? 'For the raw diff add `| cat`.'
-        : "For one file's hunks run `git diff -- <path>` with the same revisions; for the raw diff add `| cat`."
-      : files.length === 1
-        ? 'Re-send this command with full: true for its hunks.'
-        : `Ask for one file's hunks with Git({commands:["git diff -- <path>"]}), or for all of them at once by re-sending this command with full: true.`
+    files.length === 1
+      ? 'Re-send this command with full: true for its hunks.'
+      : `Ask for one file's hunks with Git({commands:["git diff -- <path>"]}), or for all of them at once by re-sending this command with full: true.`
   return [
     `${files.length} ${noun} changed, +${added}/-${removed} (${reason} — hunks omitted)`,
     ...files.map(statLine),
@@ -224,7 +146,6 @@ export function renderDiffStat(
 function renderFileBudgeted(
   file: DiffFileSummary,
   hunks: readonly StructuredPatchHunk[],
-  reader: DiffReader,
 ): { text: string; elided: boolean } {
   const kept: string[] = []
   let lines = 0
@@ -244,12 +165,11 @@ function renderFileBudgeted(
   const head = `${file.path}  +${file.added}/-${file.removed}${tag(file)}`
   if (dropped === 0) return { text: [head, ...kept].join('\n'), elided: false }
   const noun = dropped === 1 ? 'hunk' : 'hunks'
-  const rest = reader === 'shell' ? 'add `| cat` to the command for the rest' : 'full: true for the rest'
   return {
     text: [
       head,
       ...kept,
-      `  … ${dropped} more ${noun} (${droppedLines} lines) — ${rest}.`,
+      `  … ${dropped} more ${noun} (${droppedLines} lines) — full: true for the rest.`,
     ].join('\n'),
     elided: true,
   }
@@ -257,11 +177,10 @@ function renderFileBudgeted(
 
 /**
  * @returns a budgeted rendering, or null when this body is not a unified diff
- * or has nothing worth eliding. `reader` picks the way out it names
- * (`DiffReader`).
+ * or has nothing worth eliding.
  */
-export function renderDiff(text: string, reader: DiffReader = 'git-tool'): string | null {
-  if (!isUnifiedDiff(text)) return null
+export function renderDiff(text: string): string | null {
+  if (!text.includes('diff --git ')) return null
   const files = summarizeDiffFiles(text)
   if (files.length === 0) return null
 
@@ -270,11 +189,9 @@ export function renderDiff(text: string, reader: DiffReader = 'git-tool'): strin
       files.length >= DIFF_PIVOT_FILES
         ? `${files.length} files`
         : `${Math.round(text.length / 1000)}k of diff`
-    return renderDiffStat(files, reason, reader)
+    return renderDiffStat(files, reason)
   }
 
-  // Without its `diff --git` lines a diff has no hunks here, and stays raw.
-  if (!text.includes('diff --git ')) return null
   const sections: string[] = []
   let anyElided = false
   for (const section of text.split(FILE_SPLIT_RE)) {
@@ -287,7 +204,7 @@ export function renderDiff(text: string, reader: DiffReader = 'git-tool'): strin
       sections.push(`${file.path}  +${file.added}/-${file.removed}${tag(file)}`)
       continue
     }
-    const rendered = renderFileBudgeted(file, hunks, reader)
+    const rendered = renderFileBudgeted(file, hunks)
     if (rendered.elided) anyElided = true
     sections.push(rendered.text)
   }

@@ -10,7 +10,6 @@
     "src/tools/shared/outputFilter/Bash/lineBound.test.ts",
     "src/tools/shared/outputFilter/Bash/fileReadShape.test.ts",
     "src/tools/GitTool/budget.test.ts",
-    "src/tools/shared/outputFilter/Bash/filters/git.test.ts",
     "src/shared/proc/ShellCommand.test.ts",
     "src/platform/shell/bashProvider.test.ts",
     "src/agent/tasks/LocalShellTask/leftovers.test.ts",
@@ -116,22 +115,10 @@
       "replace": "  const print = sedPrintOf(args);\n"
     },
     {
-      "name": "diff: Bash gets the Git tool's wording",
-      "source": "src/tools/shared/outputFilter/Bash/filters/git.ts",
-      "find": "  const rendered = renderDiff(lines.slice(0, end).join('\\n'), 'shell')\n",
-      "replace": "  const rendered = renderDiff(lines.slice(0, end).join('\\n'))\n"
-    },
-    {
       "name": "diff: a one-file pivot points at that same file",
       "source": "src/tools/GitTool/parsers/diff.ts",
-      "find": "      : files.length === 1\n        ? 'Re-send this command with full: true for its hunks.'\n",
-      "replace": "      : false\n        ? 'Re-send this command with full: true for its hunks.'\n"
-    },
-    {
-      "name": "diff: the per-file hint sends Bash to full: true",
-      "source": "src/tools/GitTool/parsers/diff.ts",
-      "find": "  const rest = reader === 'shell' ? 'add `| cat` to the command for the rest' : 'full: true for the rest'\n",
-      "replace": "  const rest = 'full: true for the rest'\n"
+      "find": "    files.length === 1\n      ? 'Re-send",
+      "replace": "    false\n      ? 'Re-send"
     },
     {
       "name": "kill: the group is never signalled",
@@ -184,8 +171,8 @@
     {
       "name": "leftovers: the note never reaches the model",
       "source": "src/tools/shellToolResultMappers.ts",
-      "find": "  const after = [data.readNote, errorMessage, backgroundInfo, data.leftoverNote].filter(Boolean)\n",
-      "replace": "  const after = [data.readNote, errorMessage, backgroundInfo].filter(Boolean)\n"
+      "find": "errorMessage, backgroundInfo, data.leftoverNote].filter(Boolean)",
+      "replace": "errorMessage, backgroundInfo].filter(Boolean)"
     },
     {
       "name": "leftovers: -p waits for an adopted task",

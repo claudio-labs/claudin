@@ -161,7 +161,6 @@ describe('TaskOutputTool', () => {
 
     test('a shell task is filtered on the way out', () => {
       const content = mapped(BASH_TASK)
-      expect(content).toContain('<bash-output-filtered')
       expect(content).not.toContain('\x1b[32m')
       expect(content.length).toBeLessThan(NOISY.length)
       expect(content).toContain('done')

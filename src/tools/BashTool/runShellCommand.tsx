@@ -15,14 +15,10 @@ import type { AgentId } from 'src/shared/types/ids.js';
 import { exec } from 'src/platform/shell/Shell.js';
 import type { ExecResult } from 'src/shared/proc/ShellCommand.js';
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js';
-import {
-  applyBashFilterToStdout,
-  exitCodeAfterRewrite,
-  planBashFilter,
-  type PreExecPlan,
-} from 'src/tools/shared/outputFilter/Bash/index.js';
+import { filterBashOutput } from 'src/tools/shared/outputFilter/Bash/index.js';
 import { getGlobalConfig } from 'src/platform/config/config.js';
 import { recordBytesSaved } from 'src/agent/context/tokensSaved.js';
+import { resultFileName, writeResultFile } from 'src/agent/tools/toolResultFiles.js';
 import { detectBlockedSleepPattern, isAutobackgroundingAllowed, isSearchOrReadBashCommand, isSilentBashCommand } from 'src/tools/BashTool/bashCommandClassification.js';
 import { inputSchema, isBackgroundTasksDisabled, isBashOutputFilterDisabled, outputSchema, safeAnnotateStderrWithSandboxFailures, type BashToolInput, type InputSchema, type Out, type OutputSchema } from 'src/tools/BashTool/bashSchemas.js';
 import { getDefaultTimeoutMs, getMaxTimeoutMs, getSimplePrompt } from 'src/tools/BashTool/prompt.js';
@@ -47,13 +43,6 @@ const PROGRESS_THRESHOLD_MS = 2000; // Show progress after 2 seconds
  * is consumed by `mapToolResult` (the serialization layer) before this function is
  * ever reached; when `mapToolResult` detects structured content it short-circuits
  * and `result.stdout` is never forwarded to the model regardless.
- *
- * Note — rewrites (`rewriteCommand`, reducer-pipe stripping) are planned
- * pre-execution by `planBashFilterForExecution` and the rewritten command is
- * what `call()` actually executes; the plan then flows into this function so
- * the markers describe the command that really ran. When no plan is supplied
- * (legacy callers, tests) we re-plan with rewrites off — a rewrite marker must
- * never claim a command that was not executed.
  */
 // Exported for testing; shouldFilterOutput is extracted as a pure function so the
 // kill-switch path can be tested without a subprocess (module-level const is not
@@ -66,57 +55,32 @@ export function shouldFilterOutput(
   return bashOutputFilterEnabled !== false && !killSwitchActive && !backgroundTaskId
 }
 
-/** Builds the pre-exec filter plan for a Bash invocation. Command rewrites are
- * only allowed when filtering is active, the rewrite flag is on, and the run is
- * foreground — background output goes to disk where the user may inspect it, so
- * we keep the command they asked for. With rewrites off the returned plan keeps
- * `effectiveCommand === input.command` and `rewrite: null`. */
-export function planBashFilterForExecution(input: BashToolInput): PreExecPlan {
-  const { bashOutputFilterEnabled, bashOutputFilterRewriteEnabled } = getGlobalConfig()
-  const filteringActive = bashOutputFilterEnabled !== false && !isBashOutputFilterDisabled
-  const allowRewrite =
-    filteringActive && bashOutputFilterRewriteEnabled !== false && !input.run_in_background
-  return planBashFilter(input.command, { allowRewrite })
-}
-
-export function applyBashOutputFilter(
+export async function applyBashOutputFilter(
   result: ExecResult,
   command: string,
-  plan?: PreExecPlan,
-  isError?: boolean,
-): ExecResult {
+  isError: boolean = result.code !== 0,
+  toolUseId = 'bash',
+): Promise<ExecResult> {
   const { bashOutputFilterEnabled } = getGlobalConfig()
   if (!shouldFilterOutput(bashOutputFilterEnabled, isBashOutputFilterDisabled, result.backgroundTaskId)) {
-    // Backgrounded mid-run: output goes to disk unfiltered, but a rewrite
-    // already changed what is running — disclose it, or the model will read
-    // the task file assuming the original command produced it. (Config-off /
-    // kill-switch paths never carry a rewrite: planBashFilterForExecution
-    // plans those with allowRewrite: false.)
-    if (result.backgroundTaskId && plan?.rewrite) {
-      const note = `Note: the bash output filter rewrote this command before execution; the background task is running: ${plan.rewrite.to}`
-      const sep = result.stdout && !result.stdout.endsWith('\n') ? '\n' : ''
-      result.stdout = `${result.stdout ?? ''}${sep}${note}`
-    }
     return result
   }
 
   try {
-    // No plan → the caller did not execute a rewritten command; re-plan with
-    // rewrites off so the markers never claim a rewrite that didn't happen.
-    const filterPlan = plan ?? planBashFilter(command, { allowRewrite: false })
-    const rawBytes = (result.stdout ?? '').length
-    result.stdout = applyBashFilterToStdout(
-      result.stdout,
-      isError ?? result.code !== 0,
-      filterPlan,
-      result.code,
-    )
-    recordBytesSaved(rawBytes, (result.stdout ?? '').length)
+    const printed = result.stdout ?? ''
+    let filtered = filterBashOutput(printed, isError, command)
+    // A cut says where the whole output is. One too long for the shell to keep
+    // in memory has a file of its own, which the result is paged from.
+    if (filtered.cut && !result.outputFilePath) {
+      const saved = await writeResultFile(resultFileName(toolUseId, printed), printed)
+      if ('path' in saved) filtered = filterBashOutput(printed, isError, command, { savedIn: saved.path })
+      else logError(new Error('could not save the whole of a cut bash output', { cause: saved.error }))
+    }
+    result.stdout = filtered.text
+    recordBytesSaved(printed.length, filtered.text.length)
   } catch (e) {
-    // Fail-open: extra defensive layer — planBashFilter and applyBashFilterToStdout
-    // both wrap internally with safeApply, so this catch is currently unreachable.
-    // Kept as a belt-and-suspenders guard: if either function ever removes its
-    // internal safeApply, this boundary still prevents a crash from reaching the user.
+    // Fail-open: filterBashOutput wraps itself in safeApply; this boundary keeps a
+    // crash from reaching the user should it ever stop.
     logError(new Error('bash output filter failed, returning raw stdout', { cause: e }))
   }
   return result

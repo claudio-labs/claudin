@@ -48,22 +48,16 @@
       "replace": "\n"
     },
     {
-      "name": "cut: du loses its own",
-      "source": "src/tools/shared/outputFilter/Bash/filters/system.ts",
-      "find": "  stripLinesMatching: [DU_DEEP_NOISE],\n  maxLines: 60,\n  headLines: 30,\n  tailLines: 30,\n",
-      "replace": "  stripLinesMatching: [DU_DEEP_NOISE],\n"
-    },
-    {
       "name": "lane: a read is known by the command as sent",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "  const command = writeOutShortVariables(plan.effectiveCommand);\n",
-      "replace": "  const command = plan.effectiveCommand;\n"
+      "find": "  const command = writeOutShortVariables(printed);\n",
+      "replace": "  const command = printed;\n"
     },
     {
       "name": "lane: a long read is known by the command as sent",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "parsePureFileRead(writeOutShortVariables(plan.effectiveCommand))",
-      "replace": "parsePureFileRead(plan.effectiveCommand)"
+      "find": "parsePureFileRead(writeOutShortVariables(command))",
+      "replace": "parsePureFileRead(command)"
     },
     {
       "name": "lane: any command is a read",
@@ -308,24 +302,6 @@
       "source": "src/platform/preventSleep.ts",
       "find": "    release = setTimeout(killCaffeinate, RELEASE_DELAY_MS)\n",
       "replace": "    release = setTimeout(() => {}, RELEASE_DELAY_MS)\n"
-    },
-    {
-      "name": "tail: taken over whatever comes before it",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "      if (reducer && onlyLastStepPrints(reducer.base)) {\n",
-      "replace": "      if (reducer) {\n"
-    },
-    {
-      "name": "tail: never taken over behind another step",
-      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "  return steps !== null && steps.slice(0, -1).every((step) => SILENT_STEP_RE.test(step.trim()));\n",
-      "replace": "  return steps !== null && steps.length < 2;\n"
-    },
-    {
-      "name": "tail: an echo counts as silent",
-      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "/^(?:(?:cd|export|set|source|\\.|mkdir)\\s|",
-      "replace": "/^(?:(?:cd|echo|export|set|source|\\.|mkdir)\\s|"
     },
     {
       "name": "growth: a value may double without end",

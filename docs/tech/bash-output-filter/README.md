@@ -1,93 +1,52 @@
-# Bash Output Filter — Technical Design
+# Bash output filter: the design
 
-> **Status:** v1 spec rev 2 — pós-review aplicado. Pronta para implementação.
-> **Discovery:** [`docs/archive/discovery/bash-output-filter/`](../../archive/discovery/bash-output-filter/) — fechado em 2026-05-05.
+**Status:** current since 2027-01-01. What a user sees is in [`docs/features/bash-output-filter.md`](../../features/bash-output-filter.md).
+**Scope:** `src/tools/shared/outputFilter/Bash/`, called by the Bash, Git and Container tools and by TaskOutput.
 
-## Resumo de uma frase
+The model reads the output of the command it wrote, less what says nothing about the run. Nothing here may change a command, reword an output or answer in its place, and the one thing that removes an answer, the cut, says so and names the file that has it all.
 
-`src/tools/shared/outputFilter/Bash/` é um módulo puro, fail-open e command-aware de compressão de saída — registry de ~20 `FilterSpec` escaneadas linearmente, chamadas de `BashTool.call()` pra (a) reescrever `input.command` antes do `runShellCommand` e (b) aplicar pipeline declarativo + prepend de markers `<bash-output-rewritten>`/`<bash-output-filtered>` diretamente no `result.stdout` — protegido por kill-switches via env var, defesas ReDoS (length cap + denylist + build-time scan) e o `toolResultSummarizer` existente (com extensão de 2 linhas em `isAlreadyCompacted`) como safety net.
+## What it replaced
 
-## Documentos
+106 filters, one per command, written between May and December 2026 ([their plan](../../archive/plans/bash-output-filter/README.md)). Each was free to run another command, cut, reword, or print a verdict. Asked with the output of real commands, they lost answers:
 
-| Arquivo | Conteúdo |
+- `docker ps -aq` with three containers gave `No matching containers.`, and a `make test` that ran nothing gave `make: ok`.
+- A `git diff` past 6,000 characters came back as a table of counts. In 25 days that happened 65 times, and the model asked for the diff again after 50 of them.
+- A failing run behind `| tail -5` read as a success. In the same 25 days a pipe hid 409 failures, and 134 of them had no sign in the text.
+
+On 35 captures of real runs the old filters took 56% of the characters, answers included, and the table takes 46%.
+
+## The way of a result
+
+```
+the command, as written
+  │
+  ├─ it failed ────────── equal lines folded, the rest as printed
+  ├─ it is a read ─────── as printed (a diff names each file once, matches are grouped by file)
+  └─ any other
+       progress of a known command    progress.ts   or the user's own filter
+       what git and gh say twice      noise.ts
+       colors, equal lines, matches   floor.ts
+       one cut, past 15,000 chars     cutShape.ts   → the whole output saved, its path in the first marker
+```
+
+| Module | What it answers |
 |---|---|
-| [`architecture.md`](architecture.md) | **Spec v1 rev 2** (~900 linhas, 22 seções). Pós-review crítico aplicado — corrigiu 4 bloqueadores e 5 misalignments. |
-| [`phases/`](phases/) | **8 phase docs** — uma por PR. Cada doc é self-contained: pré-requisitos, file changes line-by-line, tests, acceptance criteria, PR description template. Status global em [`phases/README.md`](phases/README.md). |
+| `index.ts` | The order above. Any exception gives the raw output back. |
+| `readLane.ts` | Did the command only show what the model asked to read? Over `fileReadShape.ts` (files, diffs) and `lineBound.ts` (slices the command sized). |
+| `progress.ts` | Which lines of a known command are progress. |
+| `noise.ts` | What any output says twice, and the texts known word for word. |
+| `floor.ts`, `cutShape.ts`, `pipeline.ts` | What is safe on output nobody has looked at, and where the cut falls. |
+| `registry.ts`, `userFilters.ts`, `markers.ts` | The filters of the user's own, and the tag their result comes in. |
 
-## Mudanças rev 1 → rev 2 (driven by review)
+Three things around it belong to the Bash tool: `runShellCommand.tsx` saves the output that was cut, `commandSemantics.ts` (`hiddenPipeExit`) finds the failure a pipe hid, and `shellToolResultMappers.ts` says it. For a run that ended in the background `LocalShellTask.tsx` asks the same.
 
-| Mudança | Razão |
-|---|---|
-| **Markers no `result.stdout`, não em `Out.filterMeta`** | Elimina mudança no zod schema + transcript-replay risk + fix automático do error-exit gap (review §"Misalignments #1, #2") |
-| **Phase 0 nova**: estender `isAlreadyCompacted` no summarizer | Sem isso, output filtrado >8KB seria re-collapsed (review §"Misalignments #3") |
-| **Drop `Promise.race` 200ms timeout** | Não interrompe sync regex backtracking — era teatro (review §"Misalignments #5") |
-| **Drop `verb: string` field** | Linear scan de 20 filtros é sub-microsegundo; hash hashmap optimization deferida pra v2 |
-| **Drop 4 arquivos** (safety/analytics/debug/parse) | Cada <30 LoC, single-digit callers — inline (review §"Over-engineering #2-6") |
-| **Reusar `escapeXmlAttr`** de `src/shared/data/xml.ts` | Já existe, evita reinvenção (review §"Over-engineering #1") |
-| **Reusar `collapseIdenticalRuns`/`collapseDigitTemplates`** de `toolResultSummarizer.ts` | Saves ~80 LoC duplicação (review §"Over-engineering #3") |
-| **Tests colocados** ao invés de `__tests__/` | Viola `.claudin/rules/testing.md` (review §"Misalignments #7") |
-| **Config keys flat** (`bashOutputFilterEnabled`) | Match `toolResultSummarizerEnabled` precedent (review §"Missed conventions #4") |
-| **Drop `extractBaseCommand` reuse claim** | Função é private + não tem redaction (review §"Misalignments #4") |
-| **Single integration harness**, não per-filter test files | Duplica assertions (review §"Testing strategy") |
-| **Drop ruff/cargo/kubectl rewrite v1** | Requer JSON parsing — move pra v2 native parsers |
-| **`logError` 1-arg** | Match assinatura real em `src/shared/log.ts:159` (review §"Misalignments #6") |
-| **Mention `processToolResultBlock` test surface** | Coverage gap (review §"Recommended changes #14") |
+## Adding a row to the table
 
-## Sequenciamento de PRs (rev 2)
+A row is a command and the patterns of its progress lines. It has no way to do anything else, which is the point.
 
-7 PRs, cada um shippable atrás de `bashOutputFilterEnabled: false`:
+1. Take a capture of a real run into `__fixtures__/samples/`.
+2. A line is progress when the end of the output says all that it did. These are not: an answer (what `rsync` sent), what was skipped or not run, a warning, where a build put its output, what a program prints once it runs (`cargo run`, `docker logs`).
+3. Add the capture to `reductionFloors.test.ts` with the lines that have to stay, and what looks most like progress but is not to `progress.test.ts`.
+4. `scripts/verify/regex-redos-scan.test.ts` times every pattern on a long line.
 
-| Phase | Conteúdo | LoC |
-|---|---|---|
-| **0** | Plumbing — extend `isAlreadyCompacted` + register config keys + export collapse helpers | ~10 |
-| **1** | Skeleton + harness port + redos scan | ~700 |
-| **2** | Built-in batch 1 (10 highest-ROI filters) | ~400 |
-| **3** | BashTool integration (pipeline only) | ~30 |
-| **4** | Rewrite layer + 5 rewrite filters (git-log/status/gh) | ~150 |
-| **5** | Built-in batch 2 (git family, docker, network, journalctl) | ~250 |
-| **6** | User filters via JSON + zod | ~290 |
-| **7** | Default-on flip | ~3 |
-
-**Total:** ~1.295 produção + ~910 test = **~2.200 LoC** (vs rev 1: ~4.675 — corte de **~53%**).
-
-## v1 Rewrite filters (5)
-
-Reduzido de 6 (rev 1) → 5 após review. JSON-parsing rewrites movem pra v2:
-
-- ✅ `git log` — força `--oneline`
-- ✅ `git status` — força `--porcelain --branch`
-- ✅ `gh pr list` / `gh issue list` / `gh run list` — força `--json` + format
-
-Movidos pra v2 (precisam native parser):
-- `ruff check --output-format=json`
-- `cargo build --message-format=json`
-- `kubectl get -o json`
-
-## Decisões arquiteturais centrais (rev 2)
-
-1. **Plug em `BashTool.call()`** — filter precisa command + is_error
-2. **Markers vão direto pro `result.stdout`** — survive both error and success paths automaticamente
-3. **Pipeline puro de 11 estágios** — port de `validation/pipeline.ts`, reusa helpers do summarizer
-4. **Registry com linear scan** — sub-microsegundo, dominado por regex cost mesmo
-5. **Filter specs = object literals em TS** — uma família por arquivo (~10 arquivos × ~60 LoC)
-6. **User filters via JSON + zod + ReDoS guards** (length cap + denylist + build-time scan)
-7. **2 markers, open-tag style** (matching `<persisted-output>` precedent), `isAlreadyCompacted` extendido
-8. **3 eventos de telemetria** com sufixo de privacidade
-9. **Fail-open** com inline `safeApply` (não arquivo separado)
-10. **Sem feature flag** — kill-switch via env var
-
-## Acceptance criteria (rev 2)
-
-- ✅ `bun run build` clean
-- ✅ `bun test src/tools/shared/outputFilter/Bash` — 100% pass (single harness + 5 unit test files)
-- ✅ `bun run verify:privacy` clean
-- ✅ `scripts/verify/regex-redos-scan.test.ts` — no denylisted patterns
-- ✅ Smoke: 5 comandos com `CLAUDIN_BASH_FILTER_DEBUG=1`
-- ✅ Compound: `git log -5 | wc -l` — no rewrite
-- ✅ Error-exit: `cargo build` falha — rewrite marker shown (não pipeline)
-- ✅ User filter `~/.claudin/filters.json` carrega + aplica
-- ✅ Sandbox annotations preservadas em todos built-ins
-- ✅ Coverage ≥ 80%
-- ✅ `processToolResultBlock` test surface cobre filter+summarizer interaction
-
-Detalhes completos em [`architecture.md` §21](architecture.md#21-acceptance-criteria-for-v1).
+Before adding one, count what it would save: `scripts/bench/tokens/extract-bash-corpus.ts` collects the outputs of your own sessions. Of 17,394 commands in 25 days of one contributor's, 13 were a plain run of a program in the table, since a model pipes its runs into `tail`. Some 85% of the characters came from commands that read files, diffs and searches, which no row may touch.

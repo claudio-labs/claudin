@@ -5,13 +5,13 @@
  * directory is OS integration, which the host slice owns. Permission checking
  * is one of seven consumers, not the owner.
  */
+import { createHash } from 'crypto'
 import memoize from 'lodash-es/memoize.js'
 import { tmpdir } from 'os'
-import { join, sep } from 'path'
+import { basename, join, sep } from 'path'
 
-import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd, getSessionId } from 'src/platform/bootstrap/state.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
-import { sanitizePath } from 'src/shared/fs/path.js'
 import { getPlatform } from 'src/shared/proc/platform.js'
 
 /**
@@ -61,10 +61,37 @@ export const getClaudeTempDir = memoize(function getClaudeTempDir(): string {
   return join(resolvedBaseTmpDir, getClaudeTempDirName()) + sep
 })
 
+const MAX_PROJECT_NAME_CHARS = 24
+
+const shortHash = (text: string, chars: number): string => createHash('sha256').update(text).digest('hex').slice(0, chars)
+
+/** A project's temp directory: what it is called, and what tells it from another of that name. */
+function projectTempDirName(cwd: string): string {
+  const name = basename(cwd)
+    .replace(/[^\w-]+/g, '-')
+    .slice(0, MAX_PROJECT_NAME_CHARS)
+    .replace(/^-+|-+$/g, '')
+  return `${name || 'project'}-${shortHash(cwd, 6)}`
+}
+
 /**
  * Returns the project temp directory path with trailing separator.
- * Path format: /tmp/claude-{uid}/{sanitized-cwd}/
+ * Path format: /tmp/claude-{uid}/{name of the cwd}-{hash of the cwd}/
  */
 export function getProjectTempDir(): string {
-  return join(getClaudeTempDir(), sanitizePath(getOriginalCwd())) + sep
+  return join(getClaudeTempDir(), projectTempDirName(getOriginalCwd())) + sep
+}
+
+/**
+ * What the current session's temp paths start with: the scratchpad is this
+ * directory, and the outputs of its tasks are in one beside it.
+ *
+ * It is short because the model spells it in nearly half of its Bash commands
+ * and reads it in what they print: 20,000 times in the 25 days to 2027-01-01,
+ * at 105 characters, about $39. A hash of the session's id, and not its start:
+ * an id a host passes may start with the time (UUIDv7), and be the same there
+ * for all the sessions of a minute.
+ */
+export function getSessionTempPath(): string {
+  return join(getProjectTempDir(), shortHash(getSessionId(), 8))
 }

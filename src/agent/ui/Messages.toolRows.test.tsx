@@ -154,7 +154,7 @@ describe('what keeps its place on the screen', () => {
 
   test('a Git watch that gave up keeps its row; checks that answer “pending” do not', async () => {
     const git = (command: string, reason: string) => {
-      const outcome = { command, effectiveCommand: command, exitCode: 8, output: 'still running', interrupted: false, stall: { reason, ranMs: 900_000, silentMs: 600_000 } }
+      const outcome = { command, exitCode: 8, output: 'still running', interrupted: false, stall: { reason, ranMs: 900_000, silentMs: 600_000 } }
       return [use('g1', 'Git', { commands: [command] }), result('g1', 'still running', { outcomes: [outcome], notRun: [] })]
     }
     for (const reason of ['idle', 'ceiling']) {
@@ -292,7 +292,7 @@ describe('a call that ended in an error', () => {
   })
 
   test('keeps its row when it was interrupted while it ran', async () => {
-    const aborted = { command: 'git fetch', effectiveCommand: 'git fetch', exitCode: 137, output: '', interrupted: true }
+    const aborted = { command: 'git fetch', exitCode: 137, output: '', interrupted: true }
     for (const [call, text] of [
       [use('x1', 'Bash', { command: 'npm test' }), textOf(BashTool, { stdout: 'half of it', stderr: '', interrupted: true })],
       [use('x1', 'Git', { commands: ['git fetch'] }), textOf(GitTool, { outcomes: [aborted], notRun: [] })],
@@ -327,7 +327,7 @@ describe('a sub-agent’s calls, whose results carry only what the model read', 
     expect(row).toBe('• Bash(npm run dev)')
     expect(rest.join(' ')).toContain('Command running in background with ID: b1')
 
-    const outcome = { command: 'gh run watch 1', effectiveCommand: 'gh run watch 1', exitCode: 143, output: '', interrupted: false, stall: { reason: 'ceiling', ranMs: 600_000, silentMs: 0 } }
+    const outcome = { command: 'gh run watch 1', exitCode: 143, output: '', interrupted: false, stall: { reason: 'ceiling', ranMs: 600_000, silentMs: 0 } }
     const watch = await draw([use('g1', 'Git', { commands: ['gh run watch 1'] }), result('g1', textOf(GitTool, { outcomes: [outcome], notRun: [] }))])
     expect(watch.join(' ')).toContain('Git(gh run watch 1)')
     expect(watch.join(' ')).toContain('Still running after 10m')

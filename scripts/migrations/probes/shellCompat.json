@@ -7,7 +7,6 @@
     "src/platform/bash/ShellSnapshot.test.ts",
     "src/tools/shared/outputFilter/Bash/cutShape.test.ts",
     "src/tools/shared/outputFilter/Bash/floor.test.ts",
-    "src/tools/shared/outputFilter/Bash/filters/ls.test.ts",
     "src/tools/GitTool/errors.test.ts"
   ],
   "source": "src/platform/shell/bashProvider.ts",
@@ -65,12 +64,6 @@
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
       "find": "[\\d.,]*[BKMGTP]?\\s+(\\S+)$/;",
       "replace": "[\\d.,]*[KMGTP]?\\s+(\\S+)$/;"
-    },
-    {
-      "name": "macOS's 352B row stays long",
-      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
-      "find": "[\\d.,]*[BKMGTP]?",
-      "replace": "[\\d.,]*[KMGTP]?"
     },
     {
       "name": "rm -i comes over",

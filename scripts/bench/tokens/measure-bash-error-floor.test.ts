@@ -133,10 +133,7 @@ test('bash error-floor — what the excluded stages would buy', () => {
       const spec = arm.spec(entry.text)
       if (!spec) continue
       eligible++
-      const result = applyPipeline(spec, entry.text, {
-        allowShortCircuit: false,
-        allowRenderBody: false,
-      })
+      const result = applyPipeline(spec, entry.text)
       const delta = entry.chars - result.body.length
       if (delta > 0) {
         fired++

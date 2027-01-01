@@ -14,6 +14,7 @@ import { SIGPIPE_EXIT } from 'src/platform/bash/bashPipeCommand.js'
 import { LEFTOVER_NEW_LINE_RE, splitCommandWithOperators } from 'src/platform/bash/commands.js'
 import { readOnlyAnswer } from 'src/tools/GitTool/errors.js'
 import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
+import { parseBashCommand } from 'src/tools/shared/outputFilter/Bash/pipeline.js'
 
 export type CommandSemantic = (
   exitCode: number,
@@ -31,6 +32,8 @@ export type CommandSemantic = (
    * did not happen. Gates that judge the real exit read this (isQueryAnswer).
    */
   query: boolean
+  /** It did the rest: a `find` that could not read a directory. Nothing the model has to be told. */
+  partial?: boolean
 }
 
 /**
@@ -91,28 +94,31 @@ const GIT_SEMANTIC: CommandSemantic = (exitCode, stdout, stderr, words) => {
     : { isError: false, message: answer.text, query: !answer.stopsWrites }
 }
 
+/** A search: 0=matches found, 1=no matches, 2+=error. */
+const SEARCH_SEMANTIC: CommandSemantic = exitCode => ({
+  isError: exitCode >= 2,
+  message: exitCode === 1 ? 'No matches found' : undefined,
+  query: true,
+})
+
+const XARGS_SEARCH_RE = /^xargs\b.*\s(?:[ef]?grep|rg)\s/
+
 /**
  * Command-specific semantics
  */
 const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map<string, CommandSemantic>([
-  // grep: 0=matches found, 1=no matches, 2+=error
-  [
-    'grep',
-    (exitCode, _stdout, _stderr) => ({
-      isError: exitCode >= 2,
-      message: exitCode === 1 ? 'No matches found' : undefined,
-      query: true,
-    }),
-  ],
+  ['grep', SEARCH_SEMANTIC],
+  ['egrep', SEARCH_SEMANTIC],
+  ['fgrep', SEARCH_SEMANTIC],
+  ['rg', SEARCH_SEMANTIC],
 
-  // ripgrep has same semantics as grep
+  // xargs of a search: 123 (BSD 1) when one of its runs matched nothing
   [
-    'rg',
-    (exitCode, _stdout, _stderr) => ({
-      isError: exitCode >= 2,
-      message: exitCode === 1 ? 'No matches found' : undefined,
-      query: true,
-    }),
+    'xargs',
+    (exitCode, stdout, stderr, words) =>
+      (exitCode === 123 || exitCode === 1) && XARGS_SEARCH_RE.test(words)
+        ? SEARCH_SEMANTIC(1, stdout, stderr, words)
+        : DEFAULT_SEMANTIC(exitCode, stdout, stderr, words),
   ],
 
   // find: 0=success, 1=partial success (some dirs inaccessible), 2+=error.
@@ -124,6 +130,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map<string, CommandS
       message:
         exitCode === 1 ? 'Some directories were inaccessible' : undefined,
       query: false,
+      partial: exitCode === 1,
     }),
   ],
 
@@ -280,19 +287,24 @@ const STATEMENT_ENDS: ReadonlySet<string> = new Set([';', ';;', '&'])
 /** Joins that make a pipeline: the shell records a status for each command of it. */
 const PIPE_JOINS: ReadonlySet<string> = new Set(['|', '|&'])
 
+/** A reader that stops once it has enough, and closes the pipe on the command before it. */
+const QUITTING_READER_RE = /^(?:head\b|(?:[ef]?grep|rg)\b.*\s-\w*[mq]|sed\b.*\dq|awk\b.*\bexit\b)/
 /**
- * Python's exit when its last flush meets a pipe `head` already closed
+ * Python's exit when its last flush meets a pipe its reader already closed
  * (EPIPE), where git and grep die of SIGPIPE: the same cut, not a failure.
  * 21 python or node → head shapes in the 2026-12-13..18 window.
  */
-const EPIPE_EXIT_BEFORE_HEAD = 120
+const PYTHON_CLOSED_PIPE_EXIT = 120
 /**
- * xargs's exit when the command it ran was killed by a signal — before a
- * `head` that closed the pipe, SIGPIPE (`… | xargs -n1 echo | head -1`,
- * measured 2026-12-19). Only xargs's: `docker run` exits 125 for its own
- * failures.
+ * The same of a program that has an exit of its own for it: curl's for a write
+ * that failed, and xargs's for a command killed by a signal (`… | xargs -n1
+ * echo | head -1`, measured 2026-12-19). By name, since `docker run` exits 125
+ * for its own failures.
  */
-const XARGS_CHILD_SIGNALED_EXIT = 125
+const CLOSED_PIPE_EXITS: ReadonlyMap<string, number> = new Map([
+  ['curl', 23],
+  ['xargs', 125],
+])
 
 /** The `do` a loop body's first command comes glued to (`do diff a b`), or alone on its line. */
 const LOOP_BODY_RE = /^\s*do(?:\s+|$)/
@@ -304,6 +316,9 @@ type ChainedCommand = {
   words: string
   joinedBy: string | null
 }
+
+/** The file descriptor of a redirection, which the tokenizer leaves on the word before it. */
+const REDIRECTED_FD_RE = /\s\d$/
 
 /** A newline the tokenizer left on the word after an operator, split off. */
 const NEWLINE = '\n'
@@ -378,6 +393,9 @@ function chainedCommands(command: string): ChainedCommand[] {
       continue
     }
     if (REDIRECTIONS.has(token)) {
+      // `make 2>&1` comes as `make 2`, `>&` and `1`.
+      const redirected = commands.at(-1)
+      if (afterWord && redirected) redirected.words = redirected.words.replace(REDIRECTED_FD_RE, '')
       expectTarget = true
       afterWord = false
       continue
@@ -417,6 +435,27 @@ function lastPipeline(statement: readonly ChainedCommand[]): readonly ChainedCom
   let start = statement.length - 1
   while (start > 0 && PIPE_JOINS.has(statement[start]!.joinedBy ?? '')) start--
   return statement.slice(Math.max(start, 0))
+}
+
+/**
+ * The pipelines of `statement` whose `statuses` the shell may have recorded,
+ * those of the last one that ran. What stands behind it was skipped, an `||`
+ * after a success or an `&&` after a failure.
+ */
+function pipelinesThatFit(
+  statement: readonly ChainedCommand[],
+  statuses: readonly number[],
+): (readonly ChainedCommand[])[] {
+  const skipped = statuses.at(-1) === 0 ? '||' : '&&'
+  const fitting: (readonly ChainedCommand[])[] = []
+  let end = statement.length
+  while (end > 0) {
+    const pipeline = lastPipeline(statement.slice(0, end))
+    if (pipeline.length === statuses.length) fitting.push(pipeline)
+    if (pipeline[0]!.joinedBy !== skipped) break
+    end -= pipeline.length
+  }
+  return fitting
 }
 
 /** A statement without the `&& echo`/`printf`/`true`/`:` that end it and cannot fail. */
@@ -508,41 +547,85 @@ export function isQueryAnswer(command: string, exitCode: number, stdout = ''): b
   return verdict.query && !verdict.isError
 }
 
+/** What closes a group or a loop, or opens a subshell, where a pipeline has one for a command. */
+const GROUP_NAMES: ReadonlyMap<string, string> = new Map([
+  ['(', '( … )'],
+  ['}', '{ … }'],
+  ['done', '… done'],
+])
+const MAX_NAME_CHARS = 80
+
 /**
- * The failure of an earlier command of the pipeline the line ended with,
- * which the line's status lost: nothing sets pipefail, so `bun test 2>&1 |
- * grep -E 'pass|fail'` over a red run exits with grep's 0 (census 12-18: 218
- * piped test runs printed a failure and came back without an error).
- * `pipeStatus` is what the shell recorded for that pipeline (ExecResult), and
- * it is read only when it has a status for each of the last statement's
- * `|`/`|&` commands — a trailing `&`, a loop or a group leaves another count,
- * and nothing is guessed.
- *
- * The last command's status is the line's own, which the verdict already
- * read. Of the others a SIGPIPE is the reader having had enough (`yes | head
- * -1`), and so is a 120 right before `head`. A real failure wins over a
- * query's answer (`grep zz f | wc -l`), which `answer` marks as such; `stdout`
- * is the raw merged output, which the `ls` and `git` rows read.
+ * A command without what runs it: `LC_ALL=C grep x` and `timeout 5 grep x` are a
+ * `grep`. A `test` that a path or a runner leads to is a script, and its 1 a
+ * failure, where the shell's own says "false".
+ */
+function unwrapped(command: ChainedCommand): ChainedCommand {
+  const words = parseBashCommand(command.words).command
+  const name = extractBaseCommand(words)
+  return { ...command, words, name: name === 'test' ? command.name : name }
+}
+
+/** What to call a command: its name and the word after it, two for gh. `bun test`, `make big`, `gh pr checks`. */
+function shortName({ name: program, words }: ChainedCommand): string {
+  const name = GROUP_NAMES.get(words) ?? words.split(WHITESPACE_RE, program === 'gh' ? 3 : 2).join(' ')
+  return name.length > MAX_NAME_CHARS ? `${name.slice(0, MAX_NAME_CHARS)}…` : name
+}
+
+/**
+ * A non-zero exit behind a pipe. `answer` is a query's (`grep zz f | wc -l`), and
+ * `command` names what failed. One with neither may have left a step undone, but
+ * there is no failure to tell of.
+ */
+type HiddenPipeExit = { code: number; answer: boolean; command?: string }
+
+/**
+ * What the statuses of a pipeline say of the commands before its last, whose
+ * own the verdict already read. A SIGPIPE is the reader having had enough
+ * (`yes | head -1`), and so are the exits above in front of a reader that stops.
+ * A failure wins over the others, and a query's answer is the least of them.
+ */
+function exitBehind(
+  pipeline: readonly ChainedCommand[],
+  statuses: readonly number[],
+  stdout: string,
+): HiddenPipeExit | undefined {
+  const commands = pipeline.map(unwrapped)
+  let milder: HiddenPipeExit | undefined
+  for (const [i, writer] of commands.slice(0, -1).entries()) {
+    const code = statuses[i]!
+    if (code === 0 || code === SIGPIPE_EXIT) continue
+    const closedOn = code === PYTHON_CLOSED_PIPE_EXIT || code === CLOSED_PIPE_EXITS.get(writer.name)
+    if (closedOn && QUITTING_READER_RE.test(commands[i + 1]!.words)) continue
+    const verdict = verdictOf(writer, code, stdout, '')
+    const answer = verdict.query && !verdict.isError
+    if (!answer && !verdict.partial) return { code, answer, command: shortName(writer) }
+    if (milder === undefined || (milder.answer && !answer)) milder = { code, answer }
+  }
+  return milder
+}
+
+/**
+ * The exit of an earlier command of the last pipeline that ran, which the
+ * line's status lost: nothing sets pipefail, so `bun test 2>&1 | grep -E
+ * 'pass|fail'` over a red run exits with grep's 0 (census 12-18: 218 piped
+ * test runs printed a failure and came back without an error). `pipeStatus` is
+ * what the shell recorded for that pipeline (ExecResult), and it is read only
+ * when it has a status for each of the `|`/`|&` commands of one pipeline of
+ * the last statement — a trailing `&`, a loop or a group leaves another count,
+ * and nothing is guessed. `stdout` is the raw merged output, which the `ls` and
+ * `git` rows read.
  */
 export function hiddenPipeExit(
   command: string,
   pipeStatus: readonly number[] | undefined,
   stdout = '',
-): { code: number; answer: boolean } | undefined {
+): HiddenPipeExit | undefined {
   if (pipeStatus === undefined || pipeStatus.length < 2) return undefined
-  const pipeline = lastPipeline(lastStatement(chainedCommands(command)))
-  if (pipeline.length !== pipeStatus.length) return undefined
-  let answer: { code: number; answer: boolean } | undefined
-  for (let i = 0; i < pipeline.length - 1; i++) {
-    const code = pipeStatus[i]!
-    if (code === 0 || code === SIGPIPE_EXIT) continue
-    if (pipeline[i + 1]!.name === 'head') {
-      if (code === EPIPE_EXIT_BEFORE_HEAD) continue
-      if (code === XARGS_CHILD_SIGNALED_EXIT && pipeline[i]!.name === 'xargs') continue
-    }
-    const verdict = verdictOf(pipeline[i]!, code, stdout, '')
-    if (verdict.isError || !verdict.query) return { code, answer: false }
-    answer ??= { code, answer: true }
-  }
-  return answer
+  const exits = pipelinesThatFit(lastStatement(chainedCommands(command)), pipeStatus)
+    .map(pipeline => exitBehind(pipeline, pipeStatus, stdout))
+  if (exits.length < 2) return exits[0]
+  // Which of them ran is not known, so the worst counts and none is named.
+  const worst = exits.find(exit => exit?.answer === false) ?? exits.find(exit => exit !== undefined)
+  return worst && { code: worst.code, answer: worst.answer }
 }

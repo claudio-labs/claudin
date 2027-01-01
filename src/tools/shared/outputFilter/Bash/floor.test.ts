@@ -1,3 +1,4 @@
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -7,7 +8,6 @@ import { processPreMappedToolResultBlock } from "src/agent/tools/toolResultStora
 import { BASH_TOOL_NAME } from "src/tools/BashTool/toolName.js";
 import {
   applyBashFilterToStdout,
-  planBashFilter,
 } from "src/tools/shared/outputFilter/Bash/index.js";
 import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
 import {
@@ -29,8 +29,6 @@ import {
   withGenericFloor,
 } from "src/tools/shared/outputFilter/Bash/floor.js";
 import { ERROR_WINDOW_BEFORE } from "src/tools/shared/outputFilter/Bash/cutShape.js";
-import { builtInFilters } from "src/tools/shared/outputFilter/Bash/filters/index.js";
-import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
 import { MIXED_READS_2026_10_09, PURE_READS_2026_10_09 } from "src/tools/shared/outputFilter/Bash/__fixtures__/reads20261009.js";
 
@@ -105,17 +103,6 @@ describe("withGenericFloor", () => {
     expect(GENERIC_FLOOR.headLines).toBeUndefined();
     expect(GENERIC_FLOOR.tailLines).toBeUndefined();
     expect(GENERIC_FLOOR.matchOutput).toBeUndefined();
-    expect(GENERIC_FLOOR.rewriteCommand).toBeUndefined();
-  });
-
-  // The floor is applied directly by applyBashFilterToStdout. If the registry
-  // could ever resolve it by command it would shadow a real spec, and the
-  // marker would name a filter the user cannot configure.
-  test("the registry never resolves the floor", () => {
-    expect(builtInFilters).not.toContain(GENERIC_FLOOR);
-    for (const command of ["", " ", "generic-floor", "ls", "git status"]) {
-      expect(findFilterForCommand(command)).not.toBe(GENERIC_FLOOR);
-    }
   });
 
   // ERROR_FLOOR is `collapseRuns` and nothing else, and until 2026-08-24 that
@@ -145,7 +132,6 @@ describe("withGenericFloor", () => {
     expect(ERROR_FLOOR.tailLines).toBeUndefined();
     expect(ERROR_FLOOR.keepLinesMatching).toBeUndefined();
     expect(ERROR_FLOOR.matchOutput).toBeUndefined();
-    expect(ERROR_FLOOR.renderBody).toBeUndefined();
     expect(ERROR_FLOOR.regroup).toBeUndefined();
   });
 
@@ -154,19 +140,10 @@ describe("withGenericFloor", () => {
   // object it would inherit `stripAnsi` the moment one was added there.
   test("the error floor is not the generic floor", () => {
     expect(ERROR_FLOOR).not.toBe(GENERIC_FLOOR);
-    expect(builtInFilters).not.toContain(ERROR_FLOOR);
   });
 
-  test("every registered spec survives the merge with its name intact", () => {
-    for (const spec of builtInFilters) {
-      expect(withGenericFloor(spec).name).toBe(spec.name);
-    }
-  });
-
-  // The lossy stages reach unmatched output only. A spec that matched already
-  // encodes its author's decision about what to keep, and `jq` is the worked
-  // example: its 800-line pretty-printed JSON is ONE digit template, so a floor
-  // that folded it would return three lines and call that a saving.
+  // The lossy stages reach unmatched output only. A filter of the user's that
+  // matched already encodes its author's decision about what to keep.
   describe("the lossy stages never reach a matched spec", () => {
     for (const opts of [
       { groupMatches: true },
@@ -331,9 +308,9 @@ describe("isFloorCapEnabled", () => {
   // the floor's switched off, the trade leaves no cap rather than the spec's.
   test("with the cap off, a mixed chain's spec keeps its stages and no cap", () => {
     saveGlobalConfig((c) => ({ ...c, bashOutputFilterCapEnabled: false }));
-    const du = findFilterForCommand("du -h src");
-    const mixed = withFloorCap(du!);
-    expect(mixed.stripLinesMatching).toBe(du!.stripLinesMatching);
+    const du = { name: "du", matchCommand: /^du\b/, stripLinesMatching: [/node_modules/], maxLines: 60, headLines: 30, tailLines: 30 };
+    const mixed = withFloorCap(du);
+    expect(mixed.stripLinesMatching).toBe(du.stripLinesMatching);
     expect(mixed.maxLines).toBeUndefined();
     expect(mixed.headLines).toBeUndefined();
     expect(mixed.tailLines).toBeUndefined();
@@ -349,7 +326,7 @@ describe("isFloorCapEnabled", () => {
       { length: FLOOR_CAP_LINES * 2 },
       (_, i) => `${"abcdefghij"[i % 10]}-item-${i}`,
     ).join("\n");
-    const plan = planBashFilter("some-unregistered-command", { allowRewrite: false });
+    const plan = "some-unregistered-command";
     const out = applyBashFilterToStdout(body, false, plan);
     for (const i of [0, FLOOR_CAP_LINES, FLOOR_CAP_LINES * 2 - 1]) {
       expect(out).toContain(`${"abcdefghij"[i % 10]}-item-${i}`);
@@ -436,7 +413,7 @@ describe("CLAUDIN_CAP_KEEP_PATHS — the cut keeps the listing", () => {
   let savedCap: boolean | undefined;
 
   const filter = (body: string, command = COMMAND): string =>
-    applyBashFilterToStdout(body, false, planBashFilter(command, { allowRewrite: false }));
+    applyBashFilterToStdout(body, false, command);
 
   beforeEach(() => {
     savedFlag = process.env[FLAG];
@@ -583,8 +560,6 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     off = await loadFilter(false);
   });
 
-  const planFor = (filter: BashFilter, command: string) =>
-    filter.planBashFilter(command, { allowRewrite: false });
 
   test("the fixtures are the size they claim", () => {
     expect(UNDER.trimEnd().split("\n")).toHaveLength(665);
@@ -593,56 +568,39 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     expect(OVER.length).toBeGreaterThan(28_000);
   });
 
-  // The wrapper names what the output is. The `<bash-output-filtered
-  // reduction="0%">` it replaced said the filter had been through a read it
-  // had left alone.
-  test("under 28k chars the read comes back whole, in the read wrapper", () => {
-    expect(on.applyBashFilterToStdout(UNDER, false, planFor(on, LOOP))).toBe(
-      `<bash-output-read>${UNDER}</bash-output-read>`,
-    );
+  test("under 28k chars the read comes back whole", () => {
+    expect(on.applyBashFilterToStdout(UNDER, false, LOOP)).toBe(UNDER);
   });
 
   // Above it the whole read would cross Bash's 30k line and be paged behind a
   // pointer, the floor's cut being the smaller result.
   test("over 28k chars it is still cut to 30 lines", () => {
-    const out = on.applyBashFilterToStdout(OVER, false, planFor(on, LOOP));
-    expect(out).toStartWith('<bash-output-filtered lines="30/665"');
-    // The same count the bench's rep 3 was shown for its 665 lines.
+    const out = on.applyBashFilterToStdout(OVER, false, LOOP);
+    // The 30 lines the bench's rep 3 was shown of its 665.
     expect(out).toContain("…636 lines omitted…");
   });
 
   test("with the flag off, the read is cut exactly like any other output", () => {
-    const loop = off.applyBashFilterToStdout(UNDER, false, planFor(off, LOOP));
-    expect(loop).toStartWith('<bash-output-filtered lines="30/665"');
+    const loop = off.applyBashFilterToStdout(UNDER, false, LOOP);
+    expect(loop).toContain("…636 lines omitted…");
     expect(loop).toBe(
-      off.applyBashFilterToStdout(UNDER, false, planFor(off, "some-unregistered-command")),
+      off.applyBashFilterToStdout(UNDER, false, "some-unregistered-command"),
     );
   });
 
-  // Under the summarizer's 8k the wrapper protects nothing from it, and it is
-  // kept anyway: it is what tells the model the output is a read.
-  test("under the summarizer's 8k the read comes back whole, wrapped all the same", () => {
+  test("a shorter one that is still past the cap's 60 lines comes back whole too", () => {
     const small = loopOutput(4, 34, 3);
     expect(small.trimEnd().split("\n").length).toBeGreaterThan(FLOOR_CAP_LINES);
-    expect(small.length).toBeLessThan(8_000);
-    expect(on.applyBashFilterToStdout(small, false, planFor(on, LOOP))).toBe(
-      `<bash-output-read>${small}</bash-output-read>`,
+    expect(on.applyBashFilterToStdout(small, false, LOOP)).toBe(
+      small,
     );
     // …which the cap would have cut, flag off.
-    expect(off.applyBashFilterToStdout(small, false, planFor(off, LOOP))).toStartWith(
-      '<bash-output-filtered lines="30/140"',
-    );
+    expect(off.applyBashFilterToStdout(small, false, LOOP)).toContain("…111 lines omitted…");
   });
 
-  test("a read the cap never reached keeps the same bytes, inside the wrapper", () => {
+  test("a read the cap never reached comes back as printed, flag on or off", () => {
     const short = loopOutput(2, 20, 3);
-    const offOutput = off.applyBashFilterToStdout(short, false, planFor(off, LOOP));
-    // Flag off, a read this short leaves the filter untouched and bare…
-    expect(offOutput).toBe(short);
-    // …and flag on, those same bytes come back wrapped.
-    expect(on.applyBashFilterToStdout(short, false, planFor(on, LOOP))).toBe(
-      `<bash-output-read>${offOutput}</bash-output-read>`,
-    );
+    for (const filter of [on, off]) expect(filter.applyBashFilterToStdout(short, false, LOOP)).toBe(short);
   });
 
   // Python puts two blank lines between top-level definitions, a data file
@@ -668,13 +626,13 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
       ].join("\n") + "\n";
 
     test("flag on: blank-line runs, repeated lines and escapes all stay", () => {
-      expect(on.applyBashFilterToStdout(EXACT, false, planFor(on, COMMAND))).toBe(
-        `<bash-output-read>${EXACT}</bash-output-read>`,
+      expect(on.applyBashFilterToStdout(EXACT, false, COMMAND)).toBe(
+        EXACT,
       );
     });
 
     test("flag off: the floor folds and strips them, as it always has", () => {
-      const floored = off.applyBashFilterToStdout(EXACT, false, planFor(off, COMMAND));
+      const floored = off.applyBashFilterToStdout(EXACT, false, COMMAND);
       expect(floored).not.toContain("import os\n\n\ndef a():");
       expect(floored).toContain("    'row', (×3)");
       expect(floored).not.toContain("\u001b[31m");
@@ -686,16 +644,15 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
 
     test("flag on: after a cd, or through head or tail, the bytes stay too", () => {
       for (const command of READ_SHAPES) {
-        expect(on.applyBashFilterToStdout(EXACT, false, planFor(on, command))).toBe(
-          `<bash-output-read>${EXACT}</bash-output-read>`,
+        expect(on.applyBashFilterToStdout(EXACT, false, command)).toBe(
+          EXACT,
         );
       }
     });
 
     test("flag off: after a cd, or through head or tail, the floor folds and strips as always", () => {
       for (const command of READ_SHAPES) {
-        const floored = off.applyBashFilterToStdout(EXACT, false, planFor(off, command));
-        expect(floored).not.toContain("<bash-output-read>");
+        const floored = off.applyBashFilterToStdout(EXACT, false, command);
         expect(floored).not.toContain("import os\n\n\ndef a():");
         expect(floored).toContain("    'row', (×3)");
         expect(floored).not.toContain("\u001b[31m");
@@ -712,19 +669,17 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     const HEAD_READ =
       'cat -n src/types.ts; head -c 1500 data/catalog.json; echo; cat data/carts/basic-us.json; for f in test/*.ts; do echo "=== $f"; cat -n $f; done';
 
-    test("flag on: under 28k each comes back whole, in the read wrapper", () => {
+    test("flag on: under 28k each comes back whole", () => {
       for (const command of [CD_READ, HEAD_READ]) {
-        expect(on.applyBashFilterToStdout(UNDER, false, planFor(on, command))).toBe(
-          `<bash-output-read>${UNDER}</bash-output-read>`,
+        expect(on.applyBashFilterToStdout(UNDER, false, command)).toBe(
+          UNDER,
         );
       }
     });
 
     test("flag off: each is cut to 30 lines, as the A/B's were", () => {
       for (const command of [CD_READ, HEAD_READ]) {
-        expect(off.applyBashFilterToStdout(UNDER, false, planFor(off, command))).toStartWith(
-          '<bash-output-filtered lines="30/665"',
-        );
+        expect(off.applyBashFilterToStdout(UNDER, false, command)).toContain("…636 lines omitted…");
       }
     });
 
@@ -732,18 +687,14 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     // a listing does: the whole-file fit has no whole file to place for it.
     test("flag on, over 28k: still cut to 30 lines", () => {
       for (const command of [CD_READ, HEAD_READ]) {
-        expect(on.applyBashFilterToStdout(OVER, false, planFor(on, command))).toStartWith(
-          '<bash-output-filtered lines="30/665"',
-        );
+        expect(on.applyBashFilterToStdout(OVER, false, command)).toContain("…636 lines omitted…");
       }
     });
   });
 
   test("with the flag on, a chain that is not a pure read is still capped", () => {
     const chain = `git status && ${LOOP}`;
-    expect(on.applyBashFilterToStdout(UNDER, false, planFor(on, chain))).toStartWith(
-      '<bash-output-filtered lines="30/665"',
-    );
+    expect(on.applyBashFilterToStdout(UNDER, false, chain)).toContain("…636 lines omitted…");
   });
 
   // Past 28k, BashTool cuts a read that only prints files down to its whole
@@ -758,53 +709,53 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     ];
 
     test("a read that only prints files, over 28k: the files it names", () => {
-      expect(on.overBudgetFileRead(OVER, planFor(on, LOOP), false)).toEqual(LOOP_READS);
+      expect(on.overBudgetFileRead(OVER, LOOP, false)).toEqual(LOOP_READS);
     });
 
     test("under 28k there is nothing to fit — the pass-through shows it whole", () => {
-      expect(on.overBudgetFileRead(UNDER, planFor(on, LOOP), false)).toBeNull();
+      expect(on.overBudgetFileRead(UNDER, LOOP, false)).toBeNull();
     });
 
     // A spill leaves stdout holding the first 30 KB, whatever its length in chars.
     test("spilled to disk, at any length", () => {
-      expect(on.overBudgetFileRead(UNDER, planFor(on, LOOP), true)).toEqual(LOOP_READS);
+      expect(on.overBudgetFileRead(UNDER, LOOP, true)).toEqual(LOOP_READS);
     });
 
     test("a read with a listing segment keeps the cap", () => {
       for (const command of [`ls -R .claudin; ${LOOP}`, `git ls-files && ${LOOP}`, `wc -l src/*.ts; ${LOOP}`]) {
-        expect(on.overBudgetFileRead(OVER, planFor(on, command), true)).toBeNull();
+        expect(on.overBudgetFileRead(OVER, command, true)).toBeNull();
       }
     });
 
     test("a command that is not a pure read", () => {
-      expect(on.overBudgetFileRead(OVER, planFor(on, `git status && ${LOOP}`), true)).toBeNull();
+      expect(on.overBudgetFileRead(OVER, `git status && ${LOOP}`, true)).toBeNull();
     });
 
     // Part of a file is no whole file to fit: a head or tail keeps the cap.
     test("a read with a head or tail segment keeps the cap", () => {
       for (const command of [`head -c 1500 data/catalog.json; echo; ${LOOP}`, `${LOOP}; tail -n 5 README.md`]) {
-        expect(on.overBudgetFileRead(OVER, planFor(on, command), true)).toBeNull();
+        expect(on.overBudgetFileRead(OVER, command, true)).toBeNull();
       }
     });
 
     // BashTool resolves each word from where the command started, through
     // the directory the `cd` names.
     test("after a cd, the files it names carry the cd's directory", () => {
-      expect(on.overBudgetFileRead(OVER, planFor(on, `cd pkg && ${LOOP}`), false)).toEqual(
+      expect(on.overBudgetFileRead(OVER, `cd pkg && ${LOOP}`, false)).toEqual(
         LOOP_READS.map((word) => ({ ...word, dir: "pkg" })),
       );
     });
 
     test("with the flag off, never", () => {
-      expect(off.overBudgetFileRead(OVER, planFor(off, LOOP), false)).toBeNull();
-      expect(off.overBudgetFileRead(OVER, planFor(off, LOOP), true)).toBeNull();
+      expect(off.overBudgetFileRead(OVER, LOOP, false)).toBeNull();
+      expect(off.overBudgetFileRead(OVER, LOOP, true)).toBeNull();
     });
   });
 
   test("with the flag on, a command that is not a pure read does not change", () => {
     const command = "some-unregistered-command";
-    expect(on.applyBashFilterToStdout(UNDER, false, planFor(on, command))).toBe(
-      off.applyBashFilterToStdout(UNDER, false, planFor(off, command)),
+    expect(on.applyBashFilterToStdout(UNDER, false, command)).toBe(
+      off.applyBashFilterToStdout(UNDER, false, command),
     );
   });
 
@@ -832,7 +783,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     test("a wrapped 20k read passes through untouched", async () => {
       const raw = loopOutput(15, 34, 3);
       expect(raw.length).toBeGreaterThan(20_000);
-      const content = on.applyBashFilterToStdout(raw, false, planFor(on, LOOP));
+      const content = on.applyBashFilterToStdout(raw, false, LOOP);
       expect(stripOutputMarkers(content)).toBe(raw);
 
       const block: ToolResultBlockParam = {
@@ -842,9 +793,6 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
       };
       const bash = { name: BASH_TOOL_NAME, maxResultSizeChars: 30_000 };
       expect(await processPreMappedToolResultBlock(block, bash)).toBe(block);
-      // And without the wrapper too: nothing under the line is cut any more.
-      const bare: ToolResultBlockParam = { ...block, content: raw.trimEnd() };
-      expect(await processPreMappedToolResultBlock(bare, bash)).toBe(bare);
     });
   });
 });
@@ -870,6 +818,7 @@ describe("the read lane — a read the command bounded keeps every line", () => 
   // 90 lines: inside the band where the corpus saw the re-reads (61-100).
   const RANGE = "sed -n 40,129p src/permissions/permissions.ts";
   const BODY = sourceLines(90);
+  const REPEATED = "same\n".repeat(9);
   let savedCap: boolean | undefined;
   let off: BashFilter;
 
@@ -878,7 +827,7 @@ describe("the read lane — a read the command bounded keeps every line", () => 
   });
 
   const filter = (body: string, command: string): string =>
-    applyBashFilterToStdout(body, false, planBashFilter(command, { allowRewrite: false }));
+    applyBashFilterToStdout(body, false, command);
 
   beforeEach(() => {
     savedCap = getGlobalConfig().bashOutputFilterCapEnabled;
@@ -893,14 +842,14 @@ describe("the read lane — a read the command bounded keeps every line", () => 
     expect(BODY.trimEnd().split("\n")).toHaveLength(90);
   });
 
-  test("a range read comes back whole, byte for byte, in the read wrapper", () => {
-    expect(filter(BODY, RANGE)).toBe(`<bash-output-read>${BODY}</bash-output-read>`);
+  test("a range read comes back whole, byte for byte", () => {
+    expect(filter(BODY, RANGE)).toBe(BODY);
   });
 
   test("a search into a bound comes back whole too, its path prefixes not hoisted", () => {
     const hits = sourceLines(90, 20, "src/permissions/permissions.ts:");
     const command = 'grep -n "export const" src/permissions/permissions.ts | head -90';
-    expect(filter(hits, command)).toBe(`<bash-output-read>${hits}</bash-output-read>`);
+    expect(filter(hits, command)).toBe(hits);
   });
 
   // What the lane took from the pure-read rule: a whole file beside the slice.
@@ -909,7 +858,7 @@ describe("the read lane — a read the command bounded keeps every line", () => 
     ["a listing and a file", "git ls-files && cat README.md"],
     ["a range read beside a whole file", `${RANGE}; cat src/a.ts`],
   ])("the same 90 lines from %s come back whole too", (_, command) => {
-    expect(filter(BODY, command)).toBe(`<bash-output-read>${BODY}</bash-output-read>`);
+    expect(filter(BODY, command)).toBe(BODY);
   });
 
   // The surviving surface: the lane must not become "90 lines of anything".
@@ -919,11 +868,11 @@ describe("the read lane — a read the command bounded keeps every line", () => 
     ["a find", "find src -name '*.ts'"],
     ["a range read beside a test run", `${RANGE}; bun test`],
   ])("the same 90 lines from %s are no read: the floor or their spec decides", (_, command) => {
-    expect(filter(BODY, command)).not.toStartWith("<bash-output-read>");
+    expect(filter(BODY, command)).toContain("lines omitted…");
   });
 
   test("CLAUDIN_BASH_READ_LANE=0: the plain cut", () => {
-    expect(off.applyBashFilterToStdout(BODY, false, off.planBashFilter(RANGE, { allowRewrite: false }))).toContain(
+    expect(off.applyBashFilterToStdout(BODY, false, RANGE)).toContain(
       "lines omitted",
     );
   });
@@ -933,7 +882,7 @@ describe("the read lane — a read the command bounded keeps every line", () => 
   test("a bound past the old 150-line ceiling comes back whole while it stays under 28k chars", () => {
     const long = sourceLines(BOUNDED_READ_MAX_LINES + 30);
     expect(long.length).toBeLessThan(28_000);
-    expect(filter(long, `sed -n 1,${BOUNDED_READ_MAX_LINES + 30}p src/a.ts`)).toStartWith("<bash-output-read>");
+    expect(filter(long, `sed -n 1,${BOUNDED_READ_MAX_LINES + 30}p src/a.ts`)).toBe(long);
   });
 
   test("past the pass-through's 28k chars, the cut — Bash would persist it", () => {
@@ -942,30 +891,30 @@ describe("the read lane — a read the command bounded keeps every line", () => 
     expect(filter(wide, "sed -n 1,120p src/a.ts")).toContain("lines omitted");
   });
 
-  // A read is the file's bytes whatever the cap would have done: short, with
-  // the cap off, or structured, it comes back as printed and says it is a read.
-  test("a short read, the cap off, a structured body: whole, in the read wrapper", () => {
+  // A read is the file's bytes whatever the cap would have done.
+  test("a short read, the cap off, a structured body: whole", () => {
     const short = sourceLines(FLOOR_CAP_LINES - 10);
-    expect(filter(short, RANGE)).toBe(`<bash-output-read>${short}</bash-output-read>`);
+    expect(filter(short, RANGE)).toBe(short);
     const json = `[\n${sourceLines(90).trimEnd().split("\n").map((l) => `  ${JSON.stringify(l)},`).join("\n")}\n]\n`;
-    expect(filter(json, "sed -n 1,92p data.json")).toBe(`<bash-output-read>${json}</bash-output-read>`);
+    expect(filter(json, "sed -n 1,92p data.json")).toBe(json);
     saveGlobalConfig((c) => ({ ...c, bashOutputFilterCapEnabled: false }));
-    expect(filter(BODY, RANGE)).toBe(`<bash-output-read>${BODY}</bash-output-read>`);
+    expect(filter(BODY, RANGE)).toBe(BODY);
   });
 
-  test("a matched spec keeps its own say", () => {
-    const plan = { ...planBashFilter(RANGE, { allowRewrite: false }), filter: BARE };
-    expect(applyBashFilterToStdout(BODY, false, plan)).not.toStartWith("<bash-output-read>");
+  describe("a filter of the user's", () => {
+    useUserFilters([{ name: "sed", matchCommand: "^sed\\b", maxLines: 20, headLines: 5, tailLines: 5 }]);
+    test("keeps its own say", () => {
+      expect(applyBashFilterToStdout(BODY, false, RANGE)).toContain("…81 lines omitted…");
+    });
   });
 
-  test("a caller that budgets the result itself gets it unwrapped", () => {
-    const plan = planBashFilter(RANGE, { allowRewrite: false, callerBudgets: true });
-    expect(applyBashFilterToStdout(BODY, false, plan)).not.toStartWith("<bash-output-read>");
+  // Only the lane keeps a line said many times over from being folded.
+  test("a caller that budgets the result itself gets no lane", () => {
+    expect(applyBashFilterToStdout(REPEATED, false, RANGE, { callerBudgets: true })).toBe("same (×9)\n");
   });
 
   test("a failing command keeps the error floor", () => {
-    const plan = planBashFilter(RANGE, { allowRewrite: false });
-    expect(applyBashFilterToStdout(BODY, true, plan)).not.toContain("<bash-output-read>");
+    expect(applyBashFilterToStdout(REPEATED, true, RANGE)).toBe("same (×9)\n");
   });
 
   describe("a range under Bash's line reaches the model whole", () => {
@@ -992,9 +941,7 @@ describe("the read lane — a read the command bounded keeps every line", () => 
       const block: ToolResultBlockParam = { type: "tool_result", tool_use_id: "toolu_bounded", content };
       const bash = { name: BASH_TOOL_NAME, maxResultSizeChars: 30_000 };
       expect(await processPreMappedToolResultBlock(block, bash)).toBe(block);
-      expect(stripOutputMarkers(content)).toBe(raw);
-      const bare: ToolResultBlockParam = { ...block, content: raw.trimEnd() };
-      expect(await processPreMappedToolResultBlock(bare, bash)).toBe(bare);
+      expect(content).toBe(raw);
     });
   });
 });
@@ -1018,7 +965,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
   });
 
   const run = (filter: BashFilter, command: string) =>
-    filter.applyBashFilterToStdout(BODY, false, filter.planBashFilter(command, { allowRewrite: false }));
+    filter.applyBashFilterToStdout(BODY, false, command);
 
   test("the fixture crosses both cutters", () => {
     expect(BODY.trimEnd().split("\n").length).toBeGreaterThan(FLOOR_CAP_LINES);
@@ -1026,27 +973,26 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
   });
 
   test.each(PURE_READS_2026_10_09)("pure read, capped with the lane off: %s", (command) => {
-    expect(run(off, command)).toStartWith('<bash-output-filtered lines="30/140"');
+    expect(run(off, command)).toContain("…111 lines omitted…");
   });
 
   test.each(PURE_READS_2026_10_09)("pure read, whole in the read lane: %s", (command) => {
-    expect(run(on, command)).toBe(`<bash-output-read>${BODY}</bash-output-read>`);
+    expect(run(on, command)).toBe(BODY);
   });
 
   test.each(MIXED_READS_2026_10_09)("mixed read, capped with the lane off: %s", (command) => {
-    expect(run(off, command)).toStartWith('<bash-output-filtered lines="30/140"');
+    expect(run(off, command)).toContain("…111 lines omitted…");
   });
 
   // What the pass-through of pure reads alone fell through: the model mixes
   // whole files with slices it sized.
   test.each(MIXED_READS_2026_10_09)("mixed read, whole in the read lane: %s", (command) => {
-    expect(run(on, command)).toBe(`<bash-output-read>${BODY}</bash-output-read>`);
+    expect(run(on, command)).toBe(BODY);
   });
 
-  // GitTool budgets its own result and keeps a delta lane over what it sent.
+  // GitTool budgets its own result.
   test("a caller that budgets the result itself gets no lane", () => {
-    const plan = on.planBashFilter(MIXED_READS_2026_10_09[0]!, { allowRewrite: false, callerBudgets: true });
-    expect(on.applyBashFilterToStdout(BODY, false, plan)).not.toStartWith("<bash-output-read>");
+    expect(on.applyBashFilterToStdout("same\n".repeat(9), false, MIXED_READS_2026_10_09[0]!, { callerBudgets: true })).toBe("same (×9)\n");
   });
 });
 
@@ -1063,7 +1009,7 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
   let savedCap: boolean | undefined;
 
   const filter = (body: string): string =>
-    applyBashFilterToStdout(body, false, planBashFilter(COMMAND, { allowRewrite: false }));
+    applyBashFilterToStdout(body, false, COMMAND);
   /** `count` log lines, adjacent ones differing by a word, with the given ones replaced. Wide, so no test here is spared for its size. */
   const log = (count: number, at: Record<number, string> = {}): string =>
     `${Array.from({ length: count }, (_, i) => at[i] ?? `step ${WORDS[i % WORDS.length]} ${"·".repeat(150)} ${i}`).join("\n")}\n`;
@@ -1083,7 +1029,6 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
 
   test("past its head and tail, it keeps them and cuts the middle", () => {
     const out = filter(log(ONE_CUT_KEPT_LINES + 50));
-    expect(out).toStartWith(`<bash-output-filtered lines="${ONE_CUT_KEPT_LINES}/${ONE_CUT_KEPT_LINES + 50}"`);
     // The trailing newline's empty line is counted among the cut, as the cap always has.
     expect(out).toContain("…51 lines omitted…");
   });

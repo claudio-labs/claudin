@@ -8,11 +8,10 @@ import {
   unlink,
 } from 'fs/promises'
 import { join } from 'path'
-import { getSessionId } from 'src/platform/bootstrap/state.js'
 import { getErrnoCode } from 'src/shared/errors.js'
 import { readFileRange, tailFile } from 'src/shared/fs/fsOperations.js'
 import { logError } from 'src/shared/log.js'
-import { getProjectTempDir } from 'src/platform/tmpdir.js'
+import { getSessionTempPath } from 'src/platform/tmpdir.js'
 
 // SECURITY: O_NOFOLLOW prevents following symlinks when opening task output files.
 // Without this, an attacker in the sandbox could create symlinks in the tasks directory
@@ -32,7 +31,8 @@ const MAX_TASK_OUTPUT_BYTES_DISPLAY = '5GB'
 
 /**
  * Get the task output directory for this session.
- * Uses project temp directory so reads are auto-allowed by checkReadableInternalPath.
+ * Under the project temp directory, so reads are auto-allowed by checkReadableInternalPath,
+ * and beside the scratchpad rather than in it, which the model may empty.
  *
  * The session ID is included so concurrent sessions in the same project don't
  * clobber each other's output files. Startup cleanup in one session previously
@@ -49,7 +49,7 @@ const MAX_TASK_OUTPUT_BYTES_DISPLAY = '5GB'
 let _taskOutputDir: string | undefined
 export function getTaskOutputDir(): string {
   if (_taskOutputDir === undefined) {
-    _taskOutputDir = join(getProjectTempDir(), getSessionId(), 'tasks')
+    _taskOutputDir = `${getSessionTempPath()}-tasks`
   }
   return _taskOutputDir
 }

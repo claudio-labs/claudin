@@ -5,8 +5,8 @@ import type { GitStall } from 'src/tools/GitTool/types.js'
 
 const ended = (stall?: Pick<GitStall, 'reason'>) => ({
   outcomes: [
-    { command: 'git status', effectiveCommand: 'git status', exitCode: 0, output: 'clean', interrupted: false },
-    { command: 'gh run watch 1', effectiveCommand: 'gh run watch 1', exitCode: 143, output: 'in progress', interrupted: false, ...(stall && { stall: { ranMs: 605_000, silentMs: 300_000, ...stall } }) },
+    { command: 'git status', exitCode: 0, output: 'clean', interrupted: false },
+    { command: 'gh run watch 1', exitCode: 143, output: 'in progress', interrupted: false, ...(stall && { stall: { ranMs: 605_000, silentMs: 300_000, ...stall } }) },
   ],
   notRun: [],
 })
