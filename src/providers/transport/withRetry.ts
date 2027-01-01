@@ -12,7 +12,6 @@ import {
   clearApiKeyHelperCache,
   clearAwsCredentialsCache,
   clearGcpCredentialsCache,
-  getClaudeAIOAuthTokens,
   handleOAuth401Error,
   isClaudeAISubscriber,
   isEnterpriseSubscriber,
@@ -306,6 +305,10 @@ export async function* withRetry<T>(
     ...(isFastModeEnabled() && { fastMode: options.fastMode }),
   }
   let client: Anthropic | null = null
+  // The claude.ai token `client` signs its requests with, null when it signs
+  // with anything else. Kept from the client, which a loop can hold for hours:
+  // the stored login may be a newer one by the time the API refuses this.
+  let loginToken: string | null = null
   // Whose credentials the last request went out with: a 401 is that account's to
   // refresh, also when the user switched to another one while it was in flight.
   let requestProvider = tryGetActiveProvider()
@@ -340,16 +343,12 @@ export async function* withRetry<T>(
         isVertexAuthError(lastError, transport) ||
         isStaleConnection
       ) {
-        // On 401 "token expired" or 403 "token revoked", force a token refresh
+        // On 401 "token expired" or 403 "token revoked", force a token refresh.
+        // A claude.ai login has been through it by now: see the catch below.
         if (
           (isSdkApiError(lastError) && lastError.status === 401) ||
           isOAuthTokenRevokedError(lastError)
         ) {
-          // The account the request went out as: a switch can land in between.
-          const refused = getClaudeAIOAuthTokens(requestProvider?.profileId)
-          if (refused?.accessToken) {
-            await handleOAuth401Error(refused.accessToken, refused.profileId)
-          }
           // For GitHub Copilot, refresh the short-lived Copilot token using the
           // stored OAuth token so the next getClient() picks up the fresh token.
           if (requestProvider?.transport === 'github_copilot') {
@@ -379,6 +378,7 @@ export async function* withRetry<T>(
         // client with the refreshed credentials, not a stale cached one.
         invalidateClientCache()
         client = await getClient()
+        loginToken = isClaudeAISubscriber() ? client.authToken : null
       }
 
       requestProvider = tryGetActiveProvider()
@@ -502,6 +502,21 @@ export async function* withRetry<T>(
         const fallback = fallbackSwitchFor(error, options, true)
         if (fallback) throw fallback
         throw new CannotRetryError(error, retryContext)
+      }
+
+      // The API sends `x-should-retry: false` with a refused login, which holds
+      // for the token it refused and not for the next one. So renew it before
+      // that header is read: a loop that outlives its token (a laptop asleep
+      // between two attempts) ended in "Please run /login" with a good login.
+      if (
+        loginToken &&
+        isSdkApiError(error) &&
+        (error.status === 401 || isOAuthTokenRevokedError(error)) &&
+        (await handleOAuth401Error(loginToken, requestProvider?.profileId))
+      ) {
+        logForDebugging('[API:auth] the token was refused, trying again with the renewed one')
+        client = null
+        continue
       }
 
       // AWS/GCP errors aren't always APIError, but can be retried
