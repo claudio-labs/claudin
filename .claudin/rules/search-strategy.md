@@ -126,7 +126,7 @@ src/
 │   │                              /init's report.ts
 │   ├── lifecycleHooks/ (45)     ← Claude Code lifecycle hooks (PreToolUse …). React hooks live in
 │   │                              each slice's own hooks/ — these are the harness's
-│   ├── bash/ (24)               ← bash parsing, command splitting, shell snapshots
+│   ├── bash/ (29)               ← bash parsing, command splitting, shell snapshots
 │   ├── bootstrap/state.ts       ← a BARREL over state/ — the STATE singleton lives in state/store.ts
 │   │                              and nowhere else; getSessionId, cwd helpers, cost, latches
 │   ├── lsp/ ide/ install/ shell/ notifications/ secureStorage/
@@ -137,7 +137,7 @@ src/
 │   │                              `claude ssh` clients are gone: no launcher ever set them
 │   └── teams/ policyLimits/ wiki/ github/  ← misc host services
 ├── terminal/ (441)              ← the TUI shell: renderer, input, chrome (→ ink-tui.md)
-│   ├── ink/ (115)               ← the forked Ink renderer: screen.ts, log-update, stringWidth, ScrollBox
+│   ├── ink/ (127)               ← the forked Ink renderer: screen.ts, log-update, stringWidth, ScrollBox
 │   ├── prompt-input/ (21)       ← the input box, its modes and suggestions. `input/` (8) is a
 │   │                              different thing: Cursor, keyboardShortcuts, pasteStore
 │   ├── hooks/ (31)              ← terminal-level React hooks (useTextInput …)
@@ -207,7 +207,7 @@ src/
 │                                  git/checkouts.ts says which checkout a path is in and its
 │                                  place in the main one: ask it, never join a root by hand
 ├── plugins/ (54)                ← plugin discovery, install, marketplace, dxt/, hooks/ (4)
-├── memory/ (114)                ← auto-memory: memdir/ (project-local <repo>/.claudin/memory/),
+├── memory/ (127)                ← auto-memory: memdir/ (project-local <repo>/.claudin/memory/),
 │                                  extract/, autoDream/, ui/, and instructions/ —
 │                                  memdir/pathScopedMemories.ts is the on-demand loader (a
 │                                  memory with `paths:` rides the rules' nested_memory lane),
@@ -220,7 +220,7 @@ src/
 │                                  rulesClaims/rulesMapSync/ruleMapAutoSync verify and refresh
 │                                  THIS file's tree and counts at the end of a turn, when
 │                                  ruleMapScheduler sees the git index move (/map is its command)
-├── skills/ (38)                 ← user-invocable skills (/<name>); bundled/ + /create authoring;
+├── skills/ (42)                 ← user-invocable skills (/<name>); bundled/ + /create authoring;
 │                                  skillsLint + skillUsageCensus feed /skill-doctor
 ├── shared/ (155)                ← cross-cutting primitives ONLY — a subsystem here is a bug.
 │   │                              moduleBoundaries.test.ts pins how many imports reach UP from

@@ -4,6 +4,7 @@ description: "2026-11-12 sibling round vs opencode and openclaude: inherited bug
 type: project
 scope: providers, permissions, mcp, plugins, terminal
 impact: functional
+verified: 2027-01-01
 paths:
   - "src/permissions/filePermissions/dangerousPaths.ts"
   - "src/permissions/classifierDecision.ts"

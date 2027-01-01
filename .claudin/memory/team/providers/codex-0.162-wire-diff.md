@@ -2,6 +2,7 @@
 name: codex-0.162-wire-diff
 description: What the Codex backend accepts and sends, from captures vs Codex CLI 0.162–0.172 (10-16 → 11-24)
 type: project
+verified: 2027-01-01
 ---
 
 Claudin's Codex backend wire matches the Codex CLI where it matters: reasoning replay (#307,
@@ -28,7 +29,7 @@ frame), and `parallel_tool_calls` (Codex false, Claudin true).
   `code: invalid_encrypted_content`, no completion. A synthetic `fc_` call id makes the
   completed response's `output` come back empty.
 - The first final capture still sent calls under synthetic ids (0 of 10) with every unit
-  test green; the cause and the testing lesson are in `.claudin/rules/testing.md`,
+  test green; the cause and the testing lesson are in `.claudin/rules/testing-providers.md`,
   "Provider-private block state goes through the whole render".
 - Over the socket, `usage_limit_reached` arrives as an `error` frame; it was read as a 500 and
   retried 11 times until fixed (the frame's `status` is now the Response's).
@@ -49,7 +50,7 @@ frame), and `parallel_tool_calls` (Codex false, Claudin true).
 mitmdump with its CA, a logged-in Codex CLI, a fresh build) whenever Codex CLI or codexShim
 changes; `scripts/bench/tokens/codex-reasoning-replay-probe.ts` re-asks the backend the
 replay's design questions. The runner deletes each flow file (the only copy of the token).
-The provider-switch check against a mock is in testing.md (same section). Recipe for other
+The provider-switch check against a mock is in testing-providers.md (same section). Recipe for other
 Rust CLIs: [[mitmproxy-rust-binary-recipe]].
 
 To see what an account is offered, without quota: it is one GET with no model call. Two ways:

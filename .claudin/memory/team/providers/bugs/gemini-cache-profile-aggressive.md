@@ -2,6 +2,7 @@
 name: gemini-cache-profile-aggressive
 description: Gemini gets the 'aggressive' cache profile though Google bills reads at 0.1x; A/B owed, not fixed
 type: project
+verified: 2027-01-01
 paths:
   - "src/agent/cache/cacheProfile.ts"
 ---

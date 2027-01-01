@@ -26,7 +26,7 @@ reading.
 **Repro:** 1: `echo '== lint'; make -s lint 2>/dev/null | tail -3` with a failing `make`: the last three lines and nothing
 about the failure. 2: three `checks` of 14 KB, then `git commit`.
 
-**Status:** open, 2026-12-31, listed in the text of #449.
+**Status:** open, listed in the text of #449 (merged 2026-12-31).
 
 **Why not fixed:**
 - 1: no result of three recorded weeks had both a printing step and a failing exit. A note `Exit code N (before | tail)`

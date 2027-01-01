@@ -4,6 +4,7 @@ description: Codex backend replays reasoning, uses WebSocket by default like Cod
 type: project
 scope: providers/codex
 impact: functional
+verified: 2027-01-01
 ---
 
 **Decision:** on the ChatGPT Codex backend, Claudin copies what Codex CLI 0.162/0.163 sends wherever it changes the model's context or the transport. Two behaviors, both on by default and shipped in v1.1.46:
@@ -30,7 +31,7 @@ The user asked for Codex CLI parity.
 - **Prewarm (`generate:false`):** capture 2 showed it did not warm the first turn.
 - **Codex's "responses_lite" prompt shape, the `x-codex-*` / `client_metadata` telemetry, and `codex.rate_limits`:** only the protocol is copied.
 - **`parallel_tool_calls:false`:** it stays `true` on purpose, at the user's call.
-- **Fetching `GET /codex/models`:** the picker is a static list of the 3 models a ChatGPT account accepts. Their 272k window applies only on the Codex transport, because changing the generic window would hit the official OpenAI API.
+- **Fetching `GET /codex/models`:** rejected on 2026-10-17 for a static list, and taken up on 2026-11-24, because the list depends on the plan: [[codex-model-list-per-account]]. The 272k window still applies only on the Codex transport, because changing the generic window would hit the official OpenAI API.
 - **A bare `gpt-6-luna` alias:** it would switch effort on for the official API too.
 
 **Evidence:** PRs #307 and #308; the plans `mighty-tinkering-stonebraker.md` and `majestic-sauteeing-zephyr.md`; the design in `docs/tech/responses-websocket/README.md`.

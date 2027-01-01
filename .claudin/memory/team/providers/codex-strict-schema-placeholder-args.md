@@ -2,6 +2,7 @@
 name: codex-strict-schema-placeholder-args
 description: "Codex strict mode forces every tool property into `required`: widen the schema, strip placeholders"
 type: project
+verified: 2027-01-01
 ---
 
 Codex Responses tools are sent with `strict: true` and `enforceStrictSchema`
@@ -50,9 +51,9 @@ required. Four other files looped the same way in that one session.
   real argument on every other transport.
 - **Pass the whole tool, never `tool.inputSchema`.** MCP tools keep a
   passthrough `z.object({}).passthrough()` as their zod schema
-  (`src/tools/MCPTool/MCPTool.ts:17`) and the server's real schema in
+  (`src/tools/MCPTool/MCPTool.ts`) and the server's real schema in
   `inputJSONSchema`, which is what their Ajv gate validates against
-  (`MCPTool.ts:82-116`). Reading only the zod side makes the strip a silent
+  (in the same file). Reading only the zod side makes the strip a silent
   no-op for every MCP tool — and combined with the widening that is a
   REGRESSION, because Ajv rejects `null` against `{"type":"string"}` outright
   where the old `""` usually passed. Caught by a review agent, not by tests.

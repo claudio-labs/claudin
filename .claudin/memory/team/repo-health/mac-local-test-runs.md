@@ -37,7 +37,9 @@ the collapsed badge broke two snapshots that were red already, and only Linux CI
 - In a linked worktree two more tests fail ([[team-memory-shell-writes-test-fails-in-worktree]]).
 - `TMPDIR` decides some of it (2026-12-31, #448). The default `/var/folders/…` is a symlink and turns three tests on the
   environment of a command hook red (`runners.cover.test.ts`); a real path clears them. A long path turns about ten of
-  `src/permissions/ui` red, because the dialogs cut it; the default clears those.
+  `src/permissions/ui` red, because the dialogs cut it; the default clears those. One under `/private/tmp` turns "a Patch
+  that also touches a source file stays a file write" red (`collapseReadSearch.test.ts`), because it compares sorted
+  paths with `/repo/a.ts` first; the default clears it too (2027-01-01, on `main` as well).
 - break-probe refuses a spec whose suites are red here: run a scratch copy of the spec with only the green ones. Run it
   from a detached worktree, since it changes the source of the tree it starts in, and after the full suite, since a test
   that times out under load counts as a caught break ([[break-probe-harness]]). On APFS `cp -Rc` clones a tree at no
