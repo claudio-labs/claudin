@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'path'
 import React from 'react'
 import stripAnsi from 'strip-ansi'
 import { createAssistantMessage } from 'src/agent/messages/factories.js'
@@ -6,11 +7,15 @@ import { createSystemMessage, createUserMessage } from 'src/agent/messages/messa
 import { createAttachmentMessage } from 'src/agent/attachments/shared.js'
 import { skippedCallText } from 'src/agent/tools/responseChain.js'
 import { Messages } from 'src/agent/ui/Messages.js'
+import { getGlobalMemPath } from 'src/memory/memdir/paths.js'
+import { saveGlobalConfig } from 'src/platform/config/config.js'
 import { createTestStreams, lastFrame } from 'src/providers/ui/__testutils__/inkHookHarness.js'
+import { getDisplayPath } from 'src/shared/fs/file.js'
 import type { Message } from 'src/shared/types/message.js'
 import { createRoot } from 'src/terminal/ink.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
+import { ApplyPatchTool } from 'src/tools/ApplyPatchTool/ApplyPatchTool.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
@@ -45,7 +50,7 @@ const mcpTool = (serverName: string) => ({
   mcpInfo: { serverName, toolName: 'list' },
   userFacingName: () => `${serverName} - list (MCP)`,
 })
-const tools = [BashTool, FileEditTool, FileReadTool, FileWriteTool, GitTool, TaskUpdateTool, WaitForTool, mcpTool('ai-memory'), mcpTool('claude.ai Slack')] as unknown as Tools
+const tools = [ApplyPatchTool, BashTool, FileEditTool, FileReadTool, FileWriteTool, GitTool, TaskUpdateTool, WaitForTool, mcpTool('ai-memory'), mcpTool('claude.ai Slack')] as unknown as Tools
 
 const use = (id: string, name: string, input: unknown): Message =>
   createAssistantMessage({ content: [{ type: 'tool_use', id, name, input }] as never })
@@ -95,6 +100,40 @@ const linesOf = (out: string): string[] =>
     .filter(line => line !== '')
 
 const draw = async (messages: Message[], opts?: Opts): Promise<string[]> => linesOf(await renderToString(transcript(messages, opts), 100))
+
+describe('a write to memory', () => {
+  afterEach(() => saveGlobalConfig(c => ({ ...c, uncollapsedTools: undefined })))
+
+  const memory = (name: string) => join(getGlobalMemPath(), name)
+  const change = (text: string) => [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [`-old ${text}`, `+new ${text}`] }]
+  const edit = (id: string, filePath: string, text: string): Message[] => [
+    use(id, 'Edit', { file_path: filePath, old_string: `old ${text}`, new_string: `new ${text}` }),
+    result(id, 'ok', { filePath, oldString: `old ${text}`, newString: `new ${text}`, originalFile: `old ${text}\n`, structuredPatch: change(text), userModified: false, replaceAll: false }),
+  ]
+  const patch = (id: string, files: [path: string, text: string][]): Message[] => [
+    use(id, 'Patch', { patchText: ['*** Begin Patch', ...files.flatMap(([path, text]) => [`*** Update File: ${path}`, '@@', `-old ${text}`, `+new ${text}`]), '*** End Patch'].join('\n') }),
+    result(id, 'ok', { files: files.map(([absPath, text]) => ({ type: 'update', absPath, additions: 1, deletions: 1, structuredPatch: change(text) })) }),
+  ]
+  // Wide enough that no path of the test's config folder wraps.
+  const drawWide = async (messages: Message[]): Promise<string[]> => linesOf(await renderToString(transcript(messages), 220))
+  const patched = patch('p1', [[memory('user-language.md'), 'language'], [memory('feedback-tests.md'), 'tests']])
+
+  test('a Patch left out of the folding shows each memory as an Edit shows its file', async () => {
+    saveGlobalConfig(c => ({ ...c, uncollapsedTools: ['Edit', 'Patch'] }))
+    const shown = (await drawWide(patched)).map(line => line.trim())
+    expect(shown[0]).toBe('• Patch(2 files)')
+    for (const [name, text] of [['user-language.md', 'language'], ['feedback-tests.md', 'tests']] as const) {
+      const [header, ...body] = (await drawWide(edit('e1', memory(name), text))).map(line => line.trim())
+      expect(header).toBe(`• Update(${getDisplayPath(memory(name))})`)
+      expect(body.join('\n')).toContain(`new ${text}`)
+      expect(shown.join('\n')).toContain([header!.slice('• '.length), ...body].join('\n'))
+    }
+  })
+
+  test('and folds into the count of memories while its box is checked', async () => {
+    expect(await drawWide(patched)).toEqual(['  Wrote 2 global memories (ctrl+o to expand)'])
+  })
+})
 
 describe('what keeps its place on the screen', () => {
   test('a prompt typed while the turn ran stays between the commands around it', async () => {
