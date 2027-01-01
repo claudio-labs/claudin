@@ -96,6 +96,12 @@ rules for it.
 - **The config stores what is left OUT** (`uncollapsedTools`), so a kind added later
   folds for everyone. `collapseEditTools` and `collapseFileWritesEnabled` are read until
   the picker's first save drops them.
+- **A memory write folds when the tool that makes it does** (the user's call, 2027-01-01). It
+  has a lane of its own, because it counts memories and not files, and it takes the checkbox
+  of Edit, Write or Patch. Before, it had none: with Patch unchecked, a Patch to four memories
+  still read `Wrote 4 private memories`, with no file named and no diff.
+- **Edits sent in one response fold together, each in its own lane.** With the first one's
+  lane for all, a memory at the front of the batch hid the source file edited after it.
 - **Bash asks the model for its `description` in the -ing form**, because the TUI shows
   it as written. WaitFor asks for 3 to 5 words that read after "Waiting for".
 - `/export` folds nothing (`foldTools={false}`): a file has no ctrl+o.

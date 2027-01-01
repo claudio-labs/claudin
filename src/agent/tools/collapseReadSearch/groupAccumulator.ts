@@ -14,7 +14,7 @@ import type { MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { emptyMemoryOps, type MemoryScopeOps } from 'src/agent/tools/collapseReadSearch/memoryScope.js'
 import type { CollapseLane, LaneCall } from 'src/agent/tools/collapseReadSearch/lanes.js'
 
-type FoldedCall = { lane: CollapseLane; call: LaneCall }
+export type FoldedCall = { lane: CollapseLane; call: LaneCall }
 
 export type GroupAccumulator = {
   messages: CollapsibleMessage[]

@@ -33,7 +33,7 @@ import { getReplPrimitiveTools } from 'src/agent/tools/primitiveTools.js'
 import type { RenderableMessage, WriteFileStat } from 'src/shared/types/message.js'
 import { getDisplayPath } from 'src/shared/fs/file.js'
 import { isAutoManagedMemoryFile } from 'src/memory/memdir/memoryFileDetection.js'
-import { createEmptyGroup, type GroupAccumulator } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
+import { createEmptyGroup, type FoldedCall, type GroupAccumulator } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
 import {
   applyWriteResult,
   recordGitOps,
@@ -103,7 +103,11 @@ export type CollapseLane = {
   keepsRow?(outcome: ToolOutcome): boolean
 }
 
-/** Memory file writes, one per file, counted for the directory each lands in (a Patch can write more than one). */
+/**
+ * Memory file writes, one per file, counted for the directory each lands in (a
+ * Patch can write more than one). Each takes the checkbox of the tool that
+ * makes it (findLane).
+ */
 const MEMORY_WRITE_LANE: CollapseLane = {
   add(group, call, failed) {
     if (failed) {
@@ -356,12 +360,12 @@ export function laneFor(name: string, input: unknown, tools: Tools): FoundLane |
 }
 
 function findLane(name: string, input: unknown, tools: Tools): FoundLane | null {
+  const write = WRITE_LANES[name]
   // Before the write lanes, so a memory write keeps saying "Wrote 1 private memory".
-  if (memoryWritePaths(input) !== null) return { lane: MEMORY_WRITE_LANE }
+  if (memoryWritePaths(input) !== null) return { lane: { ...MEMORY_WRITE_LANE, id: write?.id } }
   if (SILENT_TOOLS.has(name)) return { lane: SILENT_LANE }
   if (name === GIT_TOOL_NAME) return { lane: GIT_LANE }
   if (name === WAITFOR_TOOL_NAME) return { lane: WAIT_LANE }
-  const write = WRITE_LANES[name]
   if (write) return getWriteTargets(name, input) && { lane: write }
 
   // Fallback to the primitive list: hasEmbeddedSearchTools() strips Glob/Grep
@@ -396,15 +400,19 @@ export function isWriteLane(lane: CollapseLane): boolean {
   return Object.values(WRITE_LANES).includes(lane)
 }
 
-/** A message's calls with their lane, or null when it holds none of a kind in `folded`. */
+/** A message's calls, each with its lane, or null when it holds none of a kind in `folded`. */
 export function collapsibleCalls(
   msg: RenderableMessage,
   tools: Tools,
   folded: ReadonlySet<CollapseToolId>,
-): { lane: CollapseLane; calls: LaneCall[] } | null {
+): FoldedCall[] | null {
   const uses = toolUsesOf(msg)
-  // Calls that applyGrouping merged share a tool, so the first one's lane is everyone's.
+  // Calls that applyGrouping merged share a tool, so they fold together. Each
+  // keeps a lane of its own: one edit can write a memory and the next a file.
   const found = uses[0] && laneFor(uses[0].name, uses[0].input, tools)
   if (!found || (found.lane.id && !folded.has(found.lane.id))) return null
-  return { lane: found.lane, calls: uses.map(use => ({ ...use, tool: found.tool })) }
+  return uses.map(use => ({
+    lane: laneFor(use.name, use.input, tools)?.lane ?? found.lane,
+    call: { ...use, tool: found.tool },
+  }))
 }

@@ -1498,6 +1498,56 @@ describe('memory counts per scope', () => {
     expect(group.writeFileStats?.map(s => s.path).sort()).toEqual(['/repo/a.ts', memoryFile])
   })
 
+  test('a memory write folds with the tool that makes it, and keeps its row once that one is unchecked', () => {
+    const [a, b] = [join(privateDir, 'feedback-x.md'), join(teamDir, 'project-y.md')]
+    const writes: [CollapseToolId, RenderableMessage][] = [
+      ['Edit', toolUse('w1', FILE_EDIT_TOOL_NAME, { file_path: a, old_string: 'a', new_string: 'b' })],
+      ['Write', toolUse('w1', FILE_WRITE_TOOL_NAME, { file_path: a, content: 'x' })],
+      ['Patch', patchUse('w1', `*** Add File: ${a}`, '+---', `*** Delete File: ${b}`)],
+    ]
+    for (const [id, write] of writes) {
+      const typesWithout = (uncollapsedTools: CollapseToolId[]) => {
+        saveGlobalConfig(c => ({ ...c, uncollapsedTools }))
+        return collapseReadSearchGroups([write, toolResult('w1', {})], memTools).map(m => m.type)
+      }
+      const others = COLLAPSE_TOOLS.map(tool => tool.id).filter(other => other !== id)
+      expect({ id, types: typesWithout(others) }).toEqual({ id, types: ['collapsed_read_search'] })
+      expect({ id, types: typesWithout([id]) }).toEqual({ id, types: ['assistant', 'user'] })
+    }
+  })
+
+  test('of edits sent together, one to a memory and one to a source file, each counts as what it is', () => {
+    const edit = (id: string, file_path: string) => toolUse(id, FILE_EDIT_TOOL_NAME, { file_path, old_string: 'a', new_string: 'b' })
+    const memory = edit('e1', join(privateDir, 'feedback-x.md'))
+    const source = edit('e2', '/repo/a.ts')
+    for (const messages of [[memory, source], [source, memory]]) {
+      const group = memGroup([
+        {
+          type: 'grouped_tool_use',
+          toolName: FILE_EDIT_TOOL_NAME,
+          messages,
+          results: [
+            toolResult('e1', { filePath: join(privateDir, 'feedback-x.md'), structuredPatch: [hunk(3, 0)] }),
+            toolResult('e2', { filePath: '/repo/a.ts', structuredPatch: [hunk(1, 0)] }),
+          ],
+          displayMessage: messages[0],
+          uuid: uid(),
+          timestamp: '2027-01-01T00:00:00.000Z',
+          messageId: 'msg-e',
+        } as unknown as RenderableMessage,
+      ])
+      expect(group.memoryOps).toEqual({ private: { search: 0, read: 0, write: 1 } })
+      expect(group.writeFileStats).toEqual([{ path: '/repo/a.ts', kind: 'M', additions: 1, deletions: 0 }])
+    }
+  })
+
+  test('a sub-agent’s progress line does not count a memory among its files', () => {
+    const info = (file_path: string) =>
+      getSearchOrReadFromContent({ type: 'tool_use', name: FILE_WRITE_TOOL_NAME, input: { file_path, content: 'x' } }, memTools)
+    expect(info('/repo/a.ts')).toEqual({ isSearch: false, isRead: false, isWrite: true })
+    expect(info(join(privateDir, 'feedback-x.md'))).toEqual({ isSearch: false, isRead: false, isWrite: false })
+  })
+
   test('a path under the team dir is team, not private, though it is inside both', () => {
     const file = join(teamDir, 'decisions', 'x.md')
     const group = memGroup([

@@ -2,7 +2,8 @@
   "test": [
     "src/agent/tools/collapseReadSearch.test.ts",
     "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
-    "src/agent/ui/messages/memoryRecallLine.test.ts"
+    "src/agent/ui/messages/memoryRecallLine.test.ts",
+    "src/agent/ui/Messages.toolRows.test.tsx"
   ],
   "comment": "Memory in a collapsed read/search group is counted per memory directory (memoryScopes.ts: global, private, team) into CollapsedReadSearchGroup.memoryOps. These probes cover the classification (memoryScopeOf), the subtraction from the regular counts, the summary text and the badge. The Loaded line is memoryRecall.json. Replaces globalMemoryBadge.json, whose global-only probes became per-scope ones.",
   "probes": [
@@ -155,6 +156,18 @@
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
       "find": "for (const path of memoryWritePaths(call.input) ?? []) {",
       "replace": "for (const path of (memoryWritePaths(call.input) ?? []).slice(0, 1)) {"
+    },
+    {
+      "name": "a memory write keeps its row once the tool that makes it is unchecked",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "{ lane: { ...MEMORY_WRITE_LANE, id: write?.id } }",
+      "replace": "{ lane: MEMORY_WRITE_LANE }"
+    },
+    {
+      "name": "of edits sent together, each is counted as what it wrote",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "lane: laneFor(use.name, use.input, tools)?.lane ?? found.lane,",
+      "replace": "lane: found.lane,"
     }
   ]
 }
