@@ -377,14 +377,14 @@
     {
       "name": "pipe: a find that could not read a directory failed",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "    if (verdict.isError) return { code, answer: false, command: shortName(writer) }\n",
-      "replace": "    if (verdict.isError || !verdict.query) return { code, answer: false, command: shortName(writer) }\n"
+      "find": "if (!answer && !verdict.partial) return",
+      "replace": "if (!answer) return"
     },
     {
       "name": "pipe: a search with no match is a failure",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "    if (verdict.isError) return { code, answer: false, command: shortName(writer) }\n",
-      "replace": "    return { code, answer: false, command: shortName(writer) }\n"
+      "find": "    const answer = verdict.query && !verdict.isError\n",
+      "replace": "    const answer = false\n"
     },
     {
       "name": "pipe: of two that could be it the milder counts",

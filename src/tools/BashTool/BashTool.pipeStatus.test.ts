@@ -80,7 +80,7 @@ describe('census 12-18: an earlier pipe segment that failed becomes hiddenExit',
   test("`printf 'a\\n' | grep zz | wc -l` → hiddenExit {1, answer: true}: grep's no-match is a query's answer", async () => {
     const data = await call("printf 'a\\n' | grep zz | wc -l")
     expect(data.stdout.trim()).toBe('0')
-    expect(data.hiddenExit).toEqual({ code: 1, answer: true, command: 'grep zz' })
+    expect(data.hiddenExit).toEqual({ code: 1, answer: true })
   }, T)
 
   // The line's last command was grep, whose no-match is an answer; the runner

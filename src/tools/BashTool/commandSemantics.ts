@@ -32,6 +32,8 @@ export type CommandSemantic = (
    * did not happen. Gates that judge the real exit read this (isQueryAnswer).
    */
   query: boolean
+  /** It did the rest: a `find` that could not read a directory. Nothing the model has to be told. */
+  partial?: boolean
 }
 
 /**
@@ -128,6 +130,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map<string, CommandS
       message:
         exitCode === 1 ? 'Some directories were inaccessible' : undefined,
       query: false,
+      partial: exitCode === 1,
     }),
   ],
 
@@ -563,16 +566,16 @@ function unwrapped(command: ChainedCommand): ChainedCommand {
   return { ...command, words, name: name === 'test' ? command.name : name }
 }
 
-/** What to call a command: its name and the word after it. `bun test`, `make big`. */
-function shortName({ words }: ChainedCommand): string {
-  const name = GROUP_NAMES.get(words) ?? words.split(WHITESPACE_RE, 2).join(' ')
+/** What to call a command: its name and the word after it, two for gh. `bun test`, `make big`, `gh pr checks`. */
+function shortName({ name: program, words }: ChainedCommand): string {
+  const name = GROUP_NAMES.get(words) ?? words.split(WHITESPACE_RE, program === 'gh' ? 3 : 2).join(' ')
   return name.length > MAX_NAME_CHARS ? `${name.slice(0, MAX_NAME_CHARS)}…` : name
 }
 
 /**
- * A non-zero exit behind a pipe. `answer` is a query's (`grep zz f | wc -l`);
- * `command` names what failed, and a `find` that could not read a directory or a
- * condition's "no" has neither.
+ * A non-zero exit behind a pipe. `answer` is a query's (`grep zz f | wc -l`), and
+ * `command` names what failed. One with neither may have left a step undone, but
+ * there is no failure to tell of.
  */
 type HiddenPipeExit = { code: number; answer: boolean; command?: string }
 
@@ -580,7 +583,7 @@ type HiddenPipeExit = { code: number; answer: boolean; command?: string }
  * What the statuses of a pipeline say of the commands before its last, whose
  * own the verdict already read. A SIGPIPE is the reader having had enough
  * (`yes | head -1`), and so are the exits above in front of a reader that stops.
- * A failure wins over the rest, and a query's answer is the least of them.
+ * A failure wins over the others, and a query's answer is the least of them.
  */
 function exitBehind(
   pipeline: readonly ChainedCommand[],
@@ -595,8 +598,9 @@ function exitBehind(
     const closedOn = code === PYTHON_CLOSED_PIPE_EXIT || code === CLOSED_PIPE_EXITS.get(writer.name)
     if (closedOn && QUITTING_READER_RE.test(commands[i + 1]!.words)) continue
     const verdict = verdictOf(writer, code, stdout, '')
-    if (verdict.isError) return { code, answer: false, command: shortName(writer) }
-    if (milder === undefined || (milder.answer && !verdict.query)) milder = { code, answer: verdict.query }
+    const answer = verdict.query && !verdict.isError
+    if (!answer && !verdict.partial) return { code, answer, command: shortName(writer) }
+    if (milder === undefined || (milder.answer && !answer)) milder = { code, answer }
   }
   return milder
 }

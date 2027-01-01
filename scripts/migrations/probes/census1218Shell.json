@@ -290,13 +290,13 @@
     },
     {
       "name": "hiddenPipeExit: a non-query no-error verdict (a condition) is a failure, not an answer",
-      "find": "milder = { code, answer: verdict.query }",
-      "replace": "milder = { code, answer: true }"
+      "find": "    const answer = verdict.query && !verdict.isError\n",
+      "replace": "    const answer = !verdict.isError\n"
     },
     {
       "name": "hiddenPipeExit: a later failure wins over an earlier answer",
-      "find": "    if (milder === undefined || (milder.answer && !verdict.query)) milder = { code, answer: verdict.query }\n",
-      "replace": "    return { code, answer: verdict.query }\n"
+      "find": "    if (milder === undefined || (milder.answer && !answer)) milder = { code, answer }\n",
+      "replace": "    return { code, answer }\n"
     },
     {
       "name": "hiddenPipeExit: |& joins a pipeline",
