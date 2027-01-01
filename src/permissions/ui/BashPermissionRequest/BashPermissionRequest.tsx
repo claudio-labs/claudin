@@ -199,7 +199,11 @@ function BashPermissionRequestInner({
   // from the backend rule. When compound with 2+ rules, editablePrefix stays
   // undefined so bashToolUseOptions falls through to yes-apply-suggestions,
   // which saves all per-subcommand rules atomically.
-  const isCompound = toolUseConfirm.permissionResult.decisionReason?.type === 'subcommandResults';
+  //
+  // An ask rule on one of the commands ('rule') is the reason on top, and what
+  // the backend suggests is for the others.
+  const reason = toolUseConfirm.permissionResult.decisionReason?.type;
+  const isCompound = reason === 'subcommandResults' || reason === 'rule';
 
   // Editable prefix — initialize synchronously with the best prefix we can
   // extract without tree-sitter, then refine via tree-sitter for compound

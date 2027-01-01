@@ -11,13 +11,11 @@ import { AbortError, isSdkApiUserAbortError } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 import { getPlanFilePath } from 'src/agent/plans/plans.js'
 import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js'
-import {
-  asksInEveryMode,
-  onlyTheUserMayApprove,
-  type PermissionAskDecision,
-  type PermissionDecision,
-  type PermissionDenyDecision,
-  type PermissionResult,
+import type {
+  PermissionAskDecision,
+  PermissionDecision,
+  PermissionDenyDecision,
+  PermissionResult,
 } from 'src/permissions/PermissionResult.js'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -152,8 +150,12 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
       // auto. classifierApprovable safetyChecks (sensitive-file paths) fall
       // through to the classifier — the acceptEdits fast-path doesn't fire
       // because the tool's own checkPermissions still returns 'ask', and the
-      // allowlist fast-paths skip any safetyCheck or rule ask (mayFastPath).
-      if (onlyTheUserMayApprove(result)) {
+      // allowlist fast-paths skip any safetyCheck or rule ask
+      // (askMayTakeAllowlistFastPath).
+      if (
+        result.decisionReason?.type === 'safetyCheck' &&
+        !result.decisionReason.classifierApprovable
+      ) {
         if (appState.toolPermissionContext.shouldAvoidPermissionPrompts) {
           return {
             behavior: 'deny',
@@ -267,9 +269,9 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
       // This uses the safe-tool allowlist to skip unnecessary classifier API calls.
       // A tool may also be allowlisted for its READ-ONLY inputs only: a
       // `git status` batch skips the classifier while `git checkout -b` still
-      // goes through it. An ask from a rule or a safety check never skips it:
-      // waved through, `Read(./secrets/**)` as an ask rule was a silent allow.
-      const mayFastPath = !asksInEveryMode(result)
+      // goes through it. An ask from a rule or a safety check never skips it.
+      const mayFastPath =
+        classifierDecisionModule!.askMayTakeAllowlistFastPath(result.decisionReason)
       const onSafeAllowlist =
         mayFastPath && classifierDecisionModule!.isAutoModeAllowlistedTool(tool.name)
       const readsOnly =
@@ -607,11 +609,23 @@ export async function checkRuleBasedPermissions(
     return toolPermissionResult
   }
 
-  // 1f. A content-specific ask rule (e.g. Bash(npm publish:*)) and
-  // 1g. a safety check (e.g. .git/, .claudin/, .vscode/, shell configs), in any
-  // part of a compound command: they must prompt even when a PreToolUse hook
-  // returned allow.
-  if (toolPermissionResult?.behavior === 'ask' && asksInEveryMode(toolPermissionResult)) {
+  // 1f. Content-specific ask rules from tool.checkPermissions
+  // (e.g. Bash(npm publish:*) → {ask, type:'rule', ruleBehavior:'ask'})
+  if (
+    toolPermissionResult?.behavior === 'ask' &&
+    toolPermissionResult.decisionReason?.type === 'rule' &&
+    toolPermissionResult.decisionReason.rule.ruleBehavior === 'ask'
+  ) {
+    return toolPermissionResult
+  }
+
+  // 1g. Safety checks (e.g. .git/, .claudin/, .vscode/, shell configs) are
+  // bypass-immune — they must prompt even when a PreToolUse hook returned
+  // allow. checkPathSafetyForAutoEdit returns {type:'safetyCheck'} for these.
+  if (
+    toolPermissionResult?.behavior === 'ask' &&
+    toolPermissionResult.decisionReason?.type === 'safetyCheck'
+  ) {
     return toolPermissionResult
   }
 
@@ -713,13 +727,26 @@ async function hasPermissionsToUseToolInner(
   }
 
   // 1f. Content-specific ask rules from tool.checkPermissions take precedence
-  // over bypassPermissions mode. When a user explicitly configures one (e.g.
-  // Bash(npm publish:*)), it must be respected even in bypass mode, just as
-  // deny rules are respected at step 1d.
+  // over bypassPermissions mode. When a user explicitly configures a
+  // content-specific ask rule (e.g. Bash(npm publish:*)), the tool's
+  // checkPermissions returns {behavior:'ask', decisionReason:{type:'rule',
+  // rule:{ruleBehavior:'ask'}}}. This must be respected even in bypass mode,
+  // just as deny rules are respected at step 1d.
+  if (
+    toolPermissionResult?.behavior === 'ask' &&
+    toolPermissionResult.decisionReason?.type === 'rule' &&
+    toolPermissionResult.decisionReason.rule.ruleBehavior === 'ask'
+  ) {
+    return toolPermissionResult
+  }
+
   // 1g. Safety checks (e.g. .git/, .claudin/, .vscode/, shell configs) are
   // bypass-immune — they must prompt even in bypassPermissions mode.
-  // Both hold in any part of a compound command.
-  if (toolPermissionResult?.behavior === 'ask' && asksInEveryMode(toolPermissionResult)) {
+  // checkPathSafetyForAutoEdit returns {type:'safetyCheck'} for these paths.
+  if (
+    toolPermissionResult?.behavior === 'ask' &&
+    toolPermissionResult.decisionReason?.type === 'safetyCheck'
+  ) {
     return toolPermissionResult
   }
 

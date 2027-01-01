@@ -624,12 +624,12 @@ function validateCommandPaths(
   toolPermissionContext: ToolPermissionContext,
   compoundCommandHasCd?: boolean,
   operationTypeOverride?: FileOperationType,
+  strict?: boolean,
 ): PermissionResult {
   const extractor = PATH_EXTRACTORS[command]
   const paths = extractor(args)
   const operationType = operationTypeOverride ?? COMMAND_OPERATION_TYPE[command]
-  // Every check is made, and the strictest result binds: an ask that names no
-  // path, or an earlier path, must not hide that a later one is denied.
+  // What a strict check has found so far: it goes on to the other paths.
   const results: PermissionResult[] = []
 
   // SECURITY: Check command-specific validators (e.g., to block flags that could bypass path validation)
@@ -637,14 +637,16 @@ function validateCommandPaths(
   // so we block ALL flags for these commands to ensure security.
   const validator = COMMAND_VALIDATOR[command]
   if (validator && !validator(args)) {
-    results.push({
+    const result: PermissionResult = {
       behavior: 'ask',
       message: `${command} with flags requires manual approval to ensure path safety. For security, Claudin cannot automatically validate ${command} commands that use flags, as some flags like --target-directory=PATH can bypass path validation.`,
       decisionReason: {
         type: 'other',
         reason: `${command} command with flags requires manual approval`,
       },
-    })
+    }
+    if (!strict) return result
+    results.push(result)
   }
 
   // SECURITY: Block write operations in compound commands containing 'cd'
@@ -661,11 +663,9 @@ function validateCommandPaths(
   // - Special cd targets (cd ~, cd -, cd with no args)
   // - Multiple cd commands in sequence
   // - Error cases where cd target cannot be determined
-  // For now, we take the conservative approach of requiring manual approval,
-  // and judge only the paths no `cd` changes.
-  const cdMovesPaths = compoundCommandHasCd && operationType !== 'read'
-  if (cdMovesPaths) {
-    results.push({
+  // For now, we take the conservative approach of requiring manual approval.
+  if (compoundCommandHasCd && operationType !== 'read') {
+    return {
       behavior: 'ask',
       message: `Commands that change directories and perform write operations require explicit approval to ensure paths are evaluated correctly. For security, Claudin cannot automatically determine the final working directory when 'cd' is used in compound commands.`,
       decisionReason: {
@@ -673,10 +673,10 @@ function validateCommandPaths(
         reason:
           'Compound command contains cd with write operation - manual approval required to prevent path resolution bypass',
       },
-    })
+    }
   }
 
-  for (const path of cdMovesPaths ? paths.filter(isFixedPath) : paths) {
+  for (const path of paths) {
     const { allowed, resolvedPath, decisionReason } = validatePath(
       path,
       cwd,
@@ -698,11 +698,12 @@ function validateCommandPaths(
           ? decisionReason.reason
           : `${command} in '${resolvedPath}' was blocked. For security, Claudin may only ${ACTION_VERBS[command]} the allowed working directories for this session: ${dirListStr}.`
 
-      results.push(
+      const result: PermissionResult =
         decisionReason?.type === 'rule'
           ? { behavior: 'deny', message, decisionReason }
-          : { behavior: 'ask', message, blockedPath: resolvedPath, decisionReason },
-      )
+          : { behavior: 'ask', message, blockedPath: resolvedPath, decisionReason }
+      if (!strict) return result
+      results.push(result)
     }
   }
 
@@ -712,11 +713,6 @@ function validateCommandPaths(
       message: `Path validation passed for ${command} command`,
     }
   )
-}
-
-/** Whether `path` names the same file wherever a `cd` went. */
-function isFixedPath(path: string): boolean {
-  return isAbsolute(expandTilde(path.replace(/^['"]|['"]$/g, '')))
 }
 
 /** What would let `blockedPath` through without asking again. */
@@ -745,6 +741,7 @@ export function createPathChecker(
     cwd: string,
     context: ToolPermissionContext,
     compoundCommandHasCd?: boolean,
+    strict?: boolean,
   ): PermissionResult => {
     // First check normal path validation (which includes explicit deny rules)
     const result = validateCommandPaths(
@@ -754,6 +751,7 @@ export function createPathChecker(
       context,
       compoundCommandHasCd,
       operationTypeOverride,
+      strict,
     )
 
     // If explicitly denied, respect that (don't override with dangerous path message)
@@ -851,6 +849,7 @@ function parseCommandArguments(cmd: string): string[] {
  * @param cwd - Current working directory
  * @param toolPermissionContext - Context containing allowed directories
  * @param compoundCommandHasCd - Whether the full compound command contains a cd
+ * @param strict - See checkPathConstraints
  * @returns PermissionResult - 'passthrough' if not a path command, otherwise validation result
  */
 function validateSinglePathCommand(
@@ -858,6 +857,7 @@ function validateSinglePathCommand(
   cwd: string,
   toolPermissionContext: ToolPermissionContext,
   compoundCommandHasCd?: boolean,
+  strict?: boolean,
 ): PermissionResult {
   // SECURITY: Strip wrapper commands (timeout, nice, nohup, time) before extracting
   // the base command. Without this, dangerous commands wrapped with these utilities
@@ -898,7 +898,7 @@ function validateSinglePathCommand(
     baseCmd as PathCommand,
     operationTypeOverride,
   )
-  return pathChecker(args, cwd, toolPermissionContext, compoundCommandHasCd)
+  return pathChecker(args, cwd, toolPermissionContext, compoundCommandHasCd, strict)
 }
 
 /** `2>&1`, `<&3`, `>&-`: another descriptor, or none, and no file. */
@@ -916,14 +916,13 @@ export function checkRedirections(
     ({ target, operator }) =>
       target !== '/dev/null' && !(operator.endsWith('&') && DESCRIPTOR_RE.test(target)),
   )
-  const results: PermissionResult[] = []
   // SECURITY: Block output redirections in compound commands containing 'cd'
   // This prevents bypassing path safety checks via directory changes before redirections.
   // Example attack: cd .claudin/ && echo "malicious" > settings.json
   // The redirection target would be validated relative to the original CWD, but the
   // actual write happens in the changed directory after 'cd' executes.
   if (compoundCommandHasCd && redirections.length > 0) {
-    results.push({
+    return {
       behavior: 'ask',
       message: `Commands that change directories and write via output redirection require explicit approval to ensure paths are evaluated correctly. For security, Claudin cannot automatically determine the final working directory when 'cd' is used in compound commands.`,
       decisionReason: {
@@ -931,10 +930,9 @@ export function checkRedirections(
         reason:
           'Compound command contains cd with output redirection - manual approval required to prevent path resolution bypass',
       },
-    })
+    }
   }
   for (const { target, operator } of redirections) {
-    if (compoundCommandHasCd && !isFixedPath(target)) continue
     // Treat > and >> as create operations
     const operationType = operator === '<' ? 'read' : 'create'
     const { allowed, resolvedPath, decisionReason } = validatePath(
@@ -960,32 +958,38 @@ export function checkRedirections(
             ? `${operationType === 'read' ? 'Input redirection from' : 'Output redirection to'} '${resolvedPath}' was blocked by a deny rule.`
             : `Output redirection to '${resolvedPath}' was blocked. For security, Claudin may only write to files in the allowed working directories for this session: ${dirListStr}.`
 
-      results.push(
-        // If denied by a deny rule, return 'deny' behavior
-        decisionReason?.type === 'rule'
-          ? { behavior: 'deny', message, decisionReason }
-          : {
-              behavior: 'ask',
-              message,
-              blockedPath: resolvedPath,
-              decisionReason,
-              suggestions: suggestionsFor(resolvedPath, operationType),
-            },
-      )
+      // If denied by a deny rule, return 'deny' behavior
+      if (decisionReason?.type === 'rule') {
+        return {
+          behavior: 'deny',
+          message,
+          decisionReason,
+        }
+      }
+
+      return {
+        behavior: 'ask',
+        message,
+        blockedPath: resolvedPath,
+        decisionReason,
+        suggestions: suggestionsFor(resolvedPath, operationType),
+      }
     }
   }
 
-  return (
-    strictest(results) ?? {
-      behavior: 'passthrough',
-      message: 'No unsafe redirections found',
-    }
-  )
+  return {
+    behavior: 'passthrough',
+    message: 'No unsafe redirections found',
+  }
 }
 
 /**
  * Checks path constraints for commands that access the filesystem (cd, ls, find).
  * Also validates output redirections to ensure they're within allowed directories.
+ *
+ * The first path that is refused decides, and may be one to ask about while a
+ * later one is denied. `strict` is for a command known to be one, where the
+ * strictest decides: the splitter can take two commands for one.
  *
  * @returns
  * - 'ask' if any path command or redirection tries to access outside allowed directories
@@ -996,6 +1000,7 @@ export function checkPathConstraints(
   cwd: string,
   toolPermissionContext: ToolPermissionContext,
   compoundCommandHasCd?: boolean,
+  strict?: boolean,
 ): PermissionResult {
   // SECURITY: Process substitution >(cmd) can execute commands that write to files
   // without those files appearing as redirect targets. For example:
@@ -1049,6 +1054,7 @@ export function checkPathConstraints(
       cwd,
       toolPermissionContext,
       compoundCommandHasCd,
+      strict,
     )
     if (result.behavior === 'ask' || result.behavior === 'deny') {
       return result

@@ -12,7 +12,7 @@
     "src/providers/shims/openaiErrorClassification.characterization.test.ts",
     "src/providers/transport/errors.characterization.test.ts",
     "src/providers/model/openaiModelDiscovery.test.ts",
-    "src/permissions/PermissionResult.test.ts",
+    "src/permissions/classifierDecision.test.ts",
     "src/permissions/filePermissions.test.ts",
     "src/permissions/checkBatchReadPermission.test.ts",
     "src/tools/BashTool/pathValidation.test.ts",
@@ -127,9 +127,9 @@
     },
     {
       "name": "auto mode: the predicate lets every ask take the fast path",
-      "source": "src/permissions/PermissionResult.ts",
-      "find": "      behavior === 'ask' &&\n",
-      "replace": "      behavior === 'deny' &&\n"
+      "source": "src/permissions/classifierDecision.ts",
+      "find": "  return decisionReason?.type !== 'rule' && decisionReason?.type !== 'safetyCheck'",
+      "replace": "  return true"
     },
     {
       "name": "auto mode: the allowlist fast path stops consulting the predicate",
@@ -188,8 +188,8 @@
     {
       "name": ".env: the Bash prompt offers a directory rule again",
       "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "        if (operationType === 'read' && isSensitiveEnvFile(result.blockedPath)) {",
-      "replace": "        if (false) {"
+      "find": "  if (operationType === 'read' && isSensitiveEnvFile(blockedPath)) {",
+      "replace": "  if (false) {"
     },
     {
       "name": ".env: a Bash glob is judged by its base directory again",

@@ -11,9 +11,6 @@ import {
 } from 'src/platform/bash/commands.js'
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
-import { windowsPathToPosixPath } from 'src/shared/fs/windowsPaths.js'
-import { getPlatform } from 'src/shared/proc/platform.js'
 import type {
   PermissionDecisionReason,
   PermissionResult,
@@ -232,17 +229,6 @@ export function filterCdCwdSubcommands(
   return rawSubcommands.filter(
     cmd => cmd !== `cd ${cwd}` && cmd !== `cd ${cwdMingw}`,
   )
-}
-
-/**
- * Whether `command` leaves the working directory. Models like to open with a
- * `cd` to where they already are, and that one does not.
- */
-export function leavesCwd(command: string): boolean {
-  if (!isNormalizedCdCommand(command)) return false
-  const cwd = getCwd()
-  const cwdMingw = getPlatform() === 'windows' ? windowsPathToPosixPath(cwd) : cwd
-  return filterCdCwdSubcommands([command], cwd, cwdMingw).length > 0
 }
 
 /**

@@ -73,7 +73,6 @@ import {
   filterCdCwdSubcommands,
   isNormalizedCdCommand,
   isNormalizedGitCommand,
-  leavesCwd,
 } from 'src/tools/BashTool/bashPermissions/gates.js'
 import {
   buildPendingClassifierCheck,
@@ -128,8 +127,8 @@ export async function bashToolHasPermission(
 ): Promise<PermissionResult> {
   const asSent = await decide(input, context, getCommandSubcommandPrefixFn)
   if (asSent.behavior === 'deny') return asSent
-  const ruled = ruledOnWhatRuns(input.command, asSent, context.getAppState().toolPermissionContext)
-  if (ruled !== undefined) return ruled
+  const ruled = ruledOnWhatRuns(input.command, context.getAppState().toolPermissionContext)
+  if (ruled !== undefined) return withRulesOf(asSent, ruled)
   if (asSent.behavior === 'allow') return asSent
   const command = writeOutShortVariables(input.command)
   if (command === input.command || !BashTool.isReadOnly({ command })) return asSent
@@ -140,23 +139,31 @@ export async function bashToolHasPermission(
 
 /**
  * What the user ruled on a command the line runs or on a path it touches, and
- * a protected path, where `verdict` does not hold them. `decide` reads the
- * parts of the line, so `do rm x` is no `rm` to it, and its gates (a comment,
- * a subshell, a quote the splitter cannot trust) ask before it reads a rule.
- * bypassPermissions and a tool-wide Bash allow run what such an ask is about.
+ * a protected path: a deny, or an ask that holds in every mode. `decide` reads
+ * the parts of the line, so `do rm x` is no `rm` to it, and its gates (a
+ * comment, a subshell, a quote the splitter cannot trust) ask before it reads
+ * a rule. bypassPermissions and a tool-wide Bash allow run what such an ask is
+ * about, and look only at the reason on top of a result.
  */
-function ruledOnWhatRuns(
-  line: string,
-  verdict: PermissionResult,
-  toolPermissionContext: ToolPermissionContext,
-): PermissionResult | undefined {
-  const { commands, redirections } = whatRuns(line, leavesCwd)
+function ruledOnWhatRuns(line: string, toolPermissionContext: ToolPermissionContext): PermissionResult | undefined {
+  const { commands, redirections } = whatRuns(line, getCwd())
   const ruled = strictest([
-    ...commands.map(({ text, moved }) => bashToolCheckPermission({ command: text }, toolPermissionContext, moved)),
-    ...redirections.map(each => checkRedirections([each], getCwd(), toolPermissionContext, each.moved)),
+    ...commands.map(({ text, cwd }) => bashToolCheckPermission({ command: text }, toolPermissionContext, false, cwd)),
+    ...redirections.map(each => checkRedirections([each], each.cwd, toolPermissionContext)),
   ])
-  if (ruled?.behavior === 'deny') return ruled
-  return ruled && asksInEveryMode(ruled) && !asksInEveryMode(verdict) ? ruled : undefined
+  return ruled && (ruled.behavior === 'deny' || asksInEveryMode(ruled)) ? ruled : undefined
+}
+
+/** `ruled`, and if it asks, with what `asSent` offers for the other commands: approving runs the whole line. */
+function withRulesOf(asSent: PermissionResult, ruled: PermissionResult): PermissionResult {
+  if (ruled.behavior !== 'ask' || !('suggestions' in asSent)) return ruled
+  const own = extractRules(ruled.suggestions).map(permissionRuleValueToString)
+  const rules = extractRules(asSent.suggestions).filter(rule => !own.includes(permissionRuleValueToString(rule)))
+  if (rules.length === 0) return ruled
+  return {
+    ...ruled,
+    suggestions: [...(ruled.suggestions ?? []), { type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' }],
+  }
 }
 
 /** Shell syntax, or a description for a classifier to match (`prompt:`), in the content of a rule. */
@@ -586,8 +593,6 @@ async function decide(
   // Track if compound command contains cd for security validation
   // This prevents bypassing path checks via: cd .claudin/ && mv test.txt settings.json
   const compoundCommandHasCd = cdCommands.length > 0
-  // The parts hide the `cd` of a block (`do cd $d`), which moves the paths too.
-  const pathsMove = compoundCommandHasCd || whatRuns(input.command, leavesCwd).commands.some(({ moved }) => moved)
 
   // SECURITY: Block compound commands that have both cd AND git
   // This prevents sandbox escape via: cd /malicious/dir && git status
@@ -630,7 +635,7 @@ async function decide(
     bashToolCheckPermission(
       { command },
       appState.toolPermissionContext,
-      pathsMove,
+      compoundCommandHasCd,
     ),
   )
 
@@ -666,7 +671,7 @@ async function decide(
     input,
     getCwd(),
     appState.toolPermissionContext,
-    pathsMove,
+    compoundCommandHasCd,
   )
   if (pathResult.behavior === 'deny') {
     return pathResult
@@ -784,7 +789,7 @@ async function decide(
       { command: subcommands[0]! },
       appState.toolPermissionContext,
       commandSubcommandPrefix,
-      pathsMove,
+      compoundCommandHasCd,
     )
     // If command wasn't allowed, attach pending classifier check.
     // At this point, 'ask' can only come from bashCommandIsSafe (security check inside
@@ -819,7 +824,7 @@ async function decide(
         },
         appState.toolPermissionContext,
         commandSubcommandPrefix?.subcommandPrefixes.get(subcommand),
-        pathsMove,
+        compoundCommandHasCd,
       ),
     )
   }

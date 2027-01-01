@@ -5,39 +5,45 @@
     "src/tools/BashTool/bashPermissions.test.ts",
     "src/tools/BashTool/pathValidation.test.ts",
     "src/permissions/PermissionResult.test.ts",
-    "src/permissions/permissions.test.ts"
+    "src/permissions/ui/BashPermissionRequest/BashPermissionRequest.cover.test.tsx"
   ],
   "source": "src/platform/bash/whatRuns.ts",
   "probes": [
     {
       "name": "runs: what a runner is given is not a command",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "!/v/i.test(options)) starts.add(start + end)",
-      "replace": "!/v/i.test(options)) void given"
+      "find": "        if (at < words.length) ranges.set(start + at, end)\n",
+      "replace": ""
     },
     {
       "name": "runs: `command -v` runs what it looks up",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "program !== 'command' || !/v/i.test(options)",
+      "find": "program !== 'command' || !/v/i.test(options.letters)",
       "replace": "true"
     },
     {
       "name": "runs: what `find -exec` is given is not a command",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "FIND_RUNS_RE.test(word.value) && i + 1 < words.length",
-      "replace": "false"
+      "find": "        if (from < i) ranges.set(start + from, start + i)\n",
+      "replace": ""
+    },
+    {
+      "name": "runs: what `find -exec` is given goes on to the end",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": " && !FIND_ENDS_RE.test(words[i]!.value)",
+      "replace": ""
     },
     {
       "name": "runs: the text of `sh -c` is not read",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "if (/c/.test(options)) texts.push(given.value)",
-      "replace": "void given"
+      "find": "        if (options.letters.includes('c') && at < words.length) texts.push(words[at]!.value)\n",
+      "replace": ""
     },
     {
       "name": "runs: any argument of a shell is its text",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "if (/c/.test(options)) texts",
-      "replace": "texts"
+      "find": "options.letters.includes('c') && ",
+      "replace": ""
     },
     {
       "name": "runs: the text of `eval` is not read",
@@ -48,19 +54,31 @@
     {
       "name": "runs: the value of an option is the program",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "    if (takes === letters.length - 1 && takes !== -1) end++\n",
+      "find": "    if (takes !== -1 && takes === own.length - 1) end++\n",
       "replace": ""
     },
     {
       "name": "runs: a value in the option's own word takes the next one too",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "if (takes === letters.length - 1 && takes !== -1) end++",
+      "find": "if (takes !== -1 && takes === own.length - 1) end++",
       "replace": "if (takes !== -1) end++"
     },
     {
-      "name": "runs: an assignment or a count is the program",
+      "name": "runs: the value of a long option is the program",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "      if (NO_PROGRAM_RE.test(value)) continue\n",
+      "find": "      if (LONG_WITH_VALUE_RE.test(value)) end++\n",
+      "replace": ""
+    },
+    {
+      "name": "runs: an assignment is the program",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "        while (at < words.length && ASSIGNMENT_RE.test(words[at]!.value)) at++\n",
+      "replace": ""
+    },
+    {
+      "name": "runs: the duration of `timeout` is the program",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "        if (program === 'timeout') at++\n",
       "replace": ""
     },
     {
@@ -78,8 +96,26 @@
     {
       "name": "runs: what is no bash is lost",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "misread.add(text)",
-      "replace": "void text"
+      "find": "misread.set(written(), { ...shell })",
+      "replace": "void misread"
+    },
+    {
+      "name": "runs: what is no bash inside a substitution is read with the line around it",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "misread.set(written(), ",
+      "replace": "misread.set(text, "
+    },
+    {
+      "name": "runs: what overflows the parser is lost",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "      misread.set(text, { ...shell })\n",
+      "replace": ""
+    },
+    {
+      "name": "runs: the files of what is no bash are lost",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "    for (const each of extractOutputRedirections(text).redirections) redirections.push({ ...each, cwd: shell.cwd })\n",
+      "replace": ""
     },
     {
       "name": "runs: only the outer command is read",
@@ -106,15 +142,39 @@
       "replace": "const MAX_TIMES_READ = 1"
     },
     {
-      "name": "cd: it moves nothing",
+      "name": "runs: a command is not listed with its assignments",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "        if (leaves(bare)) shell.moved = true\n",
+      "find": "      add(asRulesNameIt(node), shell)\n",
       "replace": ""
     },
     {
-      "name": "cd: one in a subshell moves what follows it",
+      "name": "runs: nor with its heredocs",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "OWN_SHELL.has(node.type) ? { ...visit.shell } : visit.shell",
+      "find": "...ends.map(({ text }) => `<<${text}`)",
+      "replace": ""
+    },
+    {
+      "name": "runs: a block has no keyword",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "    if (opensWithKeyword) add(FIRST_LINE_RE.exec(written())![0], shell)\n",
+      "replace": ""
+    },
+    {
+      "name": "runs: `time` is no keyword",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": " || (node.type === 'Pipeline' && node.prefixes.length > 0)",
+      "replace": ""
+    },
+    {
+      "name": "cd: it moves nothing",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "        shell.cwd = cwdAfter(run, shell)\n",
+      "replace": ""
+    },
+    {
+      "name": "cd: one in a block, or in another shell, moves what follows it",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "node.type === 'Script' || node.type === 'CompoundList' ? { ...visit.shell } : visit.shell",
       "replace": "visit.shell"
     },
     {
@@ -130,10 +190,40 @@
       "replace": "inner"
     },
     {
-      "name": "cd: a text for `sh -c` starts where the shell started",
+      "name": "cd: a text for `sh -c` starts where the line started",
       "source": "src/platform/bash/whatRuns.ts",
-      "find": "node: parse(given), shell: { moved } }",
-      "replace": "node: parse(given), shell: { moved: false } }"
+      "find": "...read(given, { ...before })",
+      "replace": "...read(given, { cwd, variables: new Map() })"
+    },
+    {
+      "name": "cd: one that only the shell can tell is followed",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": " || AT_RUN_TIME_RE.test(path)",
+      "replace": ""
+    },
+    {
+      "name": "cd: a variable of the text has no value",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "      if (!node.name) shell.variables = withAssignments(node, shell.variables)\n",
+      "replace": ""
+    },
+    {
+      "name": "cd: a value doubles without end",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "path.length > MAX_PATH_CHARS ? '' : path",
+      "replace": "path"
+    },
+    {
+      "name": "cd: a directory grows without end",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": " + Math.max(0, shell.cwd.length - cwd.length)",
+      "replace": ""
+    },
+    {
+      "name": "cd: the parts of what is no bash do not follow it",
+      "source": "src/platform/bash/whatRuns.ts",
+      "find": "      shell.cwd = cwdAfter(part.split(' ').map(word => ({ text: word, value: word })), shell)\n",
+      "replace": ""
     },
     {
       "name": "cd: a block opens its files after its commands",
@@ -142,21 +232,9 @@
       "replace": "if (node.type === 'Command') {"
     },
     {
-      "name": "cd: one to where we are moves the paths",
-      "source": "src/tools/BashTool/bashPermissions/gates.ts",
-      "find": "  return filterCdCwdSubcommands([command], cwd, cwdMingw).length > 0\n",
-      "replace": "  return cwd !== cwdMingw || true\n"
-    },
-    {
-      "name": "cd: the one of a block is not seen by the parts",
-      "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": "compoundCommandHasCd || whatRuns(input.command, leavesCwd).commands.some(({ moved }) => moved)",
-      "replace": "compoundCommandHasCd"
-    },
-    {
       "name": "decide: what the line runs is not read",
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": "  if (ruled !== undefined) return ruled\n",
+      "find": "  if (ruled !== undefined) return withRulesOf(asSent, ruled)\n",
       "replace": ""
     },
     {
@@ -168,26 +246,44 @@
     {
       "name": "decide: the commands are not judged",
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": "    ...commands.map(({ text, moved }) => bashToolCheckPermission({ command: text }, toolPermissionContext, moved)),\n",
+      "find": "    ...commands.map(({ text, cwd }) => bashToolCheckPermission({ command: text }, toolPermissionContext, false, cwd)),\n",
       "replace": ""
     },
     {
       "name": "decide: the redirections are not judged",
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": "    ...redirections.map(each => checkRedirections([each], getCwd(), toolPermissionContext, each.moved)),\n",
+      "find": "    ...redirections.map(each => checkRedirections([each], each.cwd, toolPermissionContext)),\n",
       "replace": ""
     },
     {
-      "name": "decide: an ask that holds loses what it offers to save",
+      "name": "decide: a command is judged where the line started",
       "source": "src/tools/BashTool/bashPermissions/decide.ts",
-      "find": " && !asksInEveryMode(verdict) ? ruled",
-      "replace": " ? ruled"
+      "find": "toolPermissionContext, false, cwd)",
+      "replace": "toolPermissionContext, false, getCwd())"
     },
     {
-      "name": "result: the parts of a compound are not looked into",
-      "source": "src/permissions/PermissionResult.ts",
-      "find": "  if (reason?.type !== 'subcommandResults') return [result]\n  return [result, ...[...reason.reasons.values()].flatMap(partsOf)]\n",
-      "replace": "  return reason === undefined ? [result] : [result]\n"
+      "name": "decide: a redirection is judged where the line started",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "checkRedirections([each], each.cwd,",
+      "replace": "checkRedirections([each], getCwd(),"
+    },
+    {
+      "name": "decide: what does not hold in every mode takes the place of the verdict",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "ruled && (ruled.behavior === 'deny' || asksInEveryMode(ruled)) ? ruled : undefined",
+      "replace": "ruled"
+    },
+    {
+      "name": "decide: the rules for the other commands are not offered",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": "  if (rules.length === 0) return ruled\n",
+      "replace": "  if (rules.length >= 0) return ruled\n"
+    },
+    {
+      "name": "decide: a rule is offered twice",
+      "source": "src/tools/BashTool/bashPermissions/decide.ts",
+      "find": ".filter(rule => !own.includes(permissionRuleValueToString(rule)))",
+      "replace": ""
     },
     {
       "name": "result: an earlier ask hides the one that holds",
@@ -202,46 +298,28 @@
       "replace": ""
     },
     {
-      "name": "engine: bypass runs an ask that holds",
-      "source": "src/permissions/permissions.ts",
-      "find": "  // Both hold in any part of a compound command.\n  if (toolPermissionResult?.behavior === 'ask' && asksInEveryMode(toolPermissionResult)) {",
-      "replace": "  if (toolPermissionResult?.message === 'never') {"
-    },
-    {
-      "name": "engine: a hook's allow runs an ask that holds",
-      "source": "src/permissions/permissions.ts",
-      "find": "  // returned allow.\n  if (toolPermissionResult?.behavior === 'ask' && asksInEveryMode(toolPermissionResult)) {",
-      "replace": "  if (toolPermissionResult?.message === 'never') {"
-    },
-    {
       "name": "git: the first command that needs the user hides a later one",
       "source": "src/tools/GitTool/permissions.ts",
       "find": "strictest(decisions)",
       "replace": "decisions.find(d => d.behavior === 'deny') ?? decisions.find(d => d.behavior !== 'allow')"
     },
     {
-      "name": "paths: an ask that names no path ends the check",
+      "name": "paths: a flag ends a strict check",
       "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "for (const path of cdMovesPaths ?",
-      "replace": "for (const path of results.length > 0 ? [] : cdMovesPaths ?"
+      "find": "    if (!strict) return result\n    results.push(result)\n  }\n\n",
+      "replace": "    return result\n  }\n\n"
     },
     {
-      "name": "paths: the first refusal hides the others",
+      "name": "paths: the first refusal ends a strict check",
       "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "    strictest(results) ?? {\n      behavior: 'passthrough',\n      message: `Path validation passed",
-      "replace": "    results[0] ?? {\n      behavior: 'passthrough',\n      message: `Path validation passed"
+      "find": "      if (!strict) return result\n      results.push(result)\n",
+      "replace": "      return result\n"
     },
     {
-      "name": "paths: a relative one is judged after a cd",
-      "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "cdMovesPaths ? paths.filter(isFixedPath) : paths",
-      "replace": "paths"
-    },
-    {
-      "name": "paths: none is judged after a cd",
-      "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "cdMovesPaths ? paths.filter(isFixedPath) : paths",
-      "replace": "cdMovesPaths ? [] : paths"
+      "name": "paths: the splitter's parts are checked strictly too",
+      "source": "src/tools/BashTool/bashPermissions/ruleMatching.ts",
+      "find": "    cwd !== undefined,\n",
+      "replace": "    true,\n"
     },
     {
       "name": "redirections: a descriptor is a file",
@@ -256,22 +334,16 @@
       "replace": "'create' as FileOperationType"
     },
     {
-      "name": "redirections: a relative one is judged after a cd",
-      "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "    if (compoundCommandHasCd && !isFixedPath(target)) continue\n",
-      "replace": ""
-    },
-    {
-      "name": "redirections: the first refusal hides the others",
-      "source": "src/tools/BashTool/pathValidation.ts",
-      "find": "    strictest(results) ?? {\n      behavior: 'passthrough',\n      message: 'No unsafe redirections found'",
-      "replace": "    results[0] ?? {\n      behavior: 'passthrough',\n      message: 'No unsafe redirections found'"
-    },
-    {
       "name": "redirections: what is offered for a .env read is its directory",
       "source": "src/tools/BashTool/pathValidation.ts",
       "find": "suggestions: suggestionsFor(resolvedPath, operationType)",
       "replace": "suggestions: suggestionsFor(resolvedPath, 'create')"
+    },
+    {
+      "name": "dialog: an ask rule offers a rule for the first command",
+      "source": "src/permissions/ui/BashPermissionRequest/BashPermissionRequest.tsx",
+      "find": " || reason === 'rule'",
+      "replace": ""
     }
   ]
 }

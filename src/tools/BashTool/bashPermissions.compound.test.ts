@@ -62,6 +62,9 @@ describe('a deny rule on a program', () => {
     'env -u A B=1 rm x',
     '/bin/rm x',
     "sh -c 'cd a && rm x'",
+    `find . -name '*.log' -exec sh -c 'f="$1"; rm "$f"' _ {} \\;`,
+    'timeout $((60*5)) rm x',
+    'sudo --user root rm x',
     'echo "$(rm x)"',
     'cat <<EOF\n`rm x`\nEOF',
     '2>/dev/null rm x',
@@ -114,6 +117,19 @@ describe('an ask rule', () => {
   })
 })
 
+// A rule can be about the text of a command, and not only about its program.
+test.each([
+  ['Bash(NODE_ENV=production npm:*)', 'NODE_ENV=production  npm run migrate # go'],
+  ['Bash(S=*)', 'S=/tmp/x; ls "$(date)" $S'],
+  ['Bash(cat <<*)', 'cat <<EOF > a\n$(date)\nEOF'],
+  ['Bash(while true:*)', 'while true; do x "$(date)"; done'],
+  ['Bash(for *)', '(for i in 1 2; do x; done)'],
+  ['Bash(time:*)', 'time x # y'],
+])('%s holds in %j', async (rule, command) => {
+  expect(await verdict(command, { deny: [rule] })).toBe('deny')
+  expect(await verdict(command, { ask: [rule] })).toBe('ask')
+})
+
 test("a hook's allow does not answer for an ask rule on one of the commands", async () => {
   const context = makeToolUseContext(makePermissionContext(ASK_PUSH))
   const ruled = (command: string) => checkRuleBasedPermissions(BashTool, { command }, context)
@@ -139,6 +155,9 @@ describe('a deny of a path', () => {
     `cd /tmp && echo x > ${process.cwd()}/package.json`,
     'cp -f x package.json; for d in a; do cd $d; done',
     'D="$(cd /tmp && pwd)"; (cd /tmp && ls); cp x package.json',
+    'cd sub && cp x package.json',
+    'if [ -d /tmp/a ]; then cd /tmp/a; fi; cp x package.json',
+    'for d in a b; do cd $d; cp x package.json; done',
   ])('denies %j', async command => {
     expect(await verdict(command, DENY_FILE)).toBe('deny')
     expect(await verdict(command, { deny: ['Read(bun.lock)', 'Edit(bun.lock)'] })).toBe('allow')
@@ -149,13 +168,17 @@ describe('a deny of a path', () => {
     expect(await verdict('ls >& out', { deny: ['Edit(**)'] })).toBe('deny')
   })
 
-  // After a `cd` the same name is another file.
+  // The same name is another file there, or no path at all.
   test.each([
     'cd /tmp && cp x package.json',
     'cd /tmp && echo x > package.json',
-    'for d in a b; do cd $d; cp x package.json; done',
+    "find dist -name '*.map' -exec rm {} \\; -o -name package.json -print",
   ])('has nothing against %j', async command => {
     expect(await verdict(command, DENY_FILE)).toBe('allow')
+  })
+
+  test('takes no line of a pipeline for the arguments of the one before it', async () => {
+    expect(await verdict('rm -f a\ncat src/a | head', { deny: ['Edit(src/**)'] })).toBe('allow')
   })
 })
 
@@ -169,6 +192,9 @@ describe('a protected path', () => {
     'if true; then cp x .git/hooks/pre-commit; fi',
     'cat .env > $LOG',
     'wc -l < .env',
+    'cd sub && cp x .git/hooks/pre-commit',
+    'if [ -d sub ]; then cd sub; fi; echo a > .git/hooks/pre-commit',
+    '[[ $f == (a|b) ]] && echo a > .git/hooks/pre-commit',
   ])('asks about %j', async command => {
     expect(await verdict(command)).toBe('ask')
   })
@@ -184,10 +210,19 @@ describe('a protected path', () => {
     },
   )
 
-  test.each(['cat .env.example | grep KEY', 'cp x src/y.ts', 'echo a > x.ts; echo b > y.ts'])(
-    'has nothing against %j',
-    async command => {
-      expect(await verdict(command)).toBe('allow')
-    },
-  )
+  test('offers the other commands beside it', async () => {
+    const result = await bashToolHasPermission({ command: 'for f in a; do cat .env; python3 x.py; done' }, makeToolUseContext())
+    const offered = extractRules('suggestions' in result ? result.suggestions : undefined).map(permissionRuleValueToString)
+    expect(offered).toContain('Bash(python3 x.py)')
+  })
+
+  test.each([
+    'cat .env.example | grep KEY',
+    'cp x src/y.ts',
+    'echo a > x.ts; echo b > y.ts',
+    'mkdir -p out\ncat .claudin/settings.json | head',
+    "find . -name '*.ts' -exec sed -i '' s/a/b/ {} + -o -name .git -prune",
+  ])('has nothing against %j', async command => {
+    expect(await verdict(command)).toBe('allow')
+  })
 })

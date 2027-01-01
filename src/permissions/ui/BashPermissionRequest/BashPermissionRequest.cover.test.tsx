@@ -323,6 +323,15 @@ describe('BashPermissionRequest — the editable prefix', () => {
     })
   })
 
+  test('an ask rule on one command offers a rule for the other', async () => {
+    const fake = await bashConfirm('git push && npm run build', { rules: { ask: ['Bash(git push:*)'] } })
+    await withBash(fake, async dialog => {
+      const text = flat(dialog.frame())
+      expect(text).toContain('Permission rule Bash(git push:*) requires confirmation')
+      expect(text).toContain(`${PREFIX_ROW}npm run:*`)
+    })
+  })
+
   test('a compound command with two rules offers them together as a label', async () => {
     const fake = await bashConfirm('npm install && npm test')
     await withBash(fake, async dialog => {

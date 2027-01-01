@@ -478,7 +478,7 @@ describe('bashToolHasPermission', () => {
       makeToolUseContext(makePermissionContext({ ask: ['Bash(git push:*)'] })),
     )
     if (result.behavior !== 'ask') throw new Error('expected an ask decision')
-    expect(result.decisionReason?.type).toBe('subcommandResults')
+    expect(result.decisionReason?.type).toBe('rule')
     expect(suggestedRules(result.suggestions)).toEqual(['npm run:*'])
   })
 
