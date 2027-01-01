@@ -52,7 +52,7 @@
  *
  *  11. lane on  — the default: `sed -n 1,230p` (past the cut's 15,000 chars),
  *      `grep -n … | head -90`, `sed -n 1,260p` and `cat big.ts` all come back whole
- *      in <bash-output-read> (the lane bounds a read by chars, not lines); a Patch
+ *      (the lane bounds a read by chars, not lines); a Patch
  *      after the sed read applies only because every hunk matches — the lane is no
  *      read credit
  *  12. lane off — CLAUDIN_BASH_READ_LANE=0: the same `sed -n 1,230p` is cut
@@ -61,7 +61,7 @@
  * .claudin/plans/foamy-twirling-turtle.md), each against its control:
  *
  *  13. read lane on  — the default: a read that mixes `cat`, `sed -n`,
- *      `echo` and `head -c` comes back whole in <bash-output-read>, not summarized
+ *      `echo` and `head -c` comes back whole, not summarized
  *  14. read lane off — CLAUDIN_BASH_READ_LANE=0: the same read is cut
  *  15. one cut on    — the default: 300 lines of non-read output keep
  *      their first 40 and last 60 lines and the window around an error in the
@@ -236,7 +236,6 @@ const PAST_CEILING = bash('sed -n 1,260p big.ts')
 const WHOLE_CAT = bash('cat big.ts')
 const PATCH_BIG = patchStep('big.ts', bigLine(70), bigLine(70).replace('export const', 'export let'))
 const CUT_TEXT = 'lines omitted'
-const READ_WRAPPER = '<bash-output-read>'
 /** Every line from..to of big.ts is in the text, in order. */
 const holdsLines = (text: string, from: number, to: number): boolean =>
   text.includes(Array.from({ length: to - from + 1 }, (_, i) => bigLine(from + i)).join('\n'))
@@ -389,8 +388,8 @@ const SCENARIOS: Scenario[] = [
       { prompt: 'Now rename NAME in b.ts.', steps: [PATCH_B, DONE] },
     ],
     expect: run => [
-      onResult(run, 0, 0, 'p1 Bash result is wrapped in <bash-output-read>', r =>
-        !r.isError && r.text.startsWith('<bash-output-read>') && r.text.includes('</bash-output-read>'),
+      onResult(run, 0, 0, 'p1 Bash result is the two files, as they are', r =>
+        !r.isError && r.text.startsWith(`${FILES['a.ts']}${FILES['b.ts']}`.trimEnd()),
       ),
       onResult(run, 0, 0, 'p1 Bash result ends with "(2 files printed whole — they count as read…)"', r =>
         CREDIT_TWO_RE.test(lastLine(r.text)),
@@ -413,7 +412,9 @@ const SCENARIOS: Scenario[] = [
       { prompt: 'Now rename NAME in b.ts.', steps: [PATCH_B, DONE] },
     ],
     expect: run => [
-      onResult(run, 0, 0, 'p1 Bash result carries no <bash-output-read> marker', r => !r.isError && !r.text.includes('<bash-output-read>')),
+      onResult(run, 0, 0, 'p1 Bash result is the two files, as they are', r =>
+        !r.isError && r.text === `${FILES['a.ts']}${FILES['b.ts']}`.trimEnd(),
+      ),
       onResult(run, 0, 0, 'p1 Bash result carries no credit line', r => !CREDIT_LINE_RE.test(r.text)),
       onResult(run, 0, 1, 'p1 Patch a.ts is refused with "has not been read yet"', r => r.isError && r.text.includes(NOT_READ)),
       onDisk(run, 0, 'a.ts', 'p1 a.ts is unchanged on disk', c => c === FILES['a.ts']),
@@ -590,17 +591,17 @@ const SCENARIOS: Scenario[] = [
       },
     ],
     expect: run => [
-      onResult(run, 0, 0, 'p1 `sed -n 1,230p` (over the 15,000 chars the cut starts at) comes back whole, in <bash-output-read>, not summarized', r =>
-        !r.isError && r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 230) && !r.text.includes(CUT_TEXT) && !r.text.includes('<tool-result-summary'),
+      onResult(run, 0, 0, 'p1 `sed -n 1,230p` (over the 15,000 chars the cut starts at) comes back whole, not summarized', r =>
+        !r.isError && holdsLines(r.text, 1, 230) && !r.text.includes(CUT_TEXT) && !r.text.includes('<tool-result-summary'),
       ),
-      onResult(run, 0, 1, 'p1 `grep -n … | head -90` comes back whole, in <bash-output-read>', r =>
-        !r.isError && r.text.includes(READ_WRAPPER) && r.text.includes(`90:${bigLine(90)}`) && r.text.includes(`45:${bigLine(45)}`) && !r.text.includes(CUT_TEXT),
+      onResult(run, 0, 1, 'p1 `grep -n … | head -90` comes back whole', r =>
+        !r.isError && r.text.includes(`90:${bigLine(90)}`) && r.text.includes(`45:${bigLine(45)}`) && !r.text.includes(CUT_TEXT),
       ),
       onResult(run, 0, 2, 'p1 `sed -n 1,260p` comes back whole: the lane bounds a read by chars', r =>
-        r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 260) && !r.text.includes(CUT_TEXT),
+        holdsLines(r.text, 1, 260) && !r.text.includes(CUT_TEXT),
       ),
       onResult(run, 0, 3, 'p1 `cat big.ts`, a whole file, comes back whole', r =>
-        r.text.includes(READ_WRAPPER) && holdsLines(r.text, 1, 300) && !r.text.includes(CUT_TEXT),
+        holdsLines(r.text, 1, 300) && !r.text.includes(CUT_TEXT),
       ),
       onResult(run, 0, 4, 'p1 Patch big.ts applies only because every hunk matched — no read credit', r =>
         !r.isError && r.text.includes('had not been read — patched because every hunk matched it exactly'),
@@ -615,7 +616,7 @@ const SCENARIOS: Scenario[] = [
     script: () => [{ prompt: 'Show the first 230 lines of big.ts.', steps: [BOUNDED_SED, DONE] }],
     expect: run => [
       onResult(run, 0, 0, 'p1 `sed -n 1,230p` is cut, as before the rule', r =>
-        r.text.includes(CUT_TEXT) && !r.text.includes(READ_WRAPPER) && !r.text.includes(bigLine(70)),
+        r.text.includes(CUT_TEXT) && !r.text.includes(bigLine(70)),
       ),
     ],
   },
@@ -627,8 +628,8 @@ const SCENARIOS: Scenario[] = [
     files: BIG_FILES,
     script: () => [{ prompt: 'Show a.ts, b.ts and the start of big.ts.', steps: [MIXED_READ, DONE] }],
     expect: run => [
-      onResult(run, 0, 0, 'p1 the mixed read comes back whole, in <bash-output-read>, not summarized', r =>
-        !r.isError && r.text.includes(READ_WRAPPER) && r.text.includes(A_BEFORE) && holdsLines(r.text, 1, 230) &&
+      onResult(run, 0, 0, 'p1 the mixed read comes back whole, not summarized', r =>
+        !r.isError && r.text.includes(A_BEFORE) && holdsLines(r.text, 1, 230) &&
         !r.text.includes(CUT_TEXT) && !r.text.includes('<tool-result-summary'),
       ),
     ],
@@ -640,7 +641,7 @@ const SCENARIOS: Scenario[] = [
     files: BIG_FILES,
     script: () => [{ prompt: 'Show a.ts, b.ts and the start of big.ts.', steps: [MIXED_READ, DONE] }],
     expect: run => [
-      onResult(run, 0, 0, 'p1 the same read is cut', r => r.text.includes(CUT_TEXT) && !r.text.includes(READ_WRAPPER) && !r.text.includes(bigLine(70))),
+      onResult(run, 0, 0, 'p1 the same read is cut', r => r.text.includes(CUT_TEXT) && !r.text.includes(bigLine(70))),
     ],
   },
   {

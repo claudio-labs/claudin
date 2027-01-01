@@ -51,6 +51,7 @@ import {
   CORPUS_DIR,
   CORPUS_PATH,
   type CorpusEntry,
+  linesOfCut,
   pad,
   padLeft,
   pct,
@@ -59,7 +60,7 @@ import {
   transcriptFiles,
 } from './transcriptCorpus.js'
 
-/** Our own marker — the filter ran and this text is what it emitted. */
+/** Our own tag — the filter ran and this text is what it emitted. Since 2027-01-01 only a cut tells (`linesOfCut`). */
 const BASH_MARKER_RE = /^<bash-output-(?:filtered|rewritten)[\s>]/
 /** The upstream storage/summarizer wrappers — the raw body is gone. */
 const UPSTREAM_WRAPPER_RE = /^<(?:persisted-output|tool-result-summary)[\s>]/
@@ -123,7 +124,7 @@ function main(): void {
       chars: text.length,
       isError: call.isError,
       exitCode: exitMatch ? Number(exitMatch[1]) : null,
-      alreadyFiltered: BASH_MARKER_RE.test(text),
+      alreadyFiltered: BASH_MARKER_RE.test(text) || linesOfCut(text) !== null,
       truncatedUpstream: UPSTREAM_WRAPPER_RE.test(text),
       hardCapped: HARD_CAP_RE.test(text),
     })

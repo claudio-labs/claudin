@@ -391,13 +391,8 @@ const ranClean = (r: ToolResult): boolean => !r.isError && !r.text.includes(SKIP
 /** The call ran and failed on its own, not on the guard's skip. */
 const failedItself = (r: ToolResult): boolean => r.isError && !r.text.includes(SKIP_PHRASE)
 const isPatchSuccess = (r: ToolResult): boolean => !r.isError && r.text.startsWith('Success.')
-/**
- * `$ command` followed by what it printed. A chained command's result is the
- * Bash result the model would get, so a read comes inside the read lane's
- * `<bash-output-read>` (since #252, 2026-09-25) and anything else bare.
- */
-const printed = (text: string, command: string, output: string): boolean =>
-  text.includes(`$ ${command}\n${output}`) || text.includes(`$ ${command}\n<bash-output-read>${output}`)
+/** `$ command` followed by what it printed: a chained command's result is the Bash result the model would get. */
+const printed = (text: string, command: string, output: string): boolean => text.includes(`$ ${command}\n${output}`)
 
 function resultAt(run: Run, step: number, index: number): ToolResult | undefined {
   return [...run.results.values()].find(r => r.step === step && r.index === index)

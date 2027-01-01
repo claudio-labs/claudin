@@ -1265,10 +1265,10 @@ function knownPattern(pat: string, corpus: string): boolean {
 
 const RETRY_HEAD_RE = /^(bun (test|run|x)|tsc|bunx|npx|git (add|commit|stash|checkout))$/
 const TSC_RETRY_HEAD_RE = /^(tsc|bunx|npx|bun x)$/
-const CUT_OUTPUT_RE = /bash-output-filtered|tool-result-summary|characters truncated/
+const CUT_OUTPUT_RE = /bash-output-filtered|tool-result-summary|characters truncated|^…\d+ lines omitted…/m
 const NOW_READ_RE = /now count as read/
 /** A Bash result cut by the floor cap or by the tool-result summarizer. */
-const FILTERED_RE = /<bash-output-filtered|<tool-result-summary/
+const FILTERED_RE = /<bash-output-filtered|<tool-result-summary|^…\d+ lines omitted…/m
 
 /**
  * Every request of a session with its label, levers and notes. `fixtureDir`
@@ -1523,7 +1523,7 @@ const SKIPPED_RE = /^<tool_use_error>Skipped:/
 const REFUSED_RE = /^<tool_use_error>/
 /**
  * What a Bash result says of a failure the pipe hid: its own line (`shellToolResultMappers.ts`) or, until
- * 2027-01-02, the `exit=` the filter's marker had for a `| tail` it stripped.
+ * 2027-01-01, the `exit=` the filter's marker had for a `| tail` it stripped.
  */
 const HIDDEN_EXIT_RE = /^<bash-output-(?:filtered|rewritten)\b[^>]*\sexit="[1-9]\d*"|^Exit code [1-9]\d* from `[^`\n]+`, behind the pipe\.$/m
 const TEST_PATH_RE = /(^|\/)(__tests__|tests?|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/

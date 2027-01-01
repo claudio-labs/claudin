@@ -138,18 +138,17 @@ describe('isCatReadMiss — a cat the pure-read grammar refused', () => {
   const miss = (command: string, text: string, extra: Partial<Call> = {}) =>
     isCatReadMiss(bashInfo(bash(command, text, extra)))
 
-  test('a successful cat that did not come back in the read wrapper', () => {
+  test('a successful cat that came back cut, by a tag or by its marker', () => {
     // The two misses of 20260924-212723, capped where the pass-through was on.
     expect(miss('cd src && cat catalog.ts cli.ts', capped)).toBe(true)
     expect(miss('cat -n src/types.ts; head -c 1500 data/catalog.json; echo; cat b.json', capped)).toBe(true)
-    // Short enough that nothing wrapped it.
-    expect(miss('git status && cat a.ts', 'a')).toBe(true)
     expect(miss('for f in a b; do echo $f; cat $f; done', capped)).toBe(true)
-    expect(miss('ls\ncat a.ts', 'a')).toBe(true)
+    expect(miss('ls\ncat a.ts', 'a\n…538 lines omitted… (all 568 in /r/toolu_1.txt)\nz')).toBe(true)
   })
 
   test('not a read the pass-through took, a failure, a refusal, nor a command without a cat', () => {
     expect(miss('cd src && cat a.ts', '<bash-output-read>a\n</bash-output-read>')).toBe(false)
+    expect(miss('git status && cat a.ts', 'a')).toBe(false)
     expect(miss('cat missing.ts', 'Exit code 1\ncat: missing.ts: No such file or directory', { isError: true })).toBe(false)
     // A harness message, whether or not the call was flagged as an error.
     expect(miss('cat a.ts', 'Permission to use Bash has been denied.', { isError: true })).toBe(false)
@@ -175,6 +174,7 @@ describe('shownWholeFiles — the proxy for a file printed whole', () => {
     const capped = '<bash-output-filtered original="" lines="30/700" reduction="95%">x</bash-output-filtered>'
     const kept = '<bash-output-filtered original="" lines="700/700" reduction="0%">x</bash-output-filtered>'
     expect(shownWholeFiles(bash('cat src/a.ts', capped), ws)).toEqual([])
+    expect(shownWholeFiles(bash('cat src/a.ts', 'a\n…670 lines omitted… (all 700 in /r/toolu_1.txt)\nz'), ws)).toEqual([])
     expect(shownWholeFiles(bash('cat src/a.ts', kept), ws)).toEqual([at('src/a.ts')])
   })
 

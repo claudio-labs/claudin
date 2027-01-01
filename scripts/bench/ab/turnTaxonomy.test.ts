@@ -189,7 +189,7 @@ describe('mechanism metrics', () => {
         { name: 'Bash', input: { command: 'bun test 2>&1 | tail -5' }, result: 'Ran 9 tests\nExit code 1 from `bun test`, behind the pipe.' },
         { name: 'Bash', input: { command: 'git commit -am "r2b"' } },
       ]),
-      // …or, before 2027-01-02, on the filter's marker
+      // …or, before 2027-01-01, on the filter's marker
       ...response('r2', [
         { name: 'Bash', input: { command: 'bun test 2>&1 | tail -5' }, result: '<bash-output-filtered original="bun test 2&gt;&amp;1 | tail -5" actual="bun test 2&gt;&amp;1" exit="1" lines="5/9" reduction="40%">Ran 9 tests</bash-output-filtered>' },
         { name: 'Bash', input: { command: 'git commit -am "r2"' } },

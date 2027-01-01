@@ -52,7 +52,7 @@ import { BOUNDED_READ_MAX_LINES } from 'src/tools/shared/outputFilter/Bash/floor
 import { FILE_READ_PASSTHROUGH_MAX_CHARS } from 'src/tools/shared/outputFilter/Bash/index.js'
 import { commandLineBound } from 'src/tools/shared/outputFilter/Bash/lineBound.js'
 import { isModelDirectedRead } from 'src/tools/shared/outputFilter/Bash/readLane.js'
-import { configDir, contentText, pct, transcriptFiles, type Block } from './transcriptCorpus'
+import { configDir, contentText, linesOfCut, pct, transcriptFiles, type Block } from './transcriptCorpus'
 
 type Use = { id: string; name: string; input: Block; result: string; hasResult: boolean }
 type Thread = { cwd: string; requests: Use[][]; isSubagent: boolean }
@@ -132,12 +132,14 @@ const CAP_REDUCTION_RE = /reduction="(\d+)%"/
 const CAP_BODY_RE = /^<bash-output-filtered[^>]*>([\s\S]*?)<\/bash-output-filtered>/
 const SIZE_UNITS: Record<string, number> = { bytes: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
 
-/** The chars a cut Bash result had before the cut, off its marker; Infinity when it does not say. */
+/** The chars a cut Bash result had before the cut, off its tag or its marker; Infinity when neither says. */
 function originalChars(r: string): number {
   const summary = SUMMARY_ORIGINAL_RE.exec(r)
   if (summary) return Number(summary[1]) * SIZE_UNITS[summary[2]!]!
   const reduction = Number(CAP_REDUCTION_RE.exec(r)?.[1] ?? NaN)
   const body = CAP_BODY_RE.exec(r)?.[1]
+  const lines = linesOfCut(r)
+  if (body === undefined && lines) return (r.length * lines.total) / Math.max(1, lines.kept)
   if (body === undefined || Number.isNaN(reduction) || reduction >= 100) return Infinity
   return body.length / (1 - reduction / 100)
 }

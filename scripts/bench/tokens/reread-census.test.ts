@@ -80,6 +80,14 @@ describe('rereadsOfThread', () => {
     expect(counts['reread: after a Bash cut']).toBe(1)
   })
 
+  test('the same of a cut that only its marker tells', () => {
+    const counts = rereadsOfThread([
+      call('Bash', { command: 'cd src && cat a.ts b.ts' }, 'x\n…170 lines omitted… from src/a.ts (all 200 in /r/toolu_1.txt)\ny'),
+      call('Read', { file_path: '/repo/src/b.ts' }, numbered(1, 120)),
+    ])
+    expect(counts['reread: after a Bash cut']).toBe(1)
+  })
+
   test('a whole Bash print followed by a Read of part of it is a duplicate', () => {
     // A `;` or `&&` after the print is no pipe: the file was shown whole.
     for (const command of ['cat src/a.ts', 'cat src/a.ts; echo done', 'cat src/a.ts && echo done']) {

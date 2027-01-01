@@ -79,7 +79,7 @@ import { readFileSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
 import { BODIES_BUDGET_CHARS, MAX_BODY_LINES } from 'src/tools/GrepTool/grepBodies.js'
 import { detectOutlineLangFromPath, enclosingSymbol, type SymbolEntry } from 'src/tools/shared/codeOutline/scanSymbols.js'
-import { configDir, contentText, padLeft, pct, projectDirs, transcriptFiles, type Block } from './transcriptCorpus'
+import { configDir, contentText, linesOfCut, padLeft, pct, projectDirs, transcriptFiles, type Block } from './transcriptCorpus'
 
 type Range = readonly [number, number]
 const WHOLE: Range = [1, Number.POSITIVE_INFINITY]
@@ -113,7 +113,6 @@ const PATCH_MOVE_RE = /^\*\*\* Move to: (.+)$/gm
 const SEGMENT_SPLIT_RE = /\s*(&&|\|\||;|\n|\|)\s*/
 const HEREDOC_RE = /<<\s*'?\w+/
 const SED_RANGE_RE = /^'?"?(\d+)(?:,(\d+))?p'?"?$/
-const CUT_RE = /^<bash-output-filtered[^>]*lines="(\d+)\/(\d+)"/
 const PRINTERS: ReadonlySet<string> = new Set(['cat', 'head', 'tail', 'sed', 'grep'])
 const HOUR_MS = 3_600_000
 const GREP_HEADER_RE = /^--- (.+) ---$/
@@ -183,10 +182,7 @@ function readsOfRead(call: CensusCall, idx: number): Read[] {
 function readsOfBash(call: CensusCall, idx: number): Read[] {
   const command = typeof call.input.command === 'string' ? call.input.command : ''
   if (call.isError || HEREDOC_RE.test(command)) return []
-  const cut = call.text.startsWith('<persisted-output>') || (() => {
-    const m = CUT_RE.exec(call.text)
-    return m !== null && Number(m[1]) < Number(m[2])
-  })()
+  const cut = call.text.startsWith('<persisted-output>') || linesOfCut(call.text) !== null
   const out: Read[] = []
   let cwd = call.cwd
   const parts = command.split(SEGMENT_SPLIT_RE)

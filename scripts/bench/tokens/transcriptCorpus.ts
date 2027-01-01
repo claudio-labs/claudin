@@ -255,3 +255,19 @@ export function readCorpus(): CorpusEntry[] {
     .filter(Boolean)
     .map(line => JSON.parse(line) as CorpusEntry)
 }
+
+const CUT_TAG_RE = /^<bash-output-filtered\b[^>]*\blines="(\d+)\/(\d+)"/
+const CUT_MARKER_RE = /^…(\d+) lines omitted…(?:.*\(all (\d+) in \/[^)\n]+\)$)?/gm
+
+/**
+ * How many lines the output filter left of how many, in a Bash result it cut;
+ * null when it cut nothing. The marker where the lines were says it, and until
+ * 2027-01-01 a tag in front of the result did.
+ */
+export function linesOfCut(text: string): { kept: number; total: number } | null {
+  const tag = CUT_TAG_RE.exec(text)
+  if (tag) return Number(tag[1]) < Number(tag[2]) ? { kept: Number(tag[1]), total: Number(tag[2]) } : null
+  const markers = [...text.matchAll(CUT_MARKER_RE)]
+  const total = Number(markers[0]?.[2] ?? 0)
+  return total === 0 ? null : { kept: total - markers.reduce((n, m) => n + Number(m[1]), 0), total }
+}
