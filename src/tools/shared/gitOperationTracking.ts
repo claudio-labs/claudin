@@ -41,7 +41,7 @@ const GIT_REBASE_RE = gitCmdRe('rebase')
 // git commit output: [branch abc1234] message
 // or for root commit: [branch (root-commit) abc1234] message
 const GIT_COMMIT_HEADER_RE = /\[[\w./-]+(?: \(root-commit\))? ([0-9a-f]+)\]/
-// What a commit came back as until 2027-01-02, when a filter put a verdict in
+// What a commit came back as until 2027-01-01, when a filter put a verdict in
 // place of git's words. A transcript from before has only this.
 const FILTERED_COMMIT_RE = /^✓ committed ([0-9a-f]{7,40})$/m
 

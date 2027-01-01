@@ -12,7 +12,7 @@ export const ALREADY_WRAPPED_RE =
  * unwrapped input passes through.
  *
  * `bash-output-read` and `bash-output-rewritten` are in transcripts from before
- * 2027-01-02: every read had the first, and the filter could change the command
+ * 2027-01-01: every read had the first, and the filter could change the command
  * that ran. */
 const WRAPPED_OUTPUT_RE =
   /^\s*<bash-output-(?:filtered|rewritten|read)(?:\s[^>]*)?>([\s\S]*)<\/bash-output-(?:filtered|rewritten|read)>\s*$/;

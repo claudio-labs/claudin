@@ -197,7 +197,7 @@ describe('parseGitCommitId', () => {
     expect(parseGitCommitId('On branch main\nnothing to commit')).toBeUndefined()
   })
 
-  test('a commit in a transcript from before 2027-01-02, in the output filter\'s words', () => {
+  test('a commit in a transcript from before 2027-01-01, in the output filter\'s words', () => {
     expect(parseGitCommitId('✓ committed 1a2b3c4\n')).toBe('1a2b3c4')
   })
 

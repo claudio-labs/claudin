@@ -220,6 +220,10 @@ describe("where the noise is dropped", () => {
     expect(run("make fetch", `${CHECKOUT}\nok\n`)).toBe("Updating files: 100% (22600/22600), done.\nok\n");
   });
 
+  test("after the progress, which leaves a blank line where a banner was", () => {
+    expect(run("bun test", "bun test v1.5.0 (9f27a12)\n\na.test.ts:\n(pass) adds\n\n 1 pass\n")).toBe("a.test.ts:\n\n 1 pass\n");
+  });
+
   test("a Git result too, whose caller budgets what comes back", () => {
     expect(run("git worktree add ../x", `${CHECKOUT}\n`, false, true)).toBe("Updating files: 100% (22600/22600), done.\n");
   });

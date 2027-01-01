@@ -27,7 +27,7 @@ export type { MatchOutputRule, ReplaceRule } from "src/tools/shared/outputFilter
 export type { FilterPlan, FilterSpec, PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js";
 
 // ---------------------------------------------------------------------------
-// Safe apply — fail-open wrapper (architecture §13)
+// Safe apply — fail-open wrapper
 // ---------------------------------------------------------------------------
 
 function safeApply<T>(label: string, fn: () => T, fallback: T): T {
@@ -225,9 +225,8 @@ export function filterBashOutput(
       // Ahead of the pipeline rather than a stage of it: from here on the
       // output is what is left, for the size of the cut and for the line counts
       // in the tag of a user's filter.
-      const printed = dropNoise(rawStdout);
-      // The user's filter for a command says all there is to say about it.
-      const stdout = plan.filter ? printed : dropProgress(printed, plan.command);
+      // The user's filter for a command says what its progress is.
+      const stdout = dropNoise(plan.filter ? rawStdout : dropProgress(rawStdout, plan.command));
       const result = applyPipeline(withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)), stdout, {
         allowShortCircuit: !plan.isCompound,
         ...(savedIn !== undefined && { whole: { path: savedIn, lines: countLines(rawStdout) } }),

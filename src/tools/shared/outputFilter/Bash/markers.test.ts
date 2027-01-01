@@ -130,7 +130,7 @@ describe("stripOutputMarkers", () => {
     (_, i) => `drwxr-xr-x 1 dev dev 680 May  5 14:2${i % 10} entry-${i}`,
   ).join("\n");
 
-  // Nothing writes this one since 2027-01-02; transcripts from before hold it.
+  // Nothing writes this one since 2027-01-01; transcripts from before hold it.
   const REWRITTEN = '<bash-output-rewritten actual="git status --porcelain --branch">## main...origin/main\n</bash-output-rewritten>';
 
   test("unwraps a bash-output-rewritten wrapper to its body", () => {
@@ -143,7 +143,7 @@ describe("stripOutputMarkers", () => {
     expect(stripOutputMarkers(wrapped)).toBe("[d] .");
   });
 
-  // Every read had one until 2027-01-02.
+  // Every read had one until 2027-01-01.
   test("unwraps a bash-output-read wrapper to the bytes it holds", () => {
     const body = "=== src/a.ts\nimport os\n\n\ndef a():\n    return 1\n";
     expect(stripOutputMarkers(`<bash-output-read>${body}</bash-output-read>`)).toBe(body);

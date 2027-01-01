@@ -3,7 +3,7 @@
  * each file it compiles, each test that passes. Once it has succeeded, the end
  * of its output says all that they did, so they leave the result.
  *
- * This table stands where 106 filters stood until 2027-01-02, each free to cut,
+ * This table stands where 106 filters stood until 2027-01-01, each free to cut,
  * reword or put a verdict in place of its command's output. `docker ps -aq`
  * with three containers came back as `No matching containers.`, and a `make
  * test` that ran nothing as `make: ok`; `noiseOnly.test.ts` has the rest. A row

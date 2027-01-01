@@ -447,10 +447,10 @@ const DEFAULT_HEAD_LINES = 15;
 const DEFAULT_TAIL_LINES = 15;
 
 /**
- * The fewest lines a head/tail cut may remove: a tenth of what it keeps (10
- * under the one cut's 40+60, 6 under `du`'s 30+30). Below it the cut costs a
- * re-fetch to save a few lines — the 12-01 census found 103 cuts of ten
- * lines or fewer since 09-01, each trading the whole result for a notice.
+ * The fewest lines a head/tail cut may remove: a tenth of what it keeps, 10
+ * under the one cut's 40+60. Below it the cut costs a re-fetch to save a few
+ * lines — the 12-01 census found 103 cuts of ten lines or fewer since 09-01,
+ * each trading the whole result for a notice.
  */
 function minimumCut(head: number, tail: number): number {
   return Math.ceil((head + tail) / 10);
