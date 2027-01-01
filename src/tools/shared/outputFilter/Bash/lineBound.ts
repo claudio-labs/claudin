@@ -312,10 +312,10 @@ function isStdinByteCap(args: readonly ReadWord[]): boolean {
 }
 
 /**
- * What a command shows: a file's own text somewhere in it, matches alone, or
- * neither (glue).
+ * What a command shows: a file's own text somewhere in it, a diff, matches
+ * alone, or none of these (glue).
  */
-export type Shown = "files" | "matches" | "glue";
+export type Shown = "files" | "diff" | "matches" | "glue";
 
 /**
  * The lines one pipeline prints and what they are, or null when it has

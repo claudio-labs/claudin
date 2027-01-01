@@ -82,6 +82,133 @@ describe("a count redrawn with \\r", () => {
   });
 });
 
+describe("a diffstat drawn for a terminal", () => {
+  const STAT = [
+    " src/tools/shared/outputFilter/Bash/floor.ts |  39 +++++++++++++++++++++--------------------",
+    " src/index.ts                                |  12 ++++++++++++",
+    " docs/old.md                                 | 120 ------------------------------------------",
+    " .../{e74c684.svg => 29ea236.svg}            |   4 +-",
+    " run.sh                                      |   0",
+    " logo.png                                    | Bin 0 -> 12034 bytes",
+    " 6 files changed, 32 insertions(+), 139 deletions(-)",
+    "",
+  ].join("\n");
+  const PLAIN = [
+    " src/tools/shared/outputFilter/Bash/floor.ts | 39 +-",
+    " src/index.ts | 12 +",
+    " docs/old.md | 120 -",
+    " .../{e74c684.svg => 29ea236.svg} | 4 +-",
+    " run.sh | 0",
+    " logo.png | Bin 0 -> 12034 bytes",
+    " 6 files changed, 32 insertions(+), 139 deletions(-)",
+    "",
+  ].join("\n");
+
+  test("keeps each file, its count and its signs", () => {
+    expect(dropNoise(STAT)).toBe(PLAIN);
+  });
+
+  test("wherever it stands: after a merge's own lines, once for each commit of a log", () => {
+    expect(dropNoise(`Updating c9f4bc6e..b694e950\nFast-forward\n${STAT} create mode 100644 src/index.ts\n`)).toBe(
+      `Updating c9f4bc6e..b694e950\nFast-forward\n${PLAIN} create mode 100644 src/index.ts\n`,
+    );
+    expect(dropNoise(`1111111 one\n${STAT}2222222 two\n${STAT}`)).toBe(`1111111 one\n${PLAIN}2222222 two\n${PLAIN}`);
+  });
+
+  // The total is what says the lines over it are a diffstat.
+  test.each([
+    ["a table whose last column is a number", " name    | qty\n---------+-----\n alice   |  12\n bob     |   3\n(2 rows)\n"],
+    ["a diffstat cut before its total", STAT.split("\n").slice(0, 3).join("\n")],
+    ["a total with other lines over it", "| a   |  1 |\n| b   |  2 |\n 1 file changed, 1 insertion(+)\n"],
+  ])("%s stays as printed", (_, text) => {
+    expect(dropNoise(text)).toBe(text);
+  });
+});
+
+describe("the links of checks that passed", () => {
+  const JOB = "https://github.com/o/r/actions/runs/50046929789/job/154283243474";
+
+  test("go, with everything about a check that did not pass kept", () => {
+    expect(
+      dropNoise(
+        `unit\tpass\t5m48s\t${JOB}\t\ndocs\tskipping\t0\t${JOB}\t\ne2e\tfail\t1m2s\t${JOB}\t\nlint\tpending\t0\t${JOB}\t\nold\tcancel\t3s\t${JOB}\t\n`,
+      ),
+    ).toBe(
+      `unit\tpass\t5m48s\ndocs\tskipping\t0\ne2e\tfail\t1m2s\t${JOB}\t\nlint\tpending\t0\t${JOB}\t\nold\tcancel\t3s\t${JOB}\t\n`,
+    );
+  });
+
+  test.each([
+    ["a check with something to say", `codecov/patch\tpass\t0\t${JOB}\t80% of diff hit\n`],
+    ["a table of another program", `home\tpass\t${JOB}\n`],
+  ])("%s stays as printed", (_, text) => {
+    expect(dropNoise(text)).toBe(text);
+  });
+});
+
+describe("the header of a file's diff", () => {
+  const HUNK = "@@ -1,2 +1,2 @@ import x\n keep\n-old\n+new\n";
+  const header = (path: string): string => `diff --git a/${path} b/${path}\nindex 1a2b3c4d5..6e7f8a9b0 100644\n--- a/${path}\n+++ b/${path}\n`;
+
+  test("names its file once", () => {
+    expect(dropNoise(`${header("src/a.ts")}${HUNK}${header("src/b.ts")}${HUNK}`)).toBe(
+      `diff --git a/src/a.ts b/src/a.ts\n${HUNK}diff --git a/src/b.ts b/src/b.ts\n${HUNK}`,
+    );
+  });
+
+  test.each([
+    ["a new file", `diff --git a/n.ts b/n.ts\nnew file mode 100644\nindex 0000000..6e7f8a9\n--- /dev/null\n+++ b/n.ts\n@@ -0,0 +1 @@\n+x\n`],
+    ["a deleted file", `diff --git a/n.ts b/n.ts\ndeleted file mode 100644\nindex 6e7f8a9..0000000\n--- a/n.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n`],
+    ["a rename", `diff --git a/a.ts b/b.ts\nsimilarity index 90%\nrename from a.ts\nrename to b.ts\nindex 1a2b3c4..6e7f8a9 100644\n--- a/a.ts\n+++ b/b.ts\n${HUNK}`],
+    ["a change of mode", "diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n"],
+    ["a binary file", "diff --git a/x.png b/x.png\nindex 1a2b3c4..6e7f8a9 100644\nBinary files a/x.png and b/x.png differ\n"],
+    ["a diff inside a diff", `@@ -1,4 +1,4 @@\n${header("src/a.ts").replace(/^/gm, "+").slice(0, -1)}`],
+  ])("%s keeps its header whole", (_, text) => {
+    expect(dropNoise(text)).toBe(text);
+  });
+});
+
+describe("the refs of a fetch", () => {
+  const FETCH = [
+    "From https://github.com/o/r",
+    " * branch                  main       -> FETCH_HEAD",
+    "   a93f9520c1..3227d36761  main       -> origin/main",
+    " * [new branch]            feat/x     -> origin/feat/x",
+    " + 51835b7e20...a3d85e2ab2 fix/y      -> origin/fix/y  (forced update)",
+    " - [deleted]               (none)     -> origin/gone",
+    " * [new tag]               v1.2.11    -> v1.2.11",
+    " * [new branch]            a          -> origin/b",
+    "",
+  ].join("\n");
+
+  test("are named once where both names are the same", () => {
+    expect(dropNoise(FETCH)).toBe(
+      [
+        "From https://github.com/o/r",
+        " * branch                  main       -> FETCH_HEAD",
+        "   a93f9520c1..3227d36761 main",
+        " * [new branch] feat/x",
+        " + 51835b7e20...a3d85e2ab2 fix/y  (forced update)",
+        " - [deleted]               (none)     -> origin/gone",
+        " * [new tag] v1.2.11",
+        " * [new branch]            a          -> origin/b",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  // The collapsed transcript reads the pushed branch off this line, and a
+  // push can send `b` to `a/b`.
+  test.each([
+    ["a push", "To https://github.com/o/r\n * [new branch]      feat/x -> feat/x\n   1a2b3c4..5d6e7f8  b -> a/b\n"],
+    ["a push after a fetch", "From https://github.com/o/r\nTo https://github.com/o/r\n   1a2b3c4..5d6e7f8  b -> a/b\n"],
+    ["a listing of links", "lrwxr-xr-x  1 me  staff  9 Jan  1 10:00 main -> origin/main\n"],
+    ["a ref line with no fetch over it", "   a93f9520c1..3227d36761  main       -> origin/main\n"],
+  ])("%s stays as printed", (_, text) => {
+    expect(dropNoise(text)).toBe(text);
+  });
+});
+
 describe("where the noise is dropped", () => {
   test("gh's hint too, on every caller that shows a successful result", () => {
     expect(run("gh pr view 7 | jq .state", `${GH_HINT}\nOPEN\n`)).toBe(`${GH_HINT_FOLDED}\nOPEN\n`);
@@ -103,5 +230,11 @@ describe("where the noise is dropped", () => {
 
   test("not a file the model asked to read", () => {
     expect(run("cat fetch.log", `${CHECKOUT}\n`)).toBe(`<bash-output-read>${CHECKOUT}\n</bash-output-read>`);
+  });
+
+  test("a diff the model asked to read too, as no file is shown by it", () => {
+    const diff = "diff --git a/a.ts b/a.ts\nindex 1a2b3c4..6e7f8a9 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b\n";
+    expect(run("git --no-pager diff -- a.ts", diff)).toContain("diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-a\n+b\n");
+    expect(run("cat a.ts; git --no-pager diff -- a.ts", diff)).toContain(diff);
   });
 });
