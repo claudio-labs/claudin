@@ -4,7 +4,7 @@
 // through a wrapper (`bundle exec rubocop`) or by path
 // (`./node_modules/.bin/eslint`) reaches no spec unless `consumeExecutionPrefix`
 // consumed the prefix first. That is one mechanism serving every ecosystem, so
-// it is pinned once here rather than per filter file — and the negative rows
+// it is pinned once here — and the negative rows
 // carry as much weight as the positive ones: each names a shape we deliberately
 // refuse to strip, and a regex that grows to swallow one of them is the failure
 // this table exists to catch.
@@ -14,8 +14,11 @@
 // lands in.
 
 import { describe, expect, test } from "bun:test";
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import { parseBashCommand } from "src/tools/shared/outputFilter/Bash/pipeline.js";
+
+useUserFilters();
 
 const routesTo = (command: string): string | null =>
   findFilterForCommand(command)?.name ?? null;
@@ -36,11 +39,8 @@ const WRAPPERS: readonly Row[] = [
 ];
 
 const RUNNERS: readonly Row[] = [
-  // rubocop and rspec spell `bundle exec` inside their own matchCommand, so
-  // those two pass with the prefix removed as well; `rake` is the row that
-  // proves the generic strip, having no such arm.
-  ["bundle exec rubocop", "rubocop", "already had a bundle-exec arm of its own"],
-  ["bundle exec rake db:migrate", "rake", "rake had no bundle-exec arm of its own"],
+  ["bundle exec rubocop", "rubocop", "Ruby's runner"],
+  ["bundle exec rake db:migrate", "rake", "Ruby's runner"],
   ["rbenv exec rspec spec/", "rspec", "version-manager exec"],
   ["pyenv exec pytest tests/", "pytest", "version-manager exec"],
   ["asdf exec pytest tests/", "pytest", "version-manager exec"],
@@ -79,7 +79,7 @@ const PATH_PREFIXED: readonly Row[] = [
   ["./node_modules/.bin/eslint .", "eslint", "the JS case that started this"],
   ["vendor/bin/rubocop", "rubocop", "relative, no leading dot"],
   ["/usr/bin/make build", "make", "absolute path"],
-  ["./gradlew build", "gradle", "already matched by hand; still does"],
+  ["./gradlew build", "gradle", "the wrapper script of a project"],
   ["../scripts/pytest tests/", "pytest", "parent-relative"],
   ["sudo /usr/local/bin/make install", "make", "path behind another prefix"],
 ];
@@ -97,27 +97,8 @@ const NOT_STRIPPED: readonly Row[] = [
   ["nox -s lint", null, "same class as tox"],
   ["bazel run //src:app", null, "argument is a build target"],
   ["corepack pnpm install", null, "argument is a package manager"],
-  ["bun run dev", "bun-run", "script name is not a tool; bun's own spec answers"],
-  ["npm run lint", "npm-run", "same, npm's own spec"],
-];
-
-const SPEC_FIXES: readonly Row[] = [
-  ["python3 -m pytest tests/", "pytest", "python3 was missing from PYTEST_MATCH"],
-  ["python -m pytest tests/", "pytest", "the form that already worked"],
-  ["yarn", "yarn-install", "bare yarn is still install"],
-  ["yarn install", "yarn-install", "explicit install"],
-  ["yarn add lodash", "yarn-install", "add stays"],
-  // `yarn jest` passes with the overlap too — jest is registered earlier, which
-  // is exactly the accident that hid the bug. The row that actually guards the
-  // fix is the next one: no other spec claims `yarn build`.
-  ["yarn jest", "jest", "unclaimed by yarn-install, but order also covers it"],
-  ["yarn build", null, "THE guard: a script name reaches no spec, like npm run"],
-  ["yarn lint", null, "same, without relying on any other spec"],
-  ["clang -Wall main.c", "gcc", "same diagnostic format as gcc"],
-  ["clang++ -std=c++20 a.cpp", "gcc", "same"],
-  ["podman ps", "docker-ps", "drop-in CLI"],
-  ["podman logs web", "docker-logs", "drop-in CLI"],
-  ["podman-compose up -d", "docker-compose", "drop-in CLI"],
+  ["bun run dev", "bun-run", "script name is not a tool; bun's own filter answers"],
+  ["npm run lint", "npm-run", "same, npm's own filter"],
 ];
 
 const TABLE: readonly (readonly [string, readonly Row[]])[] = [
@@ -127,7 +108,6 @@ const TABLE: readonly (readonly [string, readonly Row[]])[] = [
   ["container exec", CONTAINER_EXEC],
   ["path-prefixed binaries", PATH_PREFIXED],
   ["shapes deliberately not stripped", NOT_STRIPPED],
-  ["spec fixes shipped with this round", SPEC_FIXES],
 ];
 
 describe("prefix routing", () => {

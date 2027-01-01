@@ -3,35 +3,13 @@
  *
  * ## Why this exists
  *
- * `applyPipeline` already implements every stage here, and none of them knows
- * anything about the command: `stripAnsi` strips escapes, `collapseRuns`
- * collapses adjacent identical lines. They simply never ran unless a registered
- * spec turned them on, and `findFilterForCommand` resolves a spec for only a
- * minority of what the agent actually types.
- *
- * Measured by replaying 19,060 recorded Bash calls
- * (`scripts/bench/tokens/measure-bash-filter-replay.test.ts`): the filter
- * covered 5.8% of calls and removed 2.3% of pre-filter characters. The gate that
- * blocked the rest is not a missing spec — it is the SHAPE of the command.
- * 51.9% of the characters come from a command with a non-reducer pipe, 10.3%
- * from a chain whose segments resolve to different filters, 3.6% from a subshell
- * or a `for` loop. `registry.ts` bypasses all three by construction, and
- * correctly so: it cannot know which segment produced which line, so it cannot
- * pick one segment's spec. The floor does not need to know. It is the answer to
- * "what can be said about output when nothing is known about the command".
- *
- * Re-measured 2026-08-29 over a fresh 60-day corpus (18,310 calls, 20.4M
- * chars) and the shape census barely moved: 50.7% of characters behind a
- * non-reducer pipe, 10.2% behind a chain with disagreeing heads, 4.2% behind a
- * subshell or `for`. Only 6.8% sits in `atomic, no filter registered` — the one
- * bucket a MISSING SPEC can explain, and therefore the whole ceiling of any
- * round that adds matching rules. Widening the execution-prefix layer
- * (`pipeline.ts`) to cover `bundle exec`, `conda run`, container `exec` and
- * path-prefixed binaries moved this corpus by +4 calls and +333 characters:
- * the forms it adds belong to ecosystems this corpus does not contain. That is
- * an argument for keeping the coverage and against expecting a number from it
- * here — not a reason to go after the shape buckets, which stay out of reach
- * for the attribution reason above.
+ * What was printed can be laid to a command only when it ran alone. Over 18,310
+ * recorded calls (60 days to 2026-08-29) 50.7% of the characters came from
+ * behind a pipe, 10.2% from a chain of different programs and 4.2% from a
+ * subshell or a `for`, where nothing says which step printed which line. The
+ * table of progress lines (`progress.ts`) and the user's filters
+ * (`registry.ts`) stand aside there. The floor is the answer to "what can be
+ * said about output when nothing is known about the command".
  *
  * ## Why these stages and not the others
  *
@@ -39,8 +17,8 @@
  *
  * - `dedupGlobal` is excluded. Removing non-adjacent duplicate lines destroys a
  *   table whose column repeats, a list with legitimate repeats, and any format
- *   where line position carries meaning. A spec can opt in because its author
- *   knows the format; the floor does not. Priced anyway, so the safety decision
+ *   where line position carries meaning. A user's filter can opt in because its
+ *   author knows the format; the floor does not. Priced anyway, so the safety decision
  *   has a number on it: it would take the floor from 1.8% to 3.3%.
  * - `truncateLineAt` is excluded. Cutting a long line mid-way turns a one-line
  *   JSON document or a base64 blob into something the model can neither read nor
@@ -58,24 +36,22 @@
  *   chars); the model re-fetched the same data after 43% of them (23% after an
  *   uncut result), and none of the folded runs was real progress output.
  *   Every line of a fold names a different thing and none is recoverable from
- *   the one kept, so it is a cut that cannot say what it cut. A spec or user
- *   filter whose author knows the format may still turn it on.
+ *   the one kept, so it is a cut that cannot say what it cut. A user's filter
+ *   may still turn it on.
  * - `stripAnsi` is safe: escape sequences are display instructions, and the
  *   model is not a terminal.
  * - `groupMatchLines` is lossless — every line survives in its original
  *   order, only the repeated `path:` prefix is hoisted — and is fenced anyway:
  *   a reshape that fired on output it misread would be worse than one that
- *   never fires. It reads the BODY rather than the command because the
- *   `grep-rg` spec reaches only 0.14% of grep traffic; see its own doc
- *   comment. It runs last, on what the cap left, whose marker names the files
- *   of the lines it took.
+ *   never fires; see its own doc comment. It runs last, on what the cap left,
+ *   whose marker names the files of the lines it took.
  *
  * ## The cap is a different kind of thing
  *
  * A head/tail cap can delete the line that mattered, which none of the above
  * can. It is the largest arm by an order of magnitude — 18.0% of recorded
  * characters at 60 lines, against 1.8% for the whole floor — and it is fenced
- * accordingly: only where NO spec matched, never on a body that looks
+ * accordingly: only where no filter of the user's matched, never on a body that looks
  * structured, never when the caller does its own budgeting, never on a read
  * the model directed (`readLane.ts`, `index.ts`), and off entirely under
  * either of its two switches — `CLAUDIN_DISABLE_BASH_FILTER_CAP` or
@@ -83,27 +59,10 @@
  * riding the filter's master toggle because the two answer different questions:
  * turning the filter off gives up the lossless stages too, and someone who
  * distrusts only the cut should not have to.
- *
- * "Only where no spec matched" used to be justified here by `tsc`, which omits
- * `maxLines` because every error line counts. That justification did not hold as
- * written: the spec fence protects `bunx tsc --noEmit` and protects nothing when
- * the same compiler runs as `./scripts/check.sh` or behind a pipe, which is how
- * the registry sees most of it. A command fence cannot carry a claim about
- * output. So the claim is enforced where it is true — on the body
- * (`looksLikeDiagnostics`), whatever produced it.
- *
- * ## Where it may and may not be applied
- *
- * ONLY in `applyBashFilterToStdout`, never in `planBashFilter`. The plan gates
- * the reducer-pipe strip on having resolved a filter (`index.ts`), so a floor
- * that made `plan.filter` always truthy would rewrite every `cmd | tail -20`
- * into a bare `cmd` and execute THAT — running the full command the model asked
- * to trim. The floor is a property of the output, not of the command.
  */
 import { isEnvDefinedFalsy, isEnvTruthy } from "src/shared/envUtils.js";
 import { getGlobalConfig } from "src/platform/config/config.js";
 import type { FilterSpec, KeepLines } from "src/tools/shared/outputFilter/Bash/types.js";
-import { LS_LA_LINE } from "src/tools/shared/outputFilter/Bash/filters/ls.js";
 import { groupMatchLines, matchedFile } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 
 /** Matches nothing: the floor is applied directly, never resolved by name. */
@@ -164,11 +123,12 @@ const COUNTED_PATH_RE = /^\s*\d[\d.,]*[BKMGTP]?\s+(\S+)$/;
 const PATH_CHARS_RE = /^[\w.@+~/-]+$/;
 const PATH_SHAPE_RE = /\/|(?:^|[\w-])\.[A-Za-z][\w-]*$/;
 /**
- * An `ls -l` row: `filters/ls.ts`'s `LS_LA_LINE` without its flags. A global
- * regex carries `lastIndex` from one `test` to the next, and a line is tested
- * alone, so `^`/`$` need no `m`.
+ * An `ls -l` row. The size may be `-h`'s (`4.0K`, `4,0K`, macOS's `352B`), a
+ * device's `major, minor` (`1, 3`) or grouped (`1,234,567`), and the mode may
+ * end in the `.`/`@` that marks an SELinux context or extended attributes.
  */
-const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source);
+const LS_LONG_ROW_RE =
+  /^[-dlbcps][rwxSstTuagLM+-]{9,11}[.@]?\s+\d+\s+\S+\s+\S+\s+(?:\d+,\s+)?\d[\d.,]*[BKMGTP]?\s+\S+\s+\S+\s+\S+\s+.+$/;
 /** The header `ls` prints over each directory it lists: `src/agent:`. */
 const LS_DIR_HEADER_RE = /^[\w.@+~/-]+:$/;
 /** `ls -l`'s block count over each directory: `total 48`, `total 1.2M`. */
@@ -311,7 +271,7 @@ export function looksLikeDiagnostics(text: string): boolean {
   return majorityOfLines(text, DIAGNOSTIC_RE);
 }
 
-/** The floor as a standalone spec, for output that matched no registered spec. */
+/** The floor as a standalone spec, for output no filter of the user's speaks for. */
 export const GENERIC_FLOOR: FilterSpec = {
   name: "generic-floor",
   matchCommand: NEVER_RE,
@@ -347,15 +307,9 @@ export const ERROR_FLOOR: FilterSpec = {
  * or the floor alone when nothing matched.
  *
  * The merge only fills gaps — a spec that explicitly sets `stripAnsi: false`
- * keeps it. That matters because the floor applies to MATCHED specs too, which
- * is the half of this that fixes existing filters rather than new traffic: on
- * the recorded corpus, of 2,717 calls that resolved a spec, exactly one had its
- * output changed. `grep-rg`, `bun-test`, `find` and `tsc` all
- * matched and removed nothing.
- *
- * Only the two always-safe stages reach a matched spec. The rest are properties
- * of the OUTPUT and the call site rather than of the spec, so the caller decides
- * them and they apply to unmatched output alone:
+ * keeps it. Only the two always-safe stages reach a user's filter. The rest are
+ * properties of the OUTPUT and the call site rather than of the spec, so the
+ * caller decides them and they apply to unmatched output alone:
  *
  * - `groupMatches` — hoist the repeated `path:` prefix (lossless, and leaves
  *   what it cannot account for as printed).
@@ -404,14 +358,13 @@ function floorCut(): Pick<FilterSpec, "maxLines" | "cutAboveChars" | "headLines"
  * head/tail cap.
  *
  * A spec's cap is sized for its own command's output, and on such a chain it
- * cut the other programs' lines by that budget — `du -sh src; ls; python3 …;
- * sed -n 1,60p f` took `du`'s 30+30 (census 12-01). The floor's cut is the
- * one sized for output nobody attributed. The stages stay: a `source
- * .venv/bin/activate` or a `mkdir -p out` in front of `pytest` prints
+ * cut the other programs' lines by that budget (census 12-01). The floor's cut
+ * is the one sized for output nobody attributed. The stages stay: a `source
+ * .venv/bin/activate` or a `mkdir -p out` in front of the command prints
  * nothing they would misread.
  *
- * A spec with no cap of its own (`tsc`'s every error counts) gains none, and
- * with the floor's cap switched off the swap leaves no cap at all.
+ * A spec with no cap of its own gains none, and with the floor's cap switched
+ * off the swap leaves no cap at all.
  */
 export function withFloorCap(spec: FilterSpec): FilterSpec {
   if (spec.maxLines === undefined && spec.headLines === undefined && spec.tailLines === undefined) return spec;

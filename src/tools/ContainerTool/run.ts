@@ -5,9 +5,9 @@
 //  - A FAILURE is never budgeted, summarized or elided. It comes back as raw
 //    text with a one-line diagnosis prepended, mirroring GitTool's error
 //    branch. Summarizing is for successful, noisy output.
-//  - A successful noisy body is shaped through the EXISTING Bash container
-//    filter specs, and kept only when it actually reduced the body. No new
-//    filters are written here.
+//  - A successful body loses its progress the way a Bash result does
+//    (`outputFilter/Bash/progress.ts`), or goes through the user's own filter
+//    for the command, kept only when it actually reduced the body.
 //  - Nothing reads `process.cwd()`. The project root arrives from the caller,
 //    so a sub-agent running inside a worktree reports its own containers rather
 //    than the parent's.
@@ -34,6 +34,7 @@ import {
 import type { ContainerInfo } from 'src/containers/types.js'
 import { findFilterForCommand } from 'src/tools/shared/outputFilter/Bash/registry.js'
 import { applyPipeline } from 'src/tools/shared/outputFilter/Bash/pipeline.js'
+import { dropProgress } from 'src/tools/shared/outputFilter/Bash/progress.js'
 import {
   buildContainerCommand,
   type BuildCommandContext,
@@ -127,10 +128,9 @@ function humanBytes(bytes: number): string {
 }
 
 /**
- * Shape a successful body through the existing Bash container filters.
- *
- * Returns the original when no filter matches or the summary did not earn its
- * place — the ≤70% rule. Never applied to a failure.
+ * A successful body without its progress, or through the user's own filter for
+ * the command where that earns its place — the ≤70% rule. Never applied to a
+ * failure.
  */
 export function shapeOutput(
   commandString: string,
@@ -138,7 +138,7 @@ export function shapeOutput(
 ): { body: string; filtered?: { name: string; reductionPct: number } } {
   if (!raw.trim()) return { body: raw }
   const filter = findFilterForCommand(commandString)
-  if (!filter) return { body: raw }
+  if (!filter) return { body: dropProgress(raw, commandString) }
   try {
     const result = applyPipeline(filter, raw)
     if (result.body.length > raw.length * SUMMARY_MAX_RATIO) {

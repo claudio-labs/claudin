@@ -15,9 +15,6 @@ describe("structural (Phase 1)", () => {
     expect(applyBashFilterToStdout).toBeDefined();
   });
 
-  // A command intentionally with no filter — used to exercise the
-  // no-filter path of the planner / applier. Update if `whoami` ever
-  // gains a filter.
   const NO_FILTER_CMD = "whoami";
 
   test("findFilterForCommand returns null when command has no filter", () => {

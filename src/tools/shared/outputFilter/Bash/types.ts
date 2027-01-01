@@ -1,5 +1,8 @@
 import type { MatchOutputRule, ReplaceRule } from "src/tools/shared/outputFilter/types.js";
 
+/** A filter of the user's own (`userFilters.ts`), or the floor (`floor.ts`). What
+ * Claudin itself knows of a command is which of its lines are progress, and no
+ * more (`progress.ts`). */
 export interface FilterSpec {
   name: string;
   matchCommand: RegExp;

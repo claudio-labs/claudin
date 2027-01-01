@@ -29,8 +29,6 @@ import {
   withGenericFloor,
 } from "src/tools/shared/outputFilter/Bash/floor.js";
 import { ERROR_WINDOW_BEFORE } from "src/tools/shared/outputFilter/Bash/cutShape.js";
-import { builtInFilters } from "src/tools/shared/outputFilter/Bash/filters/index.js";
-import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
 import { MIXED_READS_2026_10_09, PURE_READS_2026_10_09 } from "src/tools/shared/outputFilter/Bash/__fixtures__/reads20261009.js";
 
@@ -107,16 +105,6 @@ describe("withGenericFloor", () => {
     expect(GENERIC_FLOOR.matchOutput).toBeUndefined();
   });
 
-  // The floor is applied directly by applyBashFilterToStdout. If the registry
-  // could ever resolve it by command it would shadow a real spec, and the
-  // marker would name a filter the user cannot configure.
-  test("the registry never resolves the floor", () => {
-    expect(builtInFilters).not.toContain(GENERIC_FLOOR);
-    for (const command of ["", " ", "generic-floor", "ls", "git status"]) {
-      expect(findFilterForCommand(command)).not.toBe(GENERIC_FLOOR);
-    }
-  });
-
   // ERROR_FLOOR is `collapseRuns` and nothing else, and until 2026-08-24 that
   // was a set of arguments with no number behind it. There is one now, from
   // `scripts/bench/tokens/measure-bash-error-floor.test.ts` over 491 recorded
@@ -152,19 +140,10 @@ describe("withGenericFloor", () => {
   // object it would inherit `stripAnsi` the moment one was added there.
   test("the error floor is not the generic floor", () => {
     expect(ERROR_FLOOR).not.toBe(GENERIC_FLOOR);
-    expect(builtInFilters).not.toContain(ERROR_FLOOR);
   });
 
-  test("every registered spec survives the merge with its name intact", () => {
-    for (const spec of builtInFilters) {
-      expect(withGenericFloor(spec).name).toBe(spec.name);
-    }
-  });
-
-  // The lossy stages reach unmatched output only. A spec that matched already
-  // encodes its author's decision about what to keep, and `jq` is the worked
-  // example: its 800-line pretty-printed JSON is ONE digit template, so a floor
-  // that folded it would return three lines and call that a saving.
+  // The lossy stages reach unmatched output only. A filter of the user's that
+  // matched already encodes its author's decision about what to keep.
   describe("the lossy stages never reach a matched spec", () => {
     for (const opts of [
       { groupMatches: true },
@@ -329,9 +308,9 @@ describe("isFloorCapEnabled", () => {
   // the floor's switched off, the trade leaves no cap rather than the spec's.
   test("with the cap off, a mixed chain's spec keeps its stages and no cap", () => {
     saveGlobalConfig((c) => ({ ...c, bashOutputFilterCapEnabled: false }));
-    const du = findFilterForCommand("du -h src");
-    const mixed = withFloorCap(du!);
-    expect(mixed.stripLinesMatching).toBe(du!.stripLinesMatching);
+    const du = { name: "du", matchCommand: /^du\b/, stripLinesMatching: [/node_modules/], maxLines: 60, headLines: 30, tailLines: 30 };
+    const mixed = withFloorCap(du);
+    expect(mixed.stripLinesMatching).toBe(du.stripLinesMatching);
     expect(mixed.maxLines).toBeUndefined();
     expect(mixed.headLines).toBeUndefined();
     expect(mixed.tailLines).toBeUndefined();

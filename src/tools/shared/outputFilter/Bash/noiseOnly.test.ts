@@ -5,14 +5,12 @@
 // strip or a rewrite a built-in filter kept for its command; the comparison
 // with rtk and two audits found them. A `control` holds on main and must keep
 // holding.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { describe, expect, test } from "bun:test";
 import { join } from "path";
 
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
 import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
-import { clearUserFiltersCache } from "src/tools/shared/outputFilter/Bash/userFilters.js";
 
 const SAMPLES = join(import.meta.dir, "__fixtures__", "samples");
 const sample = (name: string): Promise<string> => Bun.file(join(SAMPLES, `${name}.txt`)).text();
@@ -171,31 +169,11 @@ describe("controls", () => {
   });
 
   describe("a filter of the user's own keeps every power it has", () => {
-    const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR;
-    let configDir = "";
-
-    beforeAll(() => {
-      configDir = mkdtempSync(join(tmpdir(), "noise-only-"));
-      writeFileSync(
-        join(configDir, "bash-filters.json"),
-        JSON.stringify({
-          filters: [
-            { name: "deploy", matchCommand: "^deploy\\b", stripLinesMatching: ["^step "], maxLines: 20, headLines: 5, tailLines: 5 },
-            { name: "check", matchCommand: "^check\\b", matchOutput: [{ pattern: "all good", message: "check: ok" }] },
-            { name: "quiet", matchCommand: "^quiet\\b", stripLinesMatching: ["."], onEmpty: "quiet: nothing to report" },
-          ],
-        }),
-      );
-      process.env.CLAUDIN_CONFIG_DIR = configDir;
-      clearUserFiltersCache();
-    });
-
-    afterAll(() => {
-      if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR;
-      else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir;
-      clearUserFiltersCache();
-      rmSync(configDir, { recursive: true, force: true });
-    });
+    useUserFilters([
+      { name: "deploy", matchCommand: "^deploy\\b", stripLinesMatching: ["^step "], maxLines: 20, headLines: 5, tailLines: 5 },
+      { name: "check", matchCommand: "^check\\b", matchOutput: [{ pattern: "all good", message: "check: ok" }] },
+      { name: "quiet", matchCommand: "^quiet\\b", stripLinesMatching: ["."], onEmpty: "quiet: nothing to report" },
+    ]);
 
     test("it strips and cuts, and its tag says how much", () => {
       const shown = received("deploy prod", lines(200, (i) => (i % 2 ? `step ${i}` : `host ${i} is up`)));

@@ -1,31 +1,21 @@
 // The Bash output filter findings of the 2026-12-25..31 census, through the
 // filter's public entry points. A `census 12-31` test states what the fix must
 // produce and is red on main; a `control` holds today and must keep holding.
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { applyBashFilterToStdout, overBudgetFileRead, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
 
-const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR;
 const priorOneCut = process.env.CLAUDIN_BASH_ONE_CUT;
-let configDir = "";
 
-beforeAll(() => {
-  configDir = mkdtempSync(join(tmpdir(), "census1231-filter-"));
-  process.env.CLAUDIN_CONFIG_DIR = configDir;
-});
 beforeEach(() => {
   delete process.env.CLAUDIN_BASH_ONE_CUT;
 });
 afterAll(() => {
-  if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR;
-  else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir;
   if (priorOneCut === undefined) delete process.env.CLAUDIN_BASH_ONE_CUT;
   else process.env.CLAUDIN_BASH_ONE_CUT = priorOneCut;
-  rmSync(configDir, { recursive: true, force: true });
 });
+useUserFilters();
 
 const run = (command: string, raw: string): string =>
   applyBashFilterToStdout(raw, false, planBashFilter(command));
@@ -79,7 +69,7 @@ describe("a result is cut by its size, not by its lines", () => {
     expect(out).toContain(rows[296]!);
   });
 
-  test("control: du alone keeps the cut of its own spec", () => {
+  test("control: du alone keeps the cut of its own filter", () => {
     const du = `${Array.from({ length: 200 }, (_, i) => `${i + 1}K\tsrc/dir${i}`).join("\n")}\n`;
     expect(run("du -h src", du)).toContain("lines omitted");
   });

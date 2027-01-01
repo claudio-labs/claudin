@@ -60,17 +60,10 @@ describe('filterBashTaskOutput', () => {
     expect(filterBashTaskOutput('', 'some-unregistered-cmd', 0)).toBe('')
   })
 
-  test('a matched spec still applies — the chain lands here too', () => {
-    // `cd X && CMD` resolves to CMD's spec; a backgrounded run of that shape
-    // reaches the model through this function alone.
-    const lsOutput = [
-      'total 8',
-      'drwxr-xr-x 2 user group 4096 Aug 24 10:00 .',
-      'drwxr-xr-x 9 user group 4096 Aug 24 10:00 ..',
-      '-rw-r--r-- 1 user group    0 Aug 24 10:00 a.txt',
-    ].join('\n')
-    const filtered = filterBashTaskOutput(lsOutput, 'cd /tmp && ls -la', 0)
-    expect(filtered).toStartWith('<bash-output-filtered')
-    expect(filtered).toContain('a.txt')
+  test('progress goes here too, on a chain as well', () => {
+    // A backgrounded run of `cd X && CMD` reaches the model through this
+    // function alone.
+    const printed = 'added 66 packages in 915ms\n\n24 packages are looking for funding\n  run `npm fund` for details\n'
+    expect(filterBashTaskOutput(printed, 'cd /tmp && npm install', 0)).toBe('added 66 packages in 915ms\n')
   })
 })

@@ -1,6 +1,5 @@
 import { SEMANTIC_NEUTRAL_COMMANDS } from "src/platform/bash/segments.js";
 import { isStatusGlue, wordsOf } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
-import { builtInFilters } from "src/tools/shared/outputFilter/Bash/filters/index.js";
 import { withFloorCap } from "src/tools/shared/outputFilter/Bash/floor.js";
 import {
   consumeExecutionPrefix,
@@ -20,26 +19,19 @@ export function canonicalizeForMatching(command: string): string {
 }
 
 function findAtomicFilter(canon: string): FilterSpec | null {
-  const userFilters = loadUserFilters();
-  for (const filter of builtInFilters) {
-    if (matchesAtomicCommand(filter, canon)) return filter;
-  }
-  for (const filter of userFilters) {
-    if (matchesAtomicCommand(filter, canon)) return filter;
-  }
-  return null;
+  return loadUserFilters().find((filter) => matchesAtomicCommand(filter, canon)) ?? null;
 }
 
 const WHITESPACE_RE = /\s+/;
 
 /**
- * A segment that prints nothing beside the spec's command but a line of state:
+ * A segment that prints nothing beside another's output but a line of state:
  * `cd`, `pwd`, a `test`, a bare assignment (which canonicalizes to nothing),
  * `echo`, `printf`, `true`, and the git state a model checks beside the real
  * work (`git status --porcelain`, `git branch --show-current`). The status half
  * is `isStatusGlue`, which the read lane reads too.
  */
-function isGlueSegment(segCanon: string): boolean {
+export function isGlueSegment(segCanon: string): boolean {
   if (segCanon === "") return true;
   const head = segCanon.split(WHITESPACE_RE, 1)[0] ?? "";
   if (head === "cd" || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;
@@ -48,7 +40,7 @@ function isGlueSegment(segCanon: string): boolean {
 }
 
 /**
- * Returns the first matching filter (built-ins before user filters), or null if none match.
+ * The user's filter for `command` (`userFilters.ts`), the first that matches, or null.
  *
  * For chained commands (`a && b`, `a; b`, `a || b`) we attempt a safe top-level split:
  * if every segment that a spec speaks for resolves to the *same* filter, we apply that

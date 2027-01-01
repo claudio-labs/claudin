@@ -23,6 +23,7 @@ import {
 import { groupMatchLines, printsMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 import { modelDirectedRead, type ReadKind } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
+import { dropProgress } from "src/tools/shared/outputFilter/Bash/progress.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import type { FilterPlan } from "src/tools/shared/outputFilter/Bash/types.js";
 
@@ -136,14 +137,9 @@ export function overBudgetFileRead(
  * and `isOneCutEnabled` in `floor.ts`. The digit collapse is not offered here
  * at all — see the floor's header for why.
  *
- * The third condition — a spec matched, so its author already decided what to
- * keep — is deliberately NOT repeated here. `withGenericFloor` returns early for
- * a non-null spec and never reads these options, so a copy of that check in this
- * function would be unreachable, and an unreachable check is a comment that can
- * go stale without anything failing. It did: an earlier version of this one
- * claimed to be what protects `jq`'s 800-line pretty-printed JSON from the digit
- * collapse, and the audit found that `isCappableBody` is what actually protects
- * it. The spec fence lives in one place and `floor.test.ts` pins it.
+ * The third condition — a filter of the user's matched, and it already says what
+ * to keep — is NOT repeated here: `withGenericFloor` returns early for one and
+ * never reads these options.
  *
  * The cap alone carries a kill-switch, being the only one that can delete the
  * line that mattered.
@@ -167,7 +163,7 @@ function floorOptionsFor(
 // Public API
 // ---------------------------------------------------------------------------
 
-/** What the command alone says about its output: the filter it resolves to, and whether it chains.
+/** What the command alone says about its output: the user's filter for it, and whether it chains.
  *
  * `callerBudgets` (default false) is for a caller that budgets the result itself
  * and needs the filter to stop at noise removal — see `FilterPlan`. */
@@ -187,10 +183,9 @@ export function planBashFilter(command: string, opts?: { callerBudgets?: boolean
 
 /** Applies the filter pipeline to raw stdout and wraps the result with markers. Returns raw stdout unchanged on empty output, already-wrapped input, or when the pipeline applied nothing. Fail-open: any exception returns `rawStdout`.
  *
- * The pipeline runs even when NO spec matched: `withGenericFloor` supplies the
- * stages that do not depend on knowing the command (see `floor.ts`), which is
- * what reaches the piped and chained shapes `registry.ts` bypasses — 65% of the
- * recorded output. */
+ * The pipeline runs with or without a filter of the user's: `withGenericFloor`
+ * supplies the stages that do not depend on knowing the command (`floor.ts`),
+ * which is what reaches a pipe or a chain — 93% of the recorded output. */
 export function applyBashFilterToStdout(rawStdout: string, isError: boolean, plan: FilterPlan): string {
   return safeApply(
     "applyBashFilterToStdout",
@@ -203,8 +198,8 @@ export function applyBashFilterToStdout(rawStdout: string, isError: boolean, pla
       //
       // But it is worth filtering: failing builds and test runs are 2.2% of
       // recorded Bash characters and they are the output most likely to repeat
-      // a line hundreds of times. What runs is ERROR_FLOOR — not the matched
-      // spec, and not even the ordinary floor; see its doc comment for why
+      // a line hundreds of times. What runs is ERROR_FLOOR — not the user's
+      // filter, and not even the ordinary floor; see its doc comment for why
       // colour survives here and nothing lossier does.
       if (isError) return applyPipeline(ERROR_FLOOR, rawStdout).body;
       // Already wrapped — don't double-wrap
@@ -213,10 +208,10 @@ export function applyBashFilterToStdout(rawStdout: string, isError: boolean, pla
       }
       // A read the lane leaves whole goes back as the command printed it. No
       // floor stage may touch it — not only the cap: `collapseRuns` folds a
-      // run of blank lines and repeats an identical line as `line (×N)`, a
-      // spec's digit collapse folds five data rows into one, `stripAnsi` edits bytes —
-      // and a file shown one byte off is a file the model edits from a copy
-      // that is not the file, and one the read credit cannot find.
+      // run of blank lines and repeats an identical line as `line (×N)`,
+      // `stripAnsi` edits bytes — and a file shown one byte off is a file the
+      // model edits from a copy that is not the file, and one the read credit
+      // cannot find.
       //
       // Matches alone are no file's text, and grouping them loses no line.
       const read = uncutRead(rawStdout, plan);
@@ -226,7 +221,9 @@ export function applyBashFilterToStdout(rawStdout: string, isError: boolean, pla
       // Ahead of the pipeline rather than a stage of it: from here on the
       // output is what is left, for the cut, for the marker's line counts and
       // for the size the marker is weighed against.
-      const stdout = dropNoise(rawStdout);
+      const printed = dropNoise(rawStdout);
+      // The user's filter for a command says all there is to say about it.
+      const stdout = plan.filter ? printed : dropProgress(printed, plan.command);
       const result = applyPipeline(withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)), stdout, {
         allowShortCircuit: !plan.isCompound,
       });

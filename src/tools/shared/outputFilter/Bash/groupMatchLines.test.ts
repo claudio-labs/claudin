@@ -256,7 +256,6 @@ describe("grouping and the reads that come back whole", () => {
   const run = (command: string, stdout: string): string =>
     applyBashFilterToStdout(stdout, false, planBashFilter(command));
 
-  // The bound is what brings a search here: one with no pipe is the `grep-rg` spec's.
   test("a search of named files is grouped, with every line of it", () => {
     const out = run("cd sub && grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; echo done", `${HITS}done\n`);
     expect(out).toStartWith("<bash-output-read>--- src/tools/file0.ts ---\n1:match 0\n");

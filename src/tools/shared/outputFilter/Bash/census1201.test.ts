@@ -7,36 +7,25 @@
 //
 // The plan's two rules for this area: the filter never hands back less than
 // the model asked for, nor more bytes than the model's own command would print.
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
 import { isModelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 
-// The developer's own `~/.claudin` may hold user filters; none of these cases
-// is about them. The one-cut switch is read per call: pin its default.
-const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR;
+// The one-cut switch is read per call: pin its default.
 const priorOneCut = process.env.CLAUDIN_BASH_ONE_CUT;
-let configDir = "";
 
-beforeAll(() => {
-  configDir = mkdtempSync(join(tmpdir(), "census1201-filter-"));
-  process.env.CLAUDIN_CONFIG_DIR = configDir;
-});
 beforeEach(() => {
   delete process.env.CLAUDIN_BASH_ONE_CUT;
 });
 afterAll(() => {
-  if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR;
-  else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir;
   if (priorOneCut === undefined) delete process.env.CLAUDIN_BASH_ONE_CUT;
   else process.env.CLAUDIN_BASH_ONE_CUT = priorOneCut;
-  rmSync(configDir, { recursive: true, force: true });
 });
+useUserFilters();
 
 const run = (command: string, raw: string) => applyBashFilterToStdout(raw, false, planBashFilter(command));
 
@@ -46,10 +35,6 @@ const prose = (n: number, tag = "row") =>
     { length: n },
     (_, i) => `${tag} ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} value`,
   ).join("\n") + "\n";
-
-/** What `| tail -n` prints: the model's own baseline for a stripped reducer. */
-const tailLines = (raw: string, n: number) =>
-  raw.replace(/\n$/, "").split("\n").slice(-n).join("\n") + "\n";
 
 const linesOf = (raw: string) => raw.split("\n").filter(line => line !== "");
 
@@ -108,8 +93,8 @@ describe("F2 the read lane refuses a plain read over one extra segment", () => {
   });
 });
 
-describe("F3 one segment's spec cap applies to the whole chain", () => {
-  // agent-a33cd89f#6062, 2026-11-29: cut by the du spec's 30+30.
+describe("F3 one segment's filter cap applies to the whole chain", () => {
+  // agent-a33cd89f#6062, 2026-11-29: cut by the 30+30 of du's filter.
   const cmd = `du -sh src 2>/dev/null; ls; python3 -c "import json;d=json.load(open('scripts/migrations/probes/census1126.json'));print(d.keys(), len(d['probes']))"; sed -n 1,60p scripts/migrations/break-probe.ts`;
   const raw =
     "18M\tsrc\n" +

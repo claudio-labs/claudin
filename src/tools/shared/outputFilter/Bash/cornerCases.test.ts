@@ -8,6 +8,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
 import {
   applyPipeline,
@@ -20,6 +21,8 @@ import {
   canonicalizeForMatching,
   findFilterForCommand,
 } from "src/tools/shared/outputFilter/Bash/registry.js";
+
+useUserFilters();
 
 const filterName = (cmd: string): string | null =>
   findFilterForCommand(cmd)?.name ?? null;
@@ -680,7 +683,7 @@ describe("review-round-2: end-to-end plan invariants", () => {
 
   test("quoted control-flow keyword in chain — does not bail on false positive", () => {
     // `echo "; then ls"` is a single command. Chained with `pwd`, neither
-    // has a built-in filter so the chain resolves to null — but crucially it
+    // has a filter so the chain resolves to null — but crucially it
     // is null because of "no filter", not because of CONTROL_FLOW false bail.
     const segs = splitTopLevelSegments('echo "; then ls" && pwd');
     expect(segs).toEqual(['echo "; then ls"', "pwd"]);

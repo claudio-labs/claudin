@@ -49,15 +49,8 @@ function makeResult(overrides: Partial<ExecResult> = {}): ExecResult {
   }
 }
 
-/** Sample output that matches the ls-la filter (registered in Phase 6.1.2). */
-const LS_LA_SAMPLE = [
-  'total 64',
-  'drwxr-xr-x  2 root root 4096 Jan  1 00:00 .',
-  'drwxr-xr-x 19 root root 4096 Jan  1 00:00 ..',
-  '-rw-r--r--  1 root root  220 Jan  1 00:00 .bash_logout',
-  '-rw-r--r--  1 root root 3526 Jan  1 00:00 .bashrc',
-  '-rw-r--r--  1 root root  807 Jan  1 00:00 .profile',
-].join('\n') + '\n'
+/** What `npm install` prints, two lines of it progress (`progress.ts`). */
+const INSTALL = 'added 66 packages in 915ms\n\n24 packages are looking for funding\n  run `npm fund` for details\n\nfound 0 vulnerabilities\n'
 
 // ---------------------------------------------------------------------------
 // State management helpers
@@ -96,43 +89,33 @@ describe('bash output filter — config guard', () => {
   test('flag explicitly false → passthrough, no markers', () => {
     disableFilter()
 
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    applyBashOutputFilter(result, 'npm install')
 
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
+    expect(result.stdout).toBe(INSTALL)
     expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 
-  test('config enabled + ls -la → stdout wrapped with filter markers', () => {
+  test('config enabled → progress goes, the result stays', () => {
     enableFilter()
 
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    applyBashOutputFilter(result, 'npm install')
 
-    expect(result.stdout).toContain('<bash-output-filtered')
-    expect(result.stdout).toContain('reduction=')
-    // Closing tag present (well-formed XML)
-    expect(result.stdout).toContain('</bash-output-filtered>')
+    expect(result.stdout).not.toContain('looking for funding')
+    expect(result.stdout).toContain('found 0 vulnerabilities')
   })
 
   // Kill switch tested via shouldFilterOutput (pure function) in Suite 3.
 
   test('net reduction is recorded in the tokens-saved counter', () => {
-    // git-log filter caps at maxLines: 50, so a 1000-line log nets a real
-    // reduction past the marker overhead. Guards the recordBytesSaved wire in
-    // applyBashOutputFilter — remove it and this fails.
+    // Guards the recordBytesSaved wire in applyBashOutputFilter — remove it
+    // and this fails.
     enableFilter()
     resetBytesSaved()
 
-    const bigLog =
-      Array.from(
-        { length: 1000 },
-        (_, i) => `commit ${i} some message line here padding padding`,
-      ).join('\n') + '\n'
-    const result = makeResult({ stdout: bigLog })
-    applyBashOutputFilter(result, 'git log')
+    applyBashOutputFilter(makeResult({ stdout: INSTALL }), 'npm install')
 
-    expect(result.stdout).toContain('<bash-output-filtered')
     expect(getBytesSaved()).toBeGreaterThan(0)
   })
 })
@@ -146,35 +129,21 @@ describe('bash output filter — guard conditions', () => {
     enableFilter()
 
     const result = makeResult({
-      stdout: LS_LA_SAMPLE,
+      stdout: INSTALL,
       backgroundTaskId: 'bg-task-123',
     })
-    applyBashOutputFilter(result, 'ls -la')
+    applyBashOutputFilter(result, 'npm install')
 
     // backgroundTaskId guard → passthrough
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
+    expect(result.stdout).toBe(INSTALL)
     expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 
-  test('ls -la + empty stdout → returns empty string, no marker (pipeline short-circuits at line 61 of index.ts)', () => {
-    // applyBashFilterToStdout: `if (rawStdout === "") return ""` — empty output
-    // is always a passthrough regardless of which filter matched the command.
+  test('empty stdout → returns empty string, no marker', () => {
     enableFilter()
 
     const result = makeResult({ stdout: '' })
-    applyBashOutputFilter(result, 'ls -la')
-
-    expect(result.stdout).toBe('')
-    expect(result.stdout).not.toContain('<bash-output-filtered')
-  })
-
-  test('command with no registered filter + empty stdout → passthrough, no crash', () => {
-    // Separate axis from above: no filter matched AND stdout is empty.
-    // Guard: !plan.filter && !plan.rewrite → return rawStdout (which is '').
-    enableFilter()
-
-    const result = makeResult({ stdout: '' })
-    applyBashOutputFilter(result, 'date')
+    applyBashOutputFilter(result, 'npm install')
 
     expect(result.stdout).toBe('')
     expect(result.stdout).not.toContain('<bash-output-filtered')
@@ -183,25 +152,20 @@ describe('bash output filter — guard conditions', () => {
   test('semantic error verdict (even with exit code 0) skips the pipeline', () => {
     // call() folds interpretCommandResult.isError into the filter's isError —
     // semantically-failed output must reach the model untouched.
-    const result = makeResult({ stdout: LS_LA_SAMPLE, code: 0 })
-    applyBashOutputFilter(result, 'ls -la', undefined, true)
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
+    const result = makeResult({ stdout: INSTALL, code: 0 })
+    applyBashOutputFilter(result, 'npm install', undefined, true)
+    expect(result.stdout).toBe(INSTALL)
     expect(result.stdout).not.toContain('<bash-output-filtered')
   })
 
-  test('command with non-zero exit code → no filter marker (isError path in applyBashFilterToStdout)', () => {
-    // applyBashFilterToStdout skips the pipeline on errors and does not add
-    // a filter marker. With rewrite=null this is a pure passthrough.
+  test('command with non-zero exit code → as printed, its progress too', () => {
     enableFilter()
 
-    const stderr = 'ls: cannot access \'/nonexistent\': No such file or directory\n'
-    const result = makeResult({ stdout: stderr, code: 2 })
-    applyBashOutputFilter(result, 'ls -la /nonexistent')
+    const printed = `${INSTALL}npm error code E404\n`
+    const result = makeResult({ stdout: printed, code: 1 })
+    applyBashOutputFilter(result, 'npm install')
 
-    // Error path: pipeline is skipped, no filter marker
-    expect(result.stdout).not.toContain('filter="ls-la"')
-    // Original error message preserved
-    expect(result.stdout).toContain('No such file or directory')
+    expect(result.stdout).toBe(printed)
   })
 
   test('command with no matching filter → passthrough, no marker', () => {
@@ -211,7 +175,6 @@ describe('bash output filter — guard conditions', () => {
     const result = makeResult({ stdout: output })
     applyBashOutputFilter(result, 'date')
 
-    // date has no registered filter → filter=null + rewrite=null → passthrough
     expect(result.stdout).toBe(output)
     expect(result.stdout).not.toContain('<bash-output-filtered')
   })
@@ -258,15 +221,12 @@ describe('bash output filter — regression (filter off)', () => {
   // Filter is now default-on; explicitly disable for these passthrough tests.
   beforeEach(() => disableFilter())
 
-  test('ls -la with config off → raw output preserved exactly, no markers', () => {
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    applyBashOutputFilter(result, 'ls -la')
+  test('npm install with config off → raw output preserved exactly, no markers', () => {
+    const result = makeResult({ stdout: INSTALL })
+    applyBashOutputFilter(result, 'npm install')
 
-    expect(result.stdout).toBe(LS_LA_SAMPLE)
+    expect(result.stdout).toBe(INSTALL)
     expect(result.stdout).not.toContain('<bash-output-filtered')
-    // Spot-check raw content is intact
-    expect(result.stdout).toContain('total 64')
-    expect(result.stdout).toContain('drwxr-xr-x')
   })
 
   test('echo output with config off → output unchanged', () => {
@@ -284,58 +244,23 @@ describe('bash output filter — regression (filter off)', () => {
 // ---------------------------------------------------------------------------
 
 describe('bash output filter — integration smoke', () => {
-  test('ps aux output with filter enabled → wrapped with markers, not empty', () => {
-    enableFilter()
-
-    // A realistic listing, not four rows. The marker is only emitted when it
-    // costs less than the filter saved, and `ps-aux` saves by stripping kthread
-    // rows and capping at 50 lines — so the fixture needs enough of both for the
-    // wrapper to pay for itself, or this asserts on the suppression path.
-    const psOutput =
-      [
-        'USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND',
-        'root           1  0.0  0.0 168928 11452 ?        Ss   00:00   0:01 /sbin/init',
-        'user        1234  0.1  0.5 123456  5678 pts/0    S+   00:01   0:00 bash',
-        ...Array.from(
-          { length: 20 },
-          (_, i) =>
-            `root      ${100 + i}  0.0  0.0      0     0 ?        S    00:00   0:00 [kworker/${i}:0H-events]`,
-        ),
-        ...Array.from(
-          { length: 60 },
-          (_, i) =>
-            `user   ${2000 + i}  0.0  0.3 987654  4321 ?        Sl   00:0${i % 10}   0:00 /usr/lib/some/long/path/worker-${i} --flag`,
-        ),
-      ].join('\n') + '\n'
-
-    const result = makeResult({ stdout: psOutput })
-    applyBashOutputFilter(result, 'ps aux')
-
-    expect(result.stdout).toContain('<bash-output-filtered')
-    expect(result.stdout).toContain('</bash-output-filtered>')
-    // Should not be empty inside the marker
-    const lines = result.stdout.split('\n').filter(Boolean)
-    expect(lines.length).toBeGreaterThan(1)
-  })
-
   test('applyBashOutputFilter returns the same result object (mutates in place)', () => {
     enableFilter()
 
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    const returned = applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    const returned = applyBashOutputFilter(result, 'npm install')
 
     // Must return the same reference (not a copy)
     expect(returned).toBe(result)
   })
 
-  test('python3 --version (no registered filter) with filter enabled → passthrough, no crash', () => {
+  test('python3 --version with filter enabled → passthrough, no crash', () => {
     enableFilter()
 
     const output = 'Python 3.11.0\n'
     const result = makeResult({ stdout: output })
     applyBashOutputFilter(result, 'python3 --version')
 
-    // No filter registered for python3 → pure passthrough
     expect(result.stdout).toBe(output)
     expect(result.stdout).not.toContain('<bash-output-filtered')
   })
@@ -363,7 +288,7 @@ describe('bash output filter — the double-processing guard', () => {
     ].join('\n') + '\n'
 
     const result = makeResult({ stdout: preFiltered })
-    applyBashOutputFilter(result, 'ls -la')
+    applyBashOutputFilter(result, 'npm install')
 
     // Must NOT contain a nested <bash-output-filtered inside the outer one
     const markerCount = (result.stdout.match(/<bash-output-filtered/g) ?? []).length
@@ -381,7 +306,7 @@ describe('bash output filter — the double-processing guard', () => {
     const bigLsOutput = ['total 300', ...lines].join('\n') + '\n'
 
     const result = makeResult({ stdout: bigLsOutput })
-    applyBashOutputFilter(result, 'ls -la')
+    applyBashOutputFilter(result, 'npm install')
 
     // Filter should have applied (markers present)
     expect(result.stdout).toContain('<bash-output-filtered')
@@ -401,7 +326,7 @@ describe('bash output filter — the double-processing guard', () => {
     const raw = ['total 50', ...lines].join('\n') + '\n'
 
     const result = makeResult({ stdout: raw })
-    applyBashOutputFilter(result, 'ls -la')
+    applyBashOutputFilter(result, 'npm install')
 
     // No filtering applied — downstream sees the original content
     expect(result.stdout).toBe(raw)
@@ -431,8 +356,8 @@ describe('bash output filter — catch path (fail-open)', () => {
     enableFilter()
 
     const originalStderr = 'some error on stderr\n'
-    const result = makeResult({ stdout: LS_LA_SAMPLE, stderr: originalStderr })
-    applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL, stderr: originalStderr })
+    applyBashOutputFilter(result, 'npm install')
 
     // filter only touches stdout — stderr must be preserved exactly
     expect(result.stderr).toBe(originalStderr)
@@ -443,19 +368,19 @@ describe('bash output filter — catch path (fail-open)', () => {
     // applied, catch) returns the original result object, never a copy.
     enableFilter()
 
-    const result = makeResult({ stdout: LS_LA_SAMPLE })
-    const returned = applyBashOutputFilter(result, 'ls -la')
+    const result = makeResult({ stdout: INSTALL })
+    const returned = applyBashOutputFilter(result, 'npm install')
     expect(returned).toBe(result)
 
     // Also verify for the guard passthrough path (backgroundTaskId set)
-    const result2 = makeResult({ stdout: LS_LA_SAMPLE, backgroundTaskId: 'bg-1' })
-    const returned2 = applyBashOutputFilter(result2, 'ls -la')
+    const result2 = makeResult({ stdout: INSTALL, backgroundTaskId: 'bg-1' })
+    const returned2 = applyBashOutputFilter(result2, 'npm install')
     expect(returned2).toBe(result2)
 
     // And for the config-off path (no filter applied)
     disableFilter()
-    const result3 = makeResult({ stdout: LS_LA_SAMPLE })
-    const returned3 = applyBashOutputFilter(result3, 'ls -la')
+    const result3 = makeResult({ stdout: INSTALL })
+    const returned3 = applyBashOutputFilter(result3, 'npm install')
     expect(returned3).toBe(result3)
   })
 })

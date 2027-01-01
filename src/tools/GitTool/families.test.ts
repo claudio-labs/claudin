@@ -368,7 +368,7 @@ describe('fetch / pull / push against a local bare origin', () => {
     const ran = await runIn(path, ['git pull'])
 
     expect(ran.codes).toEqual([0])
-    expect(ran.text).toContain('already up to date')
+    expect(ran.text).toContain('Already up to date.')
   })
 
   test('a pull refused over a dirty tree comes back with the way forward', async () => {
