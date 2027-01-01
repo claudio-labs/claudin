@@ -132,7 +132,16 @@ describe('advise mode: each lane names its tool and the call to make', () => {
   test('a sleep poll → WaitFor, on by default here', () => {
     const r = advise(POLL)
     expect(r?.suggests).toBe('WaitFor')
-    expect(r?.message).toContain('WaitFor({"setup":"tmux send-keys -t s Enter"')
+    expect(r?.message).toContain('WaitFor')
+  })
+
+  // The poll has run, and the tool list has WaitFor's call: with the command
+  // in it again a note took some 420 tokens, 265 times in 12-07..01-01.
+  test('the WaitFor note is one line and leaves the command out', () => {
+    const message = advise(POLL)?.message ?? ''
+    expect(message).not.toContain('tmux')
+    expect(message).not.toContain('\n')
+    expect(message.length).toBeLessThan(120)
   })
 
   test('CLAUDIN_DISABLE_WAITFOR_REDIRECT=1 switches the sleep-poll lane off', () => {

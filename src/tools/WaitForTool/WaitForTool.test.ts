@@ -10,7 +10,6 @@ import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
 import { maxTimeoutS } from 'src/tools/WaitForTool/limits.js'
 import {
   detectSleepPoll,
-  renderWaitForAdvice,
   renderWaitForRedirect,
   resetWaitForRedirectMemoForTesting,
   shouldRedirectSleepPoll,
@@ -597,13 +596,12 @@ describe('sleep-poll redirect', () => {
     expect(text).toContain('Re-send this exact command')
   })
 
-  test('the call the redirect and the advice hand back validates, under the cap', () => {
+  test('the call the redirect hands back validates, under the cap', () => {
     const callOf = (text: string) => JSON.parse(/WaitFor\((\{.*\})\)/.exec(text)![1]!)
     for (const poll of [{ secs: 8, setup: '', command: 'cat /tmp/out' }, { secs: 900, setup: 'make', command: 'tail -3 log' }]) {
-      for (const text of [renderWaitForRedirect(poll), renderWaitForAdvice(poll)]) {
-        const parsed = WaitForTool.inputSchema.safeParse(callOf(text))
-        expect([text, parsed.success]).toEqual([text, true])
-      }
+      const text = renderWaitForRedirect(poll)
+      const parsed = WaitForTool.inputSchema.safeParse(callOf(text))
+      expect([text, parsed.success]).toEqual([text, true])
     }
   })
 })

@@ -20,7 +20,7 @@ function descriptionOf(field: string): string {
 
 // The parameter texts say only what the tool description does not (see the
 // note above fullInputSchema): the unit, the maximum, the rule for
-// `description` with two examples, and that Read opens a background run's output.
+// `description` with two examples, and how a background run's output arrives.
 describe('Bash input schema — the texts that ship', () => {
   afterEach(() => _setToolPromptFamilyForTesting(null))
 
@@ -44,10 +44,12 @@ describe('Bash input schema — the texts that ship', () => {
     }
   })
 
-  test('`timeout` keeps the unit and the maximum; `run_in_background` keeps that Read opens the output', () => {
+  test('`timeout` keeps the unit and the maximum; `run_in_background` says how the output arrives', () => {
     expect(descriptionOf('timeout')).toBe(`Timeout in ms (max ${getMaxTimeoutMs()})`)
     if (!isBackgroundTasksDisabled) {
-      expect(descriptionOf('run_in_background')).toBe('Run it in the background; Read its output file later.')
+      expect(descriptionOf('run_in_background')).toBe(
+        'Run it in the background: the notice of its end brings a short output, or names the file to Read. No need to redirect it to a log.',
+      )
     }
   })
 
