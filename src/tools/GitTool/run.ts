@@ -406,8 +406,8 @@ export async function runGitBatch(
     // model asked for — a grep of a diff is no longer a diff the budget could
     // parse — so it comes back as printed, like `full: true`.
     const raw = parsed.ok && parsed.raw
-    // Tier B: keep the existing command-aware Bash filter, which already knows
-    // how to strip git noise. `callerBudgets`: everything below this line is GitTool budgeting the same
+    // Tier B: the Bash filter, for what git prints that says nothing.
+    // `callerBudgets`: everything below this line is GitTool budgeting the same
     // text — `budgetFilteredOutput` strips our marker and applies the diff/log
     // budget, and `applyGitDelta` elides against what a previous read produced.
     // The Bash filter's job here is noise removal only; a destructive cut would
