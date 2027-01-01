@@ -1,6 +1,6 @@
 # Bash Output Filter
 
-Everything a command prints goes into the model's context, and is paid for again on every turn after it. Much of it is there for a person watching a terminal: a line for each package, columns lined up, a link on every check that passed. Claudin takes that out before the model reads the result, and nothing else.
+Everything a command prints goes into the model's context, and is paid for again on every turn after it. Much of it is there for a person watching a terminal: a line for each package, columns lined up, a file named three times. Claudin takes that out before the model reads the result, and nothing else.
 
 **On by default. No configuration required.**
 
@@ -21,13 +21,13 @@ Claudin knows the lines some commands print while they work. Once the command ha
 | Commands | Lines that leave |
 |---|---|
 | `npm`, `pnpm`, `yarn`, `pip`, `uv`, `bundle`, `composer` | one for each package resolved or downloaded, requests for funding, notices of a new version of the tool |
-| `cargo`, `go`, `gradle`, `mvn`, `swift`, `xcodebuild`, `pio` | one for each dependency or file compiled, downloads, Gradle tasks already up to date, a Go test that starts |
+| `cargo`, `go`, `gradle`, `mvn`, `swift`, `xcodebuild`, `pio` | one for each dependency or file compiled, downloads, Gradle tasks already up to date |
 | `docker`, `podman`, `terraform`, `tofu` | layers transferred or cached, `Creating` ahead of `Created`, state refreshes |
-| `bun test`, `jest`, `vitest`, `mocha`, `playwright test`, `pytest`, `cargo test` | one for each test that passed, rows of dots |
+| `bun test`, `jest`, `vitest`, `mocha`, `playwright test`, `pytest`, `cargo test` | one for each test that passed, when it says how long it took; rows of dots |
 | `pre-commit`, `rubocop` | one for each hook that passed, the list of new cops |
 | `wget` | name lookups and the dots of the download |
 
-What was skipped or did not run stays, and so does the count at the end.
+What was skipped or did not run stays, and so does the count at the end. So does what a program itself prints: after `cargo run`, under `docker logs` or `docker run`, from `wget -O-`.
 
 **Before**
 ```
@@ -64,11 +64,11 @@ In a chain such as `cd app && npm ci && npx jest`, every step has to be in the t
 |---|---|
 | ` src/api/client.ts                \| 12 ++++++++----` | ` src/api/client.ts \| 12 +-` |
 | `   1a2b3c4..5e6f7a8  main       -> origin/main` | `   1a2b3c4..5e6f7a8 main` |
-| `lint  pass  41s  https://github.com/acme/app/actions/runs/1/job/2` | `lint  pass  41s` |
+| `lint  pass  41s  https://github.com/acme/app/actions/runs/12/job/34` | `lint  pass  41s  runs/12/job/34` |
 | `diff --git a/a.ts b/a.ts`, then `index …`, `--- a/a.ts` and `+++ b/a.ts` | `diff --git a/a.ts b/a.ts` |
 | `Updating files:  12% (2715/22627)`, redrawn up to 100% | its last draw |
 
-A check that failed keeps its link, and a file that was renamed or changed mode keeps its whole header.
+A check that did not pass keeps its whole link, and a file that was renamed or changed mode keeps its whole header.
 
 ### In any output
 
@@ -99,6 +99,8 @@ A pipe ends with the status of its last command, so `make test | tail -5` succee
 Exit code 2 from `make test`, behind the pipe.
 ```
 
+A command that ends in the background is told apart the same way: it failed, with exit code 2. A search that found nothing is no failure, and neither is a program cut off by a `head` that had enough. The line is about the last pipeline that ran, so after `make test | tail -5; echo $?` the number is still the one of `tail`.
+
 ## Turn it off
 
 In `/config`, **Bash output filter** turns all of it off, and **Bash output line cap** turns off only the cut. Or in `~/.claudin/config.json`:
@@ -114,6 +116,7 @@ Both take effect on the next command. For one session, as environment variables:
 
 | Variable | Effect |
 |---|---|
+| `CLAUDIN_DISABLE_BASH_OUTPUT_FILTER=1` | All of it is off. |
 | `CLAUDIN_DISABLE_BASH_FILTER_CAP=1` | Nothing is cut. |
 | `CLAUDIN_BASH_READ_LANE=0` | A long read is cut like any other output. |
 

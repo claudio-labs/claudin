@@ -73,7 +73,7 @@ describe("dropProgress", () => {
   });
 
   test("a label the command spells out is not progress", () => {
-    expect(dropProgress(`${GREEN}✓ all green\n`, "jest && echo '✓ all green'")).toBe(`${TOTAL}✓ all green\n`);
+    expect(dropProgress(`${GREEN}PASS all of it\n`, "jest && echo 'PASS all of it'")).toBe(`${TOTAL}PASS all of it\n`);
   });
 
   test("progress alone comes back as printed", () => {

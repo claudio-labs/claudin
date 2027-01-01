@@ -13,7 +13,7 @@ The model reads the output of the command it wrote, less what says nothing about
 - A `git diff` past 6,000 characters came back as a table of counts. In 25 days that happened 65 times, and the model asked for the diff again after 50 of them.
 - A failing run behind `| tail -5` read as a success. In the same 25 days a pipe hid 409 failures, and 134 of them had no sign in the text.
 
-On some thirty captures of real runs the old filters took 57% of the characters and the table takes 46%. The difference was answers.
+On 35 captures of real runs the old filters took 56% of the characters, answers included, and the table takes 46%.
 
 ## The way of a result
 
@@ -38,14 +38,14 @@ the command, as written
 | `floor.ts`, `cutShape.ts`, `pipeline.ts` | What is safe on output nobody has looked at, and where the cut falls. |
 | `registry.ts`, `userFilters.ts`, `markers.ts` | The filters of the user's own, and the tag their result comes in. |
 
-Three things around it belong to the Bash tool: `runShellCommand.tsx` saves the output that was cut, `commandSemantics.ts` (`hiddenPipeExit`) finds the failure a pipe hid, and `shellToolResultMappers.ts` says it.
+Three things around it belong to the Bash tool: `runShellCommand.tsx` saves the output that was cut, `commandSemantics.ts` (`hiddenPipeExit`) finds the failure a pipe hid, and `shellToolResultMappers.ts` says it. For a run that ended in the background `LocalShellTask.tsx` asks the same.
 
 ## Adding a row to the table
 
 A row is a command and the patterns of its progress lines. It has no way to do anything else, which is the point.
 
 1. Take a capture of a real run into `__fixtures__/samples/`.
-2. A line is progress when the end of the output says all that it did. These are not: an answer (what `rsync` sent), what was skipped or not run, a warning, where a build put its output.
+2. A line is progress when the end of the output says all that it did. These are not: an answer (what `rsync` sent), what was skipped or not run, a warning, where a build put its output, what a program prints once it runs (`cargo run`, `docker logs`).
 3. Add the capture to `reductionFloors.test.ts` with the lines that have to stay, and what looks most like progress but is not to `progress.test.ts`.
 4. `scripts/verify/regex-redos-scan.test.ts` times every pattern on a long line.
 

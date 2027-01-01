@@ -132,7 +132,7 @@ export function dropProgress(text: string, command: string): string {
   if (progress.length === 0) return text;
   const left = stripAnsi(text)
     .split("\n")
-    // A line the command spells out is a label: `bun test && echo '✓ done'`.
+    // A line the command spells out is a label: `jest && echo 'PASS all of it'`.
     .filter((line) => !progress.some((shape) => shape.test(line)) || command.includes(line.trim()))
     .join("\n");
   return left.trim() === "" ? text : left;
