@@ -68,32 +68,32 @@
     {
       "name": "noise: none is dropped",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "      const stdout = dropNoise(rawStdout);\n",
-      "replace": "      const stdout = rawStdout;\n"
+      "find": "dropNoise(plan.filter ? rawStdout : dropProgress(rawStdout, plan.command))",
+      "replace": "plan.filter ? rawStdout : dropProgress(rawStdout, plan.command)"
     },
     {
       "name": "noise: a failing command loses it too",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "applyPipeline(ERROR_FLOOR, rawStdout, {",
-      "replace": "applyPipeline(ERROR_FLOOR, dropNoise(rawStdout), {"
+      "find": "applyPipeline(ERROR_FLOOR, rawStdout)",
+      "replace": "applyPipeline(ERROR_FLOOR, dropNoise(rawStdout))"
     },
     {
       "name": "noise: a file the model reads loses it too",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "      if (read === \"files\") return wrapFileRead(rawStdout);\n",
-      "replace": "      if (read === \"files\") return wrapFileRead(dropNoise(rawStdout));\n"
+      "find": "      if (read === \"files\") return whole(rawStdout);\n",
+      "replace": "      if (read === \"files\") return whole(dropNoise(rawStdout));\n"
     },
     {
       "name": "group: a file that holds match lines is grouped",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "      if (read === \"files\") return wrapFileRead(rawStdout);\n",
-      "replace": "      if (read === \"files\") return wrapFileRead(groupMatchLines(rawStdout) ?? rawStdout);\n"
+      "find": "      if (read === \"files\") return whole(rawStdout);\n",
+      "replace": "      if (read === \"files\") return whole(groupMatchLines(rawStdout) ?? rawStdout);\n"
     },
     {
       "name": "group: matches that come back whole are not",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "      if (read === \"matches\") return wrapFileRead(groupMatchLines(rawStdout) ?? rawStdout);\n",
-      "replace": "      if (read === \"matches\") return wrapFileRead(rawStdout);\n"
+      "find": "      if (read === \"matches\") return whole(groupMatchLines(rawStdout) ?? rawStdout);\n",
+      "replace": "      if (read === \"matches\") return whole(rawStdout);\n"
     },
     {
       "name": "group: anything is taken for a path",
@@ -122,7 +122,7 @@
     {
       "name": "lane: a file printed beside a search is forgotten",
       "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
-      "find": "    if (shows !== \"glue\" && kind !== \"files\") kind = shows;\n",
+      "find": "    if (shows !== \"glue\" && (kind === null || KINDS.indexOf(shows) < KINDS.indexOf(kind))) kind = shows;\n",
       "replace": "    if (shows !== \"glue\") kind = shows;\n"
     },
     {
@@ -152,7 +152,7 @@
     {
       "name": "group: any command prints match lines",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "    groupMatches: printsMatchLines(plan.effectiveCommand),\n",
+      "find": "    groupMatches: printsMatchLines(plan.command),\n",
       "replace": "    groupMatches: true,\n"
     },
     {
@@ -200,8 +200,8 @@
     {
       "name": "cut: only a cut that spares nothing names them",
       "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "      out.push(omitMarker(run, keep));\n",
-      "replace": "      out.push(HEAD_TAIL_OMIT_MARKER.replace(\"N\", String(run.length)));\n"
+      "find": "      out.push(omitMarker(run, keep) +",
+      "replace": "      out.push(HEAD_TAIL_OMIT_MARKER.replace(\"N\", String(run.length)) +"
     },
     {
       "name": "cut: any number of files is named",

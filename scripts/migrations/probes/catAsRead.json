@@ -25,19 +25,14 @@
       "replace": "  return null;\n"
     },
     {
-      "name": "filter: a pure read passes through bare, without its tag",
-      "find": "      if (read === \"files\") return wrapFileRead(rawStdout);\n",
-      "replace": "      if (read === \"files\") return rawStdout;\n"
-    },
-    {
       "name": "filter: the read lane takes pure reads only",
       "find": "  return modelDirectedRead(command);\n",
       "replace": "  return parsePureFileRead(command) === null ? null : \"files\";\n"
     },
     {
       "name": "filter: a caller that budgets its result gets a lane read",
-      "find": "  if (plan.rewrite !== null || plan.callerBudgets === true) return null;\n",
-      "replace": "  if (plan.rewrite !== null) return null;\n"
+      "find": "  if (plan.callerBudgets === true) return null;\n",
+      "replace": ""
     },
     {
       "name": "filter: the pass-through ignores its flag",
@@ -61,8 +56,8 @@
     },
     {
       "name": "filter: overBudgetFileRead ignores its flag",
-      "find": "      if (!READ_LANE || plan.rewrite !== null) return null;\n",
-      "replace": "      if (plan.rewrite !== null) return null;\n"
+      "find": "      if (!READ_LANE) return null;\n",
+      "replace": ""
     },
     {
       "name": "filter: overBudgetFileRead fits a read with a listing segment",
@@ -84,12 +79,6 @@
       "source": "src/tools/shared/outputFilter/Bash/markers.ts",
       "find": "  /^\\s*<bash-output-(?:filtered|rewritten|read)(?:\\s[^>]*)?>([\\s\\S]*)<\\/bash-output-(?:filtered|rewritten|read)>\\s*$/;",
       "replace": "  /^\\s*<bash-output-(?:filtered|rewritten)(?:\\s[^>]*)?>([\\s\\S]*)<\\/bash-output-(?:filtered|rewritten)>\\s*$/;"
-    },
-    {
-      "name": "markers: wrapFileRead wears another tag",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  return `<bash-output-read>${body}</bash-output-read>`;",
-      "replace": "  return `<bash-output-whole>${body}</bash-output-whole>`;"
     },
     {
       "name": "markers: raw output opening with the read tag counts as already wrapped",
@@ -862,26 +851,26 @@
     {
       "name": "bench: a cat the pass-through wrapped whole counts as a miss",
       "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.isError && !info.refused && CAT_COMMAND_RE.test(info.command)"
+      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
+      "replace": "  return !info.isError && !info.refused && info.marker !== null && CAT_COMMAND_RE.test(info.command)"
     },
     {
       "name": "bench: a failed cat counts as a miss",
       "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.refused && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)"
+      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
+      "replace": "  return !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)"
     },
     {
       "name": "bench: a harness refusal counts as a miss",
       "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.isError && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)"
+      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
+      "replace": "  return !info.isError && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)"
     },
     {
       "name": "bench: any command counts as a miss",
       "source": "scripts/bench/ab/session-cache-ab.ts",
-      "find": "  return !info.isError && !info.refused && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
-      "replace": "  return !info.isError && !info.refused && info.marker !== 'read'"
+      "find": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read' && CAT_COMMAND_RE.test(info.command)",
+      "replace": "  return !info.isError && !info.refused && info.marker !== null && info.marker !== 'read'"
     },
     {
       "name": "bench: a cat after a lone pipe (a sink) counts",

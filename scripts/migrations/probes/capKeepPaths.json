@@ -48,7 +48,7 @@
     {
       "name": "spare-middle: the middle is cut plainly even when keepLines spares lines",
       "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "        const spared =\n          filter.keepLines || errors\n            ? spareMiddle(lines.slice(head, lines.length - tail), filter.keepLines ?? null, errors)\n            : null;",
+      "find": "        const spared =\n          filter.keepLines || errors\n            ? spareMiddle(lines.slice(head, lines.length - tail), filter.keepLines ?? null, errors, where)\n            : null;",
       "replace": "        const spared = null as { lines: string[]; cut: number } | null;"
     },
     {

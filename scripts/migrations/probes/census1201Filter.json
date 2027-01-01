@@ -122,8 +122,8 @@
     {
       "name": "F4: the ls row regex is global (lastIndex carries over)",
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source);\n",
-      "replace": "const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source, \"g\");\n"
+      "find": "\\s+\\S+\\s+.+$/;\n/** The header `ls` prints",
+      "replace": "\\s+\\S+\\s+.+$/g;\n/** The header `ls` prints"
     },
     {
       "name": "F5: the cap cuts whatever is over",
@@ -154,42 +154,6 @@
       "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
       "find": " && !NOT_A_PATH_RE.test(path)",
       "replace": ""
-    },
-    {
-      "name": "F7: every rewrite marker is exempt again",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  if (exit !== \"\" || (hasRewrite && !plan.droppedReducer)) return wrapped;\n",
-      "replace": "  if (hasRewrite) return wrapped;\n"
-    },
-    {
-      "name": "F7: exit= no longer keeps the marker",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  if (exit !== \"\" || (hasRewrite && !plan.droppedReducer)) return wrapped;\n",
-      "replace": "  if (hasRewrite && !plan.droppedReducer) return wrapped;\n"
-    },
-    {
-      "name": "F7: a changed command no longer keeps the marker",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  if (exit !== \"\" || (hasRewrite && !plan.droppedReducer)) return wrapped;\n",
-      "replace": "  if (exit !== \"\") return wrapped;\n"
-    },
-    {
-      "name": "F7: the baseline is the raw output, not the tail",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  const baseline = tailLines === null ? rawStdout : keepLastLines(rawStdout, tailLines);\n",
-      "replace": "  const baseline = rawStdout;\n"
-    },
-    {
-      "name": "F7: the marker carries original again",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  const actual = hasRewrite ? ` actual=\"${truncateAttr(rewrite.to)}\"` : \"\";\n",
-      "replace": "  const actual = hasRewrite ? ` original=\"${truncateAttr(rewrite.from)}\" actual=\"${truncateAttr(rewrite.to)}\"` : \"\";\n"
-    },
-    {
-      "name": "F7: keepLastLines keeps one line too many",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  return lines.slice(-n).join(\"\\n\") + (trailingNewline ? \"\\n\" : \"\");\n",
-      "replace": "  return lines.slice(-n - 1).join(\"\\n\") + (trailingNewline ? \"\\n\" : \"\");\n"
     },
     {
       "name": "control: the minimum cut, its terms swapped",

@@ -44,38 +44,20 @@
     {
       "name": "F7 review: a body over the baseline goes out bare",
       "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  return body.length <= baseline.length ? body : wrapped;\n",
+      "find": "  return body.length <= rawStdout.length ? body : wrapped;\n",
       "replace": "  return body;\n"
     },
     {
       "name": "F7 review: an equal-length body keeps the tag",
       "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  return body.length <= baseline.length ? body : wrapped;\n",
-      "replace": "  return body.length < baseline.length ? body : wrapped;\n"
+      "find": "  return body.length <= rawStdout.length ? body : wrapped;\n",
+      "replace": "  return body.length < rawStdout.length ? body : wrapped;\n"
     },
     {
       "name": "F7 review: a wrapper smaller than the baseline is dropped",
       "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  if (wrapped.length < baseline.length) return wrapped;\n",
+      "find": "  if (wrapped.length < rawStdout.length) return wrapped;\n",
       "replace": "  if (wrapped.length < 0) return wrapped;\n"
-    },
-    {
-      "name": "dedup: the ls row loses the -h size",
-      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
-      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[BKMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
-      "replace": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d+\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n"
-    },
-    {
-      "name": "dedup: the ls row loses the context mark",
-      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
-      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[BKMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
-      "replace": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[BKMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n"
-    },
-    {
-      "name": "dedup: the floor's ls row keeps the global flag",
-      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source);\n",
-      "replace": "const LS_LONG_ROW_RE = LS_LA_LINE;\n"
     },
     {
       "name": "dedup: pwd is not status glue",
@@ -123,8 +105,8 @@
     {
       "name": "control: the body check, its sides swapped",
       "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  return body.length <= baseline.length ? body : wrapped;\n",
-      "replace": "  return baseline.length >= body.length ? body : wrapped;\n",
+      "find": "  return body.length <= rawStdout.length ? body : wrapped;\n",
+      "replace": "  return rawStdout.length >= body.length ? body : wrapped;\n",
       "expect": "green"
     }
   ]

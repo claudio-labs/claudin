@@ -8,8 +8,6 @@
     "src/tools/BashTool/commandSemantics.multiline.test.ts",
     "src/tools/BashTool/BashTool.pipeStatus.test.ts",
     "src/agent/tools/responseChain.hiddenExit.test.ts",
-    "src/tools/shared/outputFilter/Bash/filters/tests-js.test.ts",
-    "src/tools/shared/outputFilter/Bash/filters/tests.test.ts",
     "src/tools/shared/outputFilter/Bash/pipeline.test.ts"
   ],
   "source": "src/tools/BashTool/commandSemantics.ts",
@@ -292,13 +290,13 @@
     },
     {
       "name": "hiddenPipeExit: a non-query no-error verdict (a condition) is a failure, not an answer",
-      "find": "if (verdict.isError || !verdict.query) return { code, answer: false }",
-      "replace": "if (verdict.isError) return { code, answer: false }"
+      "find": "if (verdict.isError || !verdict.query) return { code, answer: false,",
+      "replace": "if (verdict.isError) return { code, answer: false,"
     },
     {
       "name": "hiddenPipeExit: a later failure wins over an earlier answer",
-      "find": "answer ??= { code, answer: true }",
-      "replace": "return { code, answer: true }"
+      "find": "answer ??= { code, answer: true,",
+      "replace": "return { code, answer: true,"
     },
     {
       "name": "hiddenPipeExit: |& joins a pipeline",
@@ -308,14 +306,14 @@
     {
       "name": "BashTool: rawStdout reaches isQueryAnswer for the hidden exit",
       "source": "src/tools/BashTool/BashTool.tsx",
-      "find": "isQueryAnswer(filterPlan.effectiveCommand, hiddenCode, rawStdout)",
-      "replace": "isQueryAnswer(filterPlan.effectiveCommand, hiddenCode)"
+      "find": "isQueryAnswer(input.command, result.code, rawStdout)",
+      "replace": "isQueryAnswer(input.command, result.code)"
     },
     {
       "name": "BashTool: the shell's pipeStatus is read",
       "source": "src/tools/BashTool/BashTool.tsx",
-      "find": "hiddenPipeExit(filterPlan.effectiveCommand, result.pipeStatus, rawStdout)",
-      "replace": "hiddenPipeExit(filterPlan.effectiveCommand, undefined, rawStdout)"
+      "find": "hiddenPipeExit(input.command, result.pipeStatus, rawStdout)",
+      "replace": "hiddenPipeExit(input.command, undefined, rawStdout)"
     },
     {
       "name": "BashTool: a piped failure replaces an answer hiddenExit",
@@ -328,60 +326,6 @@
       "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
       "find": "text = summary ? `${rule.message}\\n${summary}` : rule.message;",
       "replace": "text = rule.message;"
-    },
-    {
-      "name": "jest sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
-      "find": "(?<summary>\\d+\\s+passed,\\s+\\d+\\s+total)",
-      "replace": "\\d+\\s+passed,\\s+\\d+\\s+total"
-    },
-    {
-      "name": "vitest sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
-      "find": "(?<summary>\\d+\\s+passed\\s+\\(\\d+\\))",
-      "replace": "\\d+\\s+passed\\s+\\(\\d+\\)"
-    },
-    {
-      "name": "bun test sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
-      "find": "(?<summary>\\d+\\s+pass)",
-      "replace": "\\d+\\s+pass"
-    },
-    {
-      "name": "mocha sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
-      "find": "(?<summary>\\d+\\s+passing\\s+\\([\\dms.\\s]+\\))",
-      "replace": "\\d+\\s+passing\\s+\\([\\dms.\\s]+\\)"
-    },
-    {
-      "name": "playwright sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
-      "find": "(?<summary>\\d+\\s+passed\\s+\\([\\dhms.\\s]+\\))",
-      "replace": "\\d+\\s+passed\\s+\\([\\dhms.\\s]+\\)"
-    },
-    {
-      "name": "pytest sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
-      "find": "/^=+\\s*(?<summary>",
-      "replace": "/^=+\\s*(?:"
-    },
-    {
-      "name": "rspec sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
-      "find": "const RSPEC_OK = /^(?<summary>",
-      "replace": "const RSPEC_OK = /^(?:"
-    },
-    {
-      "name": "go test sentinel names its summary",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
-      "find": "const GO_TEST_OK = /^(?<summary>",
-      "replace": "const GO_TEST_OK = /^(?:"
-    },
-    {
-      "name": "go test's coverage summary still collapses",
-      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
-      "find": "[\\d.]+s(?:$|\\s+coverage:.*$))/m",
-      "replace": "[\\d.]+s$)/m"
     }
   ]
 }
