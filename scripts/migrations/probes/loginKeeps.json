@@ -1,0 +1,140 @@
+{
+  "test": [
+    "src/providers/transport/withRetry.login.test.ts",
+    "src/providers/oauth/accountMigration.keychain.test.ts",
+    "src/platform/secureStorage/macOsKeychainStorage.test.ts",
+    "src/platform/secureStorage/platformStorage.test.ts"
+  ],
+  "source": "src/providers/transport/withRetry.ts",
+  "probes": [
+    {
+      "name": "retry: the API's header is obeyed before the login is renewed",
+      "find": "        (await handleOAuth401Error(loginToken, requestProvider?.profileId))\n",
+      "replace": "        false\n"
+    },
+    {
+      "name": "retry: a revoked token is not one to renew",
+      "find": "(error.status === 401 || isOAuthTokenRevokedError(error)) &&",
+      "replace": "error.status === 401 &&"
+    },
+    {
+      "name": "retry: any credential of the client is taken for the login",
+      "find": "loginToken = isClaudeAISubscriber() ? client.authToken : null",
+      "replace": "loginToken = client.authToken"
+    },
+    {
+      "name": "renewal: no word of the one another session did meanwhile",
+      "source": "src/providers/auth/auth.ts",
+      "find": "return renewed !== null && renewed.accessToken !== failedAccessToken",
+      "replace": "return false"
+    },
+    {
+      "name": "renewal: says yes with the refused token still stored",
+      "source": "src/providers/auth/auth.ts",
+      "find": "return renewed !== null && renewed.accessToken !== failedAccessToken",
+      "replace": "return renewed !== null"
+    },
+    {
+      "name": "split: the Claude Code login is taken whatever version wrote it",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "return shared.accounts === undefined && getProviderProfiles()",
+      "replace": "return getProviderProfiles()"
+    },
+    {
+      "name": "split: it is taken with no profile that signs in with claude.ai",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "getProviderProfiles().some(LOGIN_PROFILES.claudeAiOauth.matches)",
+      "replace": "true"
+    },
+    {
+      "name": "split: MCP logins and plugin secrets are not copied",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "pick(shared, [...moving, ...COMMON_ENTRIES])",
+      "replace": "pick(shared, moving)"
+    },
+    {
+      "name": "split: what moved also stays in the shared item",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "moving.some(entry => entry in shared) &&",
+      "replace": "false &&"
+    },
+    {
+      "name": "split: a new item that could not be written counts as moved",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "if (Object.keys(own).length > 0 && !writeKeychainItem(getKeychainLoginsItem(), own)) return false",
+      "replace": "writeKeychainItem(getKeychainLoginsItem(), own)"
+    },
+    {
+      "name": "split: a Claudin with no provider takes from the shared item",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "getProviderProfiles().length > 0 &&",
+      "replace": "true &&"
+    },
+    {
+      "name": "split: logins in the plain text file are shadowed",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "plainTextStorage.read() === null",
+      "replace": "true"
+    },
+    {
+      "name": "split: an own item that cannot be read counts as none",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "if (own === undefined) return\n",
+      "replace": "if (own === undefined) void 0\n"
+    },
+    {
+      "name": "split: our logins stay behind when the plain text file has some too",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "OWN_ENTRIES.some(entry => entry in shared) ||",
+      "replace": "false ||"
+    },
+    {
+      "name": "split: a --bare start leaves the MCP logins behind",
+      "source": "src/providers/oauth/accountMigration.ts",
+      "find": "const shared = sharesClaudeCodeItem()",
+      "replace": "const shared = !bare && sharesClaudeCodeItem()"
+    },
+    {
+      "name": "start: --bare moves the logins to their profiles as well",
+      "source": "src/providers/oauth/accountMigration.ts",
+      "find": "return bare ? [] : moveLogins()",
+      "replace": "return moveLogins()"
+    },
+    {
+      "name": "split: a shared item that cannot be read counts as done",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "shared === undefined || (shared !== null",
+      "replace": "false || (shared != null"
+    },
+    {
+      "name": "split: it is done at every start",
+      "source": "src/providers/oauth/keychainItem.ts",
+      "find": "saveGlobalConfig(current => ({ ...current, ownKeychainItem: true }))",
+      "replace": "void saveGlobalConfig"
+    },
+    {
+      "name": "start: the split runs after the logins are moved",
+      "source": "src/providers/oauth/accountMigration.ts",
+      "find": "      if (shared) leaveClaudeCodeItem()\n      return bare ? [] : moveLogins()\n",
+      "replace": "      const notices = bare ? [] : moveLogins()\n      if (shared) leaveClaudeCodeItem()\n      return notices\n"
+    },
+    {
+      "name": "item: Claudin goes back to the one of Claude Code",
+      "source": "src/platform/secureStorage/macOsKeychainHelpers.ts",
+      "find": "getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX, 'Claudin')",
+      "replace": "getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX)"
+    },
+    {
+      "name": "read: hex is not decoded",
+      "source": "src/platform/secureStorage/macOsKeychainHelpers.ts",
+      "find": "return HEX_RE.test(printed) ? Buffer.from(printed, 'hex').toString('utf-8') : printed",
+      "replace": "return printed"
+    },
+    {
+      "name": "read: an item that is not there reads as a locked Keychain",
+      "source": "src/platform/secureStorage/macOsKeychainStorage.ts",
+      "find": "if (exitCode === ITEM_NOT_FOUND) return null\n",
+      "replace": "if (exitCode === ITEM_NOT_FOUND) return undefined\n"
+    }
+  ]
+}

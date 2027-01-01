@@ -160,6 +160,33 @@ describe('the first start', () => {
     expect(getSecureStorage().read()?.accounts?.mine?.credentials.accessToken).toBe('token:claudin')
   })
 
+  test('takes its own all the same when the plain text file has logins too', async () => {
+    // Claudin over SSH, or in a container with the config dir mounted, signs in to the file.
+    const file = join(configDir, '.credentials.json')
+    writeFileSync(file, JSON.stringify({ accounts: { mine: { kind: 'claudeAiOauth', credentials: login('over-ssh') } } }))
+    security.put(claudeCodes, shared())
+
+    await start()
+
+    expect(getSecureStorage().read()?.accounts).toEqual(shared().accounts as never)
+    expect(security.item(claudeCodes)).toHaveProperty('claudeAiOauth', login('claude-code'))
+    expect(existsSync(file)).toBe(true)
+  })
+
+  test('in --bare takes them as well, for its MCP servers', async () => {
+    process.env.CLAUDIN_SIMPLE = '1'
+    security.put(claudeCodes, { claudeAiOauth: login('both'), mcpOAuth })
+
+    expect(await start()).toEqual([])
+
+    expect(getSecureStorage().read()).toEqual({ claudeAiOauth: login('both'), mcpOAuth } as never)
+
+    delete process.env.CLAUDIN_SIMPLE
+    await start()
+
+    expect(getSecureStorage().read()?.accounts?.mine?.credentials.accessToken).toBe('token:both')
+  })
+
   test('twice at once moves the logins once', async () => {
     security.put(claudeCodes, shared())
 

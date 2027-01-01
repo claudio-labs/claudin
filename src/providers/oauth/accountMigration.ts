@@ -131,10 +131,12 @@ function moveLogins(): string[] {
  * an old slot found after that is never the one Claude Code signs in with.
  */
 export async function migrateAccounts(): Promise<string[]> {
-  if (isBareMode()) return []
+  // A --bare session runs on an API key, so no login has to be in its place for
+  // it. Its MCP servers do read theirs, from the item that is left here.
+  const bare = isBareMode()
   try {
     const shared = sharesClaudeCodeItem()
-    if (!shared && !hasLegacySlot(await getSecureStorage({ allowPlainTextFallback: true }).readAsync())) return []
+    if (!shared && (bare || !hasLegacySlot(await getSecureStorage({ allowPlainTextFallback: true }).readAsync()))) return []
 
     const configDir = getClaudinConfigHomeDir()
     await mkdir(configDir, { recursive: true })
@@ -149,7 +151,7 @@ export async function migrateAccounts(): Promise<string[]> {
       })
     try {
       if (shared) leaveClaudeCodeItem()
-      return moveLogins()
+      return bare ? [] : moveLogins()
     } finally {
       await release?.()
     }

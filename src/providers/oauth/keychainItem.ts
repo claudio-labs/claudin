@@ -50,6 +50,19 @@ export function sharesClaudeCodeItem(): boolean {
 }
 
 /**
+ * Whether there is anything of Claudin's in the shared item. An entry only it
+ * writes says so. Without one the item can be all Claude Code's, and is left
+ * alone when no provider was ever set up here, or when our logins are in the
+ * plain text file, which an item of our own would hide.
+ */
+function hasOurs(shared: SecureStorageData): boolean {
+  return (
+    OWN_ENTRIES.some(entry => entry in shared) ||
+    (getProviderProfiles().length > 0 && plainTextStorage.read() === null)
+  )
+}
+
+/**
  * Whether the claude.ai login in the shared item is the one Claudin runs on.
  * With `accounts` there it is not: that came in 1.2.10, which moved the login
  * into it at every start, so one found now was written by Claude Code since.
@@ -75,13 +88,10 @@ function takeFrom(sharedItem: string, shared: SecureStorageData): boolean {
 export function leaveClaudeCodeItem(): void {
   const own = readKeychainItem(getKeychainLoginsItem())
   if (own === undefined) return
-  // Nothing of ours is in the shared item when Claudin has one already, when no
-  // provider was ever set up here, or when the Keychain failed once and the
-  // logins went to the plain text file.
-  if (own === null && getProviderProfiles().length > 0 && plainTextStorage.read() === null) {
+  if (own === null) {
     const sharedItem = getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX)
     const shared = readKeychainItem(sharedItem)
-    if (shared === undefined || (shared !== null && !takeFrom(sharedItem, shared))) return
+    if (shared === undefined || (shared !== null && hasOurs(shared) && !takeFrom(sharedItem, shared))) return
   }
   saveGlobalConfig(current => ({ ...current, ownKeychainItem: true }))
 }

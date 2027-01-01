@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { saveGlobalConfig } from 'src/platform/config/config.js'
 import type { SecureStorageData } from 'src/platform/secureStorage/index.js'
-import { type AnthropicAccounts, installAnthropicAccounts, OTHER, WORK } from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
+import { type AnthropicAccounts, HOME, installAnthropicAccounts, OTHER, WORK } from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 import { getAnthropicClient } from 'src/providers/transport/client.js'
 import { CannotRetryError, withRetry } from 'src/providers/transport/withRetry.js'
@@ -43,6 +43,10 @@ function stored(profileId = WORK) {
 
 /** Time passes: the token the running loop was given is over. */
 const expire = () => void (stored().expiresAt = 1)
+
+/** Another session renews the login. */
+const renewElsewhere = () =>
+  void Object.assign(stored(), { accessToken: 'token:elsewhere', refreshToken: 'work+', expiresAt: 4_102_444_800_000 })
 
 const answer = (status: number, message: string): Response =>
   Response.json(
@@ -126,12 +130,10 @@ describe('a token refused in the middle of the loop', () => {
   })
 
   test('is replaced by the one another session renewed, without asking for a third', async () => {
-    const renewedElsewhere = () => void Object.assign(stored(), { accessToken: 'token:other-session', refreshToken: 'work+' })
-
-    const result = await ask([[500, 'down'], EXPIRED], { 2: renewedElsewhere })
+    const result = await ask([[500, 'down'], EXPIRED], { 2: renewElsewhere })
 
     expect(result.answered).toBe(true)
-    expect(sent.at(-1)).toBe('Bearer token:other-session')
+    expect(sent.at(-1)).toBe('Bearer token:elsewhere')
     expect(renewals).toEqual([])
   })
 
@@ -144,16 +146,14 @@ describe('a token refused in the middle of the loop', () => {
       2: () => {
         accounts.storage.readAsync = async () => {
           const seen = await readAsync()
-          if (++looks === 1) {
-            Object.assign(stored(), { accessToken: 'token:other-session', refreshToken: 'work+', expiresAt: 4_102_444_800_000 })
-          }
+          if (++looks === 1) renewElsewhere()
           return seen
         }
       },
     })
 
     expect(result.answered).toBe(true)
-    expect(sent.at(-1)).toBe('Bearer token:other-session')
+    expect(sent.at(-1)).toBe('Bearer token:elsewhere')
     expect(renewals).toEqual([])
   })
 })
@@ -209,6 +209,8 @@ describe('what still ends on the first refusal', () => {
 })
 
 test("another provider's refused token is not taken for the claude.ai one", async () => {
+  // With one account stored, a profile with no login of its own goes by it.
+  delete accounts.storage.data.accounts![HOME]
   accounts.switchTo(OTHER)
   const refused = APIError.generate(401, undefined, 'bad token', new Headers({ 'x-should-retry': 'false' }))
   let requests = 0

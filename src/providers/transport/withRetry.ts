@@ -514,8 +514,8 @@ export async function* withRetry<T>(
         (error.status === 401 || isOAuthTokenRevokedError(error)) &&
         (await handleOAuth401Error(loginToken, requestProvider?.profileId))
       ) {
+        // A refused token gets the next attempt a client of its own, above.
         logForDebugging('[API:auth] the token was refused, trying again with the renewed one')
-        client = null
         continue
       }
 
