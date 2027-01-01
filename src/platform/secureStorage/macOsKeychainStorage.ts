@@ -10,6 +10,7 @@ import {
   getUsername,
   KEYCHAIN_CACHE_TTL_MS,
   keychainCacheState,
+  keychainItemJson,
 } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
 import type { SecureStorage, SecureStorageData } from 'src/platform/secureStorage/index.js'
 
@@ -40,7 +41,7 @@ export const macOsKeychainStorage = {
         `security find-generic-password -a "${username}" -w -s "${storageServiceName}"`,
       )
       if (result) {
-        const data = jsonParse(result)
+        const data = jsonParse(keychainItemJson(result))
         keychainCacheState.cache = { data, cachedAt: Date.now() }
         return data
       }
@@ -187,7 +188,7 @@ async function doReadAsync(): Promise<SecureStorageData | null> {
       { useCwd: false, preserveOutputOnError: false },
     )
     if (code === 0 && stdout) {
-      return jsonParse(stdout.trim())
+      return jsonParse(keychainItemJson(stdout.trim()))
     }
   } catch (_e) {
     // fall through

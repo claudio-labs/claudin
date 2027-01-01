@@ -50,6 +50,16 @@ export function getMacOsKeychainStorageServiceName(
   return getSecureStorageServiceName(serviceSuffix)
 }
 
+const HEX_RE = /^(?:[0-9a-f]{2})+$/
+
+/**
+ * The JSON of an item out of what `security -w` printed: as it is, or as hex
+ * when any byte is outside ASCII, like the accent in an account's name.
+ */
+export function keychainItemJson(printed: string): string {
+  return HEX_RE.test(printed) ? Buffer.from(printed, 'hex').toString('utf-8') : printed
+}
+
 export function getUsername(): string {
   try {
     return process.env.USER || userInfo().username
@@ -111,7 +121,7 @@ export function primeKeychainCacheFromPrefetch(stdout: string | null): void {
   if (stdout) {
     try {
       // eslint-disable-next-line custom-rules/no-direct-json-operations -- jsonParse() pulls slowOperations (lodash-es/cloneDeep) into the early-startup import chain; see file header
-      data = JSON.parse(stdout)
+      data = JSON.parse(keychainItemJson(stdout))
     } catch {
       // malformed prefetch result — let sync read() re-fetch
       return
