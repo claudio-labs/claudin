@@ -1,9 +1,7 @@
-// The planner/applier contract, independent of any one filter family.
-//
-// Everything here drives `planBashFilter` + `applyBashFilterToStdout` directly:
-// the no-filter path, the marker's line evidence, the error floor (which
-// ignores the matched spec's lossy stages) and `callerBudgets`. Routing itself
-// lives in registry.test.ts.
+// What holds whatever command ran, driven through `applyBashFilterToStdout`: the
+// path with no filter of the user's, the tag's line evidence, the error floor
+// (which ignores the lossy stages of the user's filter) and `callerBudgets`.
+// Routing itself lives in registry.test.ts.
 import { describe, expect, test } from "bun:test";
 import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";

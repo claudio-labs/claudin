@@ -86,8 +86,8 @@
     {
       "name": "F3: a program no spec speaks for leaves the spec's cap in place",
       "source": "src/tools/shared/outputFilter/Bash/registry.ts",
-      "find": "        if (!isGlueSegment(segCanon)) otherProgram = true;\n",
-      "replace": "\n"
+      "find": "      if (!isGlueSegment(step)) otherProgram = true;\n",
+      "replace": ""
     },
     {
       "name": "F3: cd, pwd and test are not glue",

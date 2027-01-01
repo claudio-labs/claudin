@@ -334,16 +334,16 @@ describe('bash output filter — the double-processing guard and the cut', () =>
 // ---------------------------------------------------------------------------
 
 describe('bash output filter — catch path (fail-open)', () => {
-  // applyBashOutputFilter wraps planBashFilter + filterBashOutput in a
-  // try/catch. Both functions internally use safeApply, so the catch in
-  // applyBashOutputFilter is currently unreachable without mocking internals.
+  // applyBashOutputFilter wraps filterBashOutput in a try/catch, and that
+  // function uses safeApply, so the catch is currently unreachable without
+  // mocking internals.
   //
   // This suite tests the observable guarantee: `result.stdout` is always
   // returned unchanged when the filter pipeline is a no-op — verifying that
   // the fail-open contract holds end-to-end across all code paths.
   //
   // If the catch ever becomes reachable (e.g. safeApply removed from
-  // planBashFilter), the integration tests in Suite 1 would catch the
+  // filterBashOutput), the integration tests in Suite 1 would catch the
   // regression. A direct unit test requires mock.module which this file
   // deliberately avoids to keep test isolation simple.
 

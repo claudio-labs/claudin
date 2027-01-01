@@ -53,8 +53,8 @@
     {
       "name": "no pipe-status capture under CLAUDIN_SHELL_PREFIX",
       "source": "src/platform/shell/bashProvider.ts",
-      "find": "const capture = process.env.CLAUDIN_SHELL_PREFIX\n        ? null",
-      "replace": "const capture = false\n        ? null"
+      "find": "prefix && !BASH_OR_ZSH_RE.test(prefix)",
+      "replace": "prefix && false"
     },
     {
       "name": "a rearranged pipe (stdin redirect on eval) carries the capture",
@@ -265,8 +265,8 @@
     },
     {
       "name": "hiddenPipeExit: statuses must fit the last pipeline",
-      "find": "  if (pipeline.length !== pipeStatus.length) return undefined\n",
-      "replace": ""
+      "find": "    if (pipeline.length === statuses.length) fitting.push(pipeline)\n",
+      "replace": "    fitting.push(pipeline)\n"
     },
     {
       "name": "hiddenPipeExit: SIGPIPE upstream is no failure",
@@ -275,28 +275,28 @@
     },
     {
       "name": "hiddenPipeExit: 120 before head is no failure",
-      "find": "      if (code === EPIPE_EXIT_BEFORE_HEAD) continue\n",
+      "find": "code === PYTHON_CLOSED_PIPE_EXIT || ",
       "replace": ""
     },
     {
       "name": "hiddenPipeExit: 120 is forgiven only before head",
-      "find": "if (pipeline[i + 1]!.name === 'head') {",
-      "replace": "if (true) {"
+      "find": "if (closedOn && QUITTING_READER_RE.test(pipeline[i + 1]!.words)) continue",
+      "replace": "if (closedOn) continue"
     },
     {
       "name": "hiddenPipeExit: 125 before head is forgiven only for xargs",
-      "find": "if (code === XARGS_CHILD_SIGNALED_EXIT && pipeline[i]!.name === 'xargs') continue",
-      "replace": "if (code === XARGS_CHILD_SIGNALED_EXIT) continue"
+      "find": "code === CLOSED_PIPE_EXITS.get(writer.name)",
+      "replace": "[...CLOSED_PIPE_EXITS.values()].includes(code)"
     },
     {
       "name": "hiddenPipeExit: a non-query no-error verdict (a condition) is a failure, not an answer",
-      "find": "if (verdict.isError || !verdict.query) return { code, answer: false,",
-      "replace": "if (verdict.isError) return { code, answer: false,"
+      "find": "answer: verdict.query && !verdict.isError,",
+      "replace": "answer: !verdict.isError,"
     },
     {
       "name": "hiddenPipeExit: a later failure wins over an earlier answer",
-      "find": "answer ??= { code, answer: true,",
-      "replace": "return { code, answer: true,"
+      "find": "    if (!exit.answer) return exit\n",
+      "replace": "    return exit\n"
     },
     {
       "name": "hiddenPipeExit: |& joins a pipeline",

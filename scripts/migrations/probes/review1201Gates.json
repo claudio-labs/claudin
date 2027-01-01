@@ -68,15 +68,15 @@
       "name": "grep stops being a query",
       "comment": "its non-error exit is an answer the guard must let through.",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: true,",
-      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: false,"
+      "find": "  ['grep', SEARCH_SEMANTIC],\n",
+      "replace": "  ['grep', (...args) => ({ ...SEARCH_SEMANTIC(...args), query: false })],\n"
     },
     {
       "name": "rg stops being a query",
       "comment": "its non-error exit is an answer the guard must let through.",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: true,",
-      "replace": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: false,"
+      "find": "  ['rg', SEARCH_SEMANTIC],\n",
+      "replace": "  ['rg', (...args) => ({ ...SEARCH_SEMANTIC(...args), query: false })],\n"
     },
     {
       "name": "diff stops being a query",

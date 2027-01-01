@@ -165,7 +165,7 @@
     {
       "name": "the scratchpad dir loses its session id",
       "source": "src/platform/tmpdir.ts",
-      "find": "join(getProjectTempDir(), getSessionId().slice(0, 8))",
+      "find": "join(getProjectTempDir(), shortHash(getSessionId(), 8))",
       "replace": "join(getProjectTempDir(), 'scratchpad')"
     }
   ]

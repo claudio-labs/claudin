@@ -68,8 +68,8 @@
     {
       "name": "noise: none is dropped",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "dropNoise(plan.filter ? rawStdout : dropProgress(rawStdout, plan.command))",
-      "replace": "plan.filter ? rawStdout : dropProgress(rawStdout, plan.command)"
+      "find": "dropNoise(filter ? rawStdout : dropProgress(rawStdout, command))",
+      "replace": "filter ? rawStdout : dropProgress(rawStdout, command)"
     },
     {
       "name": "noise: a failing command loses it too",
@@ -152,8 +152,8 @@
     {
       "name": "group: any command prints match lines",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "    groupMatches: printsMatchLines(plan.command),\n",
-      "replace": "    groupMatches: true,\n"
+      "find": "groupMatches: printsMatchLines(command)",
+      "replace": "groupMatches: true"
     },
     {
       "name": "group: the -n of a later stage counts",

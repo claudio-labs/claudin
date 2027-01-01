@@ -299,8 +299,8 @@
     {
       "name": "a raw pipeline goes through the budget",
       "source": "src/tools/GitTool/run.ts",
-      "find": "              full || raw ? filtered : budgetFilteredOutput(command, filtered),",
-      "replace": "              full ? filtered : budgetFilteredOutput(command, filtered),"
+      "find": "answer !== null || full || raw\n",
+      "replace": "answer !== null || full\n"
     },
     {
       "name": "a batch stopped by an answer says the answer failed",

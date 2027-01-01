@@ -50,14 +50,14 @@
     {
       "name": "lane: a read is known by the command as sent",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "  const command = writeOutShortVariables(plan.command);\n",
-      "replace": "  const command = plan.command;\n"
+      "find": "  const command = writeOutShortVariables(printed);\n",
+      "replace": "  const command = printed;\n"
     },
     {
       "name": "lane: a long read is known by the command as sent",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "parsePureFileRead(writeOutShortVariables(plan.command))",
-      "replace": "parsePureFileRead(plan.command)"
+      "find": "parsePureFileRead(writeOutShortVariables(command))",
+      "replace": "parsePureFileRead(command)"
     },
     {
       "name": "lane: any command is a read",

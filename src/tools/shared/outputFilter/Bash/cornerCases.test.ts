@@ -768,7 +768,7 @@ describe("splitTopLevelSegments: [[ ]] and (( )) bail-out (C2 regression)", () =
     ]);
   });
 
-  test("planBashFilter on [[ ]] chain → null filter (bypass, fail-safe)", () => {
+  test("a [[ ]] chain has no filter (bypass, fail-safe)", () => {
     const filter = findFilterForCommand("[[ -f foo && -f bar ]] && git push");
     expect(filter).toBeNull();
   });
@@ -781,7 +781,7 @@ describe("splitTopLevelSegments: |& pipe-with-stderr bails", () => {
 });
 
 describe("safeApply fail-open (C-defensive)", () => {
-  test("planBashFilter never throws on pathological input", () => {
+  test("findFilterForCommand never throws on pathological input", () => {
     // Inputs that previously could trip parsing: deep nesting, unbalanced
     // quotes, very long strings. All must return a usable plan.
     const inputs = [
@@ -822,7 +822,7 @@ describe("review #4: process substitution is treated as compound", () => {
     expect(hasCompound("diff <(ls)")).toBe(true);
   });
 
-  test("planBashFilter passthrough for process substitution", () => {
+  test("findFilterForCommand passthrough for process substitution", () => {
     const filter = findFilterForCommand("diff <(ls a) <(ls b)");
     expect(filter).toBeNull();
   });
@@ -857,7 +857,7 @@ describe("review #4: hasCompound is quote-aware", () => {
 });
 
 describe("review #4: safeApply fail-open contract", () => {
-  test("planBashFilter never throws on inputs designed to break parsers", () => {
+  test("findFilterForCommand never throws on inputs designed to break parsers", () => {
     // The bash filter must NEVER block the user (fallback pattern from typescript-patterns.md).
     // If any internal step throws must produce a valid plan with fallback values.
     const adversarial = [
@@ -900,7 +900,7 @@ describe("review #4: safeApply fail-open contract", () => {
 });
 
 describe("convention compliance — round 5 fixes", () => {
-  test("planBashFilter on pure env assignment with no command", () => {
+  test("findFilterForCommand on pure env assignment with no command", () => {
     // verb === "" must short-circuit matching to avoid greedy user filters
     // accidentally matching the empty string.
     const plan = "FOO=bar";
@@ -908,7 +908,7 @@ describe("convention compliance — round 5 fixes", () => {
     expect(findFilterForCommand(plan)).toBeNull();
   });
 
-  test("planBashFilter on env assignment with whitespace tail", () => {
+  test("findFilterForCommand on env assignment with whitespace tail", () => {
     const filter = findFilterForCommand("FOO=bar   ");
     expect(filter).toBeNull();
   });
@@ -924,7 +924,7 @@ describe("convention compliance — round 5 fixes", () => {
     const filter = findFilterForCommand("FOO=bar");
     expect(filter).toBeNull();
     // Direct API check too:
-    // (we don't import matchesAtomicCommand directly; assert via planBashFilter)
+    // (we don't import matchesAtomicCommand directly; assert via findFilterForCommand)
     expect(greedy.matchCommand.test("")).toBe(true); // sanity: regex would match
   });
 
@@ -938,7 +938,7 @@ describe("convention compliance — round 5 fixes", () => {
     expect(splitTopLevelSegments("git fetch | grep foo")).toBeNull();
   });
 
-  test("planBashFilter bypasses background and pipe (no filter applied)", () => {
+  test("findFilterForCommand bypasses background and pipe (no filter applied)", () => {
     expect(findFilterForCommand("ls &")).toBeNull();
     expect(findFilterForCommand("ls | wc")).toBeNull();
   });
@@ -988,7 +988,7 @@ describe("convention compliance — round 5 fixes", () => {
     expect(parseBashCommand("\t\n").verb).toBe("");
   });
 
-  test("planBashFilter on empty / whitespace-only input is fail-safe", () => {
+  test("findFilterForCommand on empty / whitespace-only input is fail-safe", () => {
     expect(findFilterForCommand("")).toBeNull();
     expect(findFilterForCommand("   ")).toBeNull();
     expect(findFilterForCommand("\t\n")).toBeNull();

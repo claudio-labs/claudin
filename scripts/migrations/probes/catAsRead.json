@@ -31,8 +31,8 @@
     },
     {
       "name": "filter: a caller that budgets its result gets a lane read",
-      "find": "  if (plan.callerBudgets === true) return null;\n",
-      "replace": ""
+      "find": "callerBudgets ? null : uncutRead(",
+      "replace": "uncutRead("
     },
     {
       "name": "filter: the pass-through ignores its flag",
@@ -79,12 +79,6 @@
       "source": "src/tools/shared/outputFilter/Bash/markers.ts",
       "find": "  /^\\s*<bash-output-(?:filtered|rewritten|read)(?:\\s[^>]*)?>([\\s\\S]*)<\\/bash-output-(?:filtered|rewritten|read)>\\s*$/;",
       "replace": "  /^\\s*<bash-output-(?:filtered|rewritten)(?:\\s[^>]*)?>([\\s\\S]*)<\\/bash-output-(?:filtered|rewritten)>\\s*$/;"
-    },
-    {
-      "name": "markers: raw output opening with the read tag counts as already wrapped",
-      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
-      "find": "  /^<(?:persisted-output|tool-result-summary|tool-result-compacted|bash-output-rewritten|bash-output-filtered)/;",
-      "replace": "  /^<(?:persisted-output|tool-result-summary|tool-result-compacted|bash-output-rewritten|bash-output-filtered|bash-output-read)/;"
     },
     {
       "name": "grammar: git ls-files is not a listing",
@@ -629,20 +623,20 @@
     {
       "name": "BashTool: a failed command is fitted",
       "source": "src/tools/BashTool/BashTool.tsx",
-      "find": "      const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);",
-      "replace": "      const fit = await fitOverBudgetRead(result, filterPlan, commandStartCwd);"
+      "find": "      const fit = isError ? null : await fitOverBudgetRead(result, input.command, commandStartCwd);",
+      "replace": "      const fit = await fitOverBudgetRead(result, input.command, commandStartCwd);"
     },
     {
       "name": "BashTool: call() never applies the fit",
       "source": "src/tools/BashTool/BashTool.tsx",
-      "find": "      const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);",
+      "find": "      const fit = isError ? null : await fitOverBudgetRead(result, input.command, commandStartCwd);",
       "replace": "      const fit = null as Awaited<ReturnType<typeof fitOverBudgetRead>>;"
     },
     {
       "name": "BashTool: the fit resolves from the cwd a cd left, after the run",
       "source": "src/tools/BashTool/BashTool.tsx",
-      "find": "      const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);",
-      "replace": "      const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, getCwd());"
+      "find": "      const fit = isError ? null : await fitOverBudgetRead(result, input.command, commandStartCwd);",
+      "replace": "      const fit = isError ? null : await fitOverBudgetRead(result, input.command, getCwd());"
     },
     {
       "name": "BashTool: the credit resolves from the cwd a cd left, after the run",
@@ -892,8 +886,8 @@
     },
     {
       "name": "filter: a matched spec is overruled by a mixed read",
-      "find": "  if (plan.filter !== null && parsePureFileRead(command) === null) return null;\n",
-      "replace": "\n"
+      "find": "  if (filter !== null && parsePureFileRead(command) === null) return null;\n",
+      "replace": ""
     },
     {
       "name": "filter: =0 no longer turns the lane off",
