@@ -221,6 +221,14 @@ test('a failing run with stderr past the line keeps a real page, never a page of
   expect(pageOf(page)).toBe(raw.split('\n').slice(0, shown).join('\n'))
 })
 
+// `git merge-base --is-ancestor a b` exits with its no, which is no error.
+test('an exit the line itself had is not laid to a pipe', () => {
+  const result = (hiddenExit: { code: number; answer: boolean; command?: string }) =>
+    BashTool.mapToolResultToToolResultBlockParam({ stdout: 'done', stderr: '', interrupted: false, hiddenExit }, 'tool-exit').content
+  expect(result({ code: 1, answer: false })).toBe('done')
+  expect(result({ code: 1, answer: false, command: 'make big' })).toBe('done\nExit code 1 from `make big`, behind the pipe.')
+})
+
 // The launch result is the last thing the model reads before its next call,
 // and it did not say a notification would come: in the Mac 12-07..18 corpus 53
 // WaitFor calls came right after a `run_in_background` launch, and 42 of them

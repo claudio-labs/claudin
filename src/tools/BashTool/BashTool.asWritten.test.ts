@@ -143,6 +143,7 @@ describe('a failure the pipe hid is said', () => {
   test('without what runs it, and a group or a loop as one', async () => {
     const said = async (command: string): Promise<string> => (await received(command)).split('\n').at(-1)!
     expect(await said(`CI=1 ${bin} ${join(dir, 'bin', 'make')} -j4 big 2>/dev/null | tail -1`)).toBe('Exit code 2 from `make -j4`, behind the pipe.')
+    expect(await said(`${bin} make 2>&1 | tail -1`)).toBe('Exit code 2 from `make`, behind the pipe.')
     expect(await said('(echo a; exit 4) | cat')).toBe('Exit code 4 from `( … )`, behind the pipe.')
     expect(await said('{ echo a; (exit 5); } | cat')).toBe('Exit code 5 from `{ … }`, behind the pipe.')
     expect(await said('for i in 1 2; do (exit 6); done | cat')).toBe('Exit code 6 from `… done`, behind the pipe.')
