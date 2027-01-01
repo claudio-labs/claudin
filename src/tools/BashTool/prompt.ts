@@ -118,12 +118,12 @@ Only create commits when the user asks for one; if that is unclear, ask first. I
 
 Destructive commands — \`push --force\`, \`reset --hard\`, \`checkout .\`, \`restore .\`, \`clean -f\`, \`branch -D\` — and hook skips (\`--no-verify\`, \`--no-gpg-sign\`) need the user to ask for them by name; a force push to main/master gets a warning instead of a run. Never amend unless the user asks: when a pre-commit hook fails the commit did NOT happen, so \`--amend\` would rewrite the PREVIOUS commit and can destroy work. Fix the issue, re-stage, and create a NEW commit.
 
-1. Read the repo in a SINGLE ${GIT_TOOL_NAME} call, passing the reads as one \`commands\` list: \`git status\` (never \`-uall\`, which can exhaust memory on large repos), \`git diff\` for staged and unstaged changes, and \`git log\` for this repository's commit-message style. Don't run anything beyond the git/gh commands this protocol calls for.
+1. Read the repo in a SINGLE ${GIT_TOOL_NAME} call, passing the reads as one \`commands\` list: \`git status -sb\` (never \`-uall\`, which can exhaust memory on large repos), \`git diff\` for staged and unstaged changes, and \`git log --oneline -10\` for this repository's commit-message style. Don't run anything beyond the git/gh commands this protocol calls for.
 2. Draft a concise (1-2 sentence) message in that style, saying WHY rather than what — "add" for a wholly new feature, "update" for an enhancement to an existing one, "fix" for a bug fix.
-3. Stage the files **by name** (never \`git add -A\` or \`git add .\`, which sweep in .env, credentials and large binaries — warn the user if they ask for a file that likely holds secrets), then commit and run \`git status\` to verify. All three go in one more ${GIT_TOOL_NAME} call: the list runs in order and stops at the first failure, which is what makes batching them safe. If there is nothing to commit, don't create an empty one.${commitAttribution ? `\n\nEvery commit message must end with this trailer, on its own line after a blank one:\n\n${commitAttribution}` : ''}
+3. Stage the files **by name** (never \`git add -A\` or \`git add .\`, which sweep in .env, credentials and large binaries — warn the user if they ask for a file that likely holds secrets), then commit and run \`git status -sb\` to verify. All three go in one more ${GIT_TOOL_NAME} call: the list runs in order and stops at the first failure, which is what makes batching them safe. If there is nothing to commit, don't create an empty one.${commitAttribution ? `\n\nEvery commit message must end with this trailer, on its own line after a blank one:\n\n${commitAttribution}` : ''}
 
 <example>
-${GIT_TOOL_NAME}({commands: ["git add file-one.ts file-two.ts", "git commit -m \\"Commit subject here.\\n\\nBody line here.${commitAttribution ? `\\n\\n${commitAttribution}` : ''}\\"", "git status"]})
+${GIT_TOOL_NAME}({commands: ["git add file-one.ts file-two.ts", "git commit -m \\"Commit subject here.\\n\\nBody line here.${commitAttribution ? `\\n\\n${commitAttribution}` : ''}\\"", "git status -sb"]})
 </example>
 
 Pass the whole message — subject, blank line and body — as ONE quoted \`-m\` argument: inside quotes a newline is literal, so the formatting survives. Quote that argument with '…' instead of "…" when the message contains a backtick or a \`$\`, which bash would otherwise expand before git saw it — inside single quotes both are literal. Inside "…", put a backslash before every \`"\` and \`\\\` the message itself contains, and before each backtick and \`$\` too when an apostrophe rules single quotes out. Escaping always works, so no commit message needs ${BASH_TOOL_NAME}. Never use \`-i\` (interactive rebase or add — it needs a TTY), nor \`--no-edit\` with \`git rebase\`, which is not a valid rebase flag.${commitAttribution ? '' : `\n\nDo not append an AI attribution trailer to the message (e.g. "🤖 Generated with Claude Code", "Generated with Claude Code", "Co-Authored-By: Claude") — write it with no such footer.`}
@@ -132,7 +132,7 @@ Pass the whole message — subject, blank line and body — as ONE quoted \`-m\`
 
 Use \`gh\` for everything GitHub — issues, pull requests, checks, releases — through the ${GIT_TOOL_NAME} tool, which runs gh as well as git; given a GitHub URL, use gh to read it. A PR's review comments come back from \`gh api repos/foo/bar/pulls/123/comments\`.
 
-Before opening one, read the whole branch rather than its last commit, again in a SINGLE ${GIT_TOOL_NAME} call: status, diff, whether the branch tracks a remote and is up to date with it, and \`git log\` plus \`git diff [base-branch]...HEAD\` for every commit since it diverged. Then create the branch and push with \`-u\` if needed, and open the PR with a title under 70 characters (details belong in the body), returning its URL when you're done.
+Before opening one, read the whole branch rather than its last commit, again in a SINGLE ${GIT_TOOL_NAME} call: status, diff, whether the branch tracks a remote and is up to date with it, and \`git log --oneline [base-branch]..HEAD\` plus \`git diff [base-branch]...HEAD\` for every commit since it diverged. Then create the branch and push with \`-u\` if needed, and open the PR with a title under 70 characters (details belong in the body), returning its URL when you're done.
 
 ${GITHUB_MENTIONS}
 
@@ -157,8 +157,8 @@ function getLeanGitInstructionsBody(
   // instead of a call of its own (3 of 5 bench sessions spent one on it; Claude
   // Code none). The commit itself still waits for the check's result.
   const readStep = isResponseChainsEnabled()
-    ? `1. Read the repo in a SINGLE ${GIT_TOOL_NAME} call, in the same response as your last check if you run one: \`git status\` (never \`-uall\`), \`git diff\` (staged and unstaged), \`git log\` for the message style. Run nothing beyond these git/gh steps and that check.`
-    : `1. Read the repo in a SINGLE ${GIT_TOOL_NAME} call: \`git status\` (never \`-uall\`), \`git diff\` (staged and unstaged), \`git log\` for the message style. Run nothing beyond these git/gh steps.`
+    ? `1. Read the repo in a SINGLE ${GIT_TOOL_NAME} call, in the same response as your last check if you run one: \`git status -sb\` (never \`-uall\`), \`git diff\` (staged and unstaged), \`git log --oneline -10\` for the message style. Run nothing beyond these git/gh steps and that check.`
+    : `1. Read the repo in a SINGLE ${GIT_TOOL_NAME} call: \`git status -sb\` (never \`-uall\`), \`git diff\` (staged and unstaged), \`git log --oneline -10\` for the message style. Run nothing beyond these git/gh steps.`
   // CLAUDIN_ONE_CALL_COMMIT (wins over the read step above): the model follows
   // this protocol's steps literally — 5 of 5 bench sessions spent one Git call
   // reading and one committing, where Claude Code chains the commit onto its
@@ -166,12 +166,12 @@ function getLeanGitInstructionsBody(
   // commits are in the context, and the guard in agent/tools/responseChain.ts
   // (armed by this flag) skips the commit if a call before it failed.
   const steps = isOneCallCommitEnabled()
-    ? `1. When every change you are committing is one you made in this session, commit in ONE ${GIT_TOOL_NAME} call: stage the files by name — never \`git add -A\` or \`git add .\`; warn about any that likely hold secrets — then commit and run \`git status\`. That call can share the response with your last edit or check: if a call before it fails, the commit is skipped. Match the style of the recent commits in your context, in a 1-2 sentence message saying why, not what.
-2. Otherwise — changes you did not make, a tree you are unsure of, or no recent commits in your context — read the repo first in a SINGLE ${GIT_TOOL_NAME} call: \`git status\` (never \`-uall\`), \`git diff\` (staged and unstaged), \`git log\` for the message style. Run nothing beyond these git/gh steps. Then commit as in 1, in one more ${GIT_TOOL_NAME} call.
+    ? `1. When every change you are committing is one you made in this session, commit in ONE ${GIT_TOOL_NAME} call: stage the files by name — never \`git add -A\` or \`git add .\`; warn about any that likely hold secrets — then commit and run \`git status -sb\`. That call can share the response with your last edit or check: if a call before it fails, the commit is skipped. Match the style of the recent commits in your context, in a 1-2 sentence message saying why, not what.
+2. Otherwise — changes you did not make, a tree you are unsure of, or no recent commits in your context — read the repo first in a SINGLE ${GIT_TOOL_NAME} call: \`git status -sb\` (never \`-uall\`), \`git diff\` (staged and unstaged), \`git log --oneline -10\` for the message style. Run nothing beyond these git/gh steps. Then commit as in 1, in one more ${GIT_TOOL_NAME} call.
 3. Nothing to commit: no empty commit.`
     : `${readStep}
 2. Write a 1-2 sentence message in that style saying why, not what.
-3. In one more ${GIT_TOOL_NAME} call, stage files by name — never \`git add -A\` or \`git add .\`; warn about any that likely hold secrets — then commit and run \`git status\`. Nothing to commit: no empty commit.`
+3. In one more ${GIT_TOOL_NAME} call, stage files by name — never \`git add -A\` or \`git add .\`; warn about any that likely hold secrets — then commit and run \`git status -sb\`. Nothing to commit: no empty commit.`
   return `# Committing changes with git
 
 Commit only when the user asks; if unclear, ask first. If on the default branch, branch first. Never update the git config; never push unless asked. Destructive commands — \`push --force\`, \`reset --hard\`, \`checkout .\`, \`restore .\`, \`clean -f\`, \`branch -D\` — and hook skips (\`--no-verify\`, \`--no-gpg-sign\`) run only when the user asks for them by name; warn instead of force-pushing to main/master. Never amend unless asked: a failed pre-commit hook means the commit did NOT happen, so fix it, re-stage and make a NEW commit.
@@ -179,14 +179,14 @@ Commit only when the user asks; if unclear, ask first. If on the default branch,
 ${steps}${commitAttribution ? `\n\nEvery commit message must end with this trailer, on its own line after a blank one:\n\n${commitAttribution}` : ''}
 
 <example>
-${GIT_TOOL_NAME}({commands: ["git add a.ts b.ts", "git commit -m \\"Subject.\\n\\nBody line here.${commitAttribution ? `\\n\\n${commitAttribution}` : ''}\\"", "git status"]})
+${GIT_TOOL_NAME}({commands: ["git add a.ts b.ts", "git commit -m \\"Subject.\\n\\nBody line here.${commitAttribution ? `\\n\\n${commitAttribution}` : ''}\\"", "git status -sb"]})
 </example>
 
 Subject, blank line and body go in ONE quoted \`-m\` argument: '…' when it holds a backtick or a \`$\`, otherwise "…"; inside "…", put a backslash before every \`"\` and \`\\\` in it, and before each backtick and \`$\` too when an apostrophe rules out '…'. No commit message needs ${BASH_TOOL_NAME}. Never use \`-i\` (it needs a TTY), nor \`--no-edit\` with \`git rebase\`.${commitAttribution ? '' : ' Add no AI attribution trailer ("Generated with Claude Code", "Co-Authored-By: Claude").'}
 
 # Creating pull requests
 
-Use \`gh\` through the ${GIT_TOOL_NAME} tool for everything GitHub, a GitHub URL included (review comments: \`gh api repos/foo/bar/pulls/123/comments\`). Before opening a PR, read the whole branch in a SINGLE ${GIT_TOOL_NAME} call: status, diff, remote tracking and sync, \`git log\` and \`git diff [base-branch]...HEAD\`. Create the branch and push with \`-u\` if needed, open the PR with a title under 70 characters (details go in the body), and return its URL. ${GITHUB_MENTIONS}
+Use \`gh\` through the ${GIT_TOOL_NAME} tool for everything GitHub, a GitHub URL included (review comments: \`gh api repos/foo/bar/pulls/123/comments\`). Before opening a PR, read the whole branch in a SINGLE ${GIT_TOOL_NAME} call: status, diff, remote tracking and sync, \`git log --oneline [base-branch]..HEAD\` and \`git diff [base-branch]...HEAD\`. Create the branch and push with \`-u\` if needed, open the PR with a title under 70 characters (details go in the body), and return its URL. ${GITHUB_MENTIONS}
 
 <example>
 ${GIT_TOOL_NAME}({commands: ["gh pr create --title 'the pr title' --body '## Summary\\n<1-3 bullets>\\n\\n## Test plan\\n[checklist]${prAttribution ? `\\n\\n${prAttribution}` : ''}'"]})
