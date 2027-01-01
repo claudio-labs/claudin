@@ -239,9 +239,9 @@ Do **not** chase the percentage. It cannot tell a real assertion from
 number it could report — they pin request-byte determinism (the prompt cache
 stops hitting the moment it breaks — eight of them, from `toolResultMessages` to
 `systemPromptStability`, are the prefix and marker guards mapped in cache.md §1),
-per-filter reduction, the build-system invariants, and that a change scoped to
-the Codex backend leaves every other provider's request alone. What
-the ratio is good for is noticing a *loss*: a refactor that
+what the Bash filter takes out of real captures, the build-system invariants, and
+that a change scoped to the Codex backend leaves every other provider's request
+alone. What the ratio is good for is noticing a *loss*: a refactor that
 deletes a suite along with the code it covered. Re-record deliberately with
 `bun run test:floor:update`.
 

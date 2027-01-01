@@ -17,7 +17,7 @@
  *     the same request bytes, or the prompt cache silently stops hitting.
  *   - stableStubState.stub-byte-stability — a compaction stub must be
  *     byte-identical across runs for the same reason.
- *   - reductionFloors — the per-filter reduction report for the bash filter.
+ *   - reductionFloors — what the bash filter takes out of real captures, and what stays.
  *
  * …and the prompt-cache prefix guards (cache.md §1, "Who guards the prefix"):
  * every request must re-send what the previous one sent. They are what turns a

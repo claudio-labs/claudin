@@ -1,7 +1,9 @@
 # Bash Output Filter — Technical Design
 
+> **Superseded on 2027-01-01** by [the current design](../../../tech/bash-output-filter/README.md): one table of progress lines in place of a filter per command, and no rewrite of the command. Here for the reasons behind the first version.
+
 > **Status:** v1 spec rev 2 — pós-review aplicado. Pronta para implementação.
-> **Discovery:** [`docs/archive/discovery/bash-output-filter/`](../../archive/discovery/bash-output-filter/) — fechado em 2026-05-05.
+> **Discovery:** [`docs/archive/discovery/bash-output-filter/`](../../discovery/bash-output-filter/) — fechado em 2026-05-05.
 
 ## Resumo de uma frase
 

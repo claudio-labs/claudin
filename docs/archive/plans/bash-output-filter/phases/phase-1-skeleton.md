@@ -19,7 +19,7 @@ Cria o módulo `src/tools/shared/outputFilter/Bash/` com toda a infraestrutura, 
 | Arquivo | LoC est. | Conteúdo |
 |---|---|---|
 | `src/tools/shared/outputFilter/Bash/index.ts` | ~120 | Public API: `planFilter`, `applyFilterToStdout`, types (`FilterSpec`, `RewriteContext`, `PreExecPlan`, `PipelineResult`), inline `safeApply` |
-| `src/tools/shared/outputFilter/Bash/pipeline.ts` | ~200 | 11-stage pure pipeline (port direto de [`validation/pipeline.ts`](../../../archive/discovery/bash-output-filter/validation/pipeline.ts)) |
+| `src/tools/shared/outputFilter/Bash/pipeline.ts` | ~200 | 11-stage pure pipeline (port direto de [`validation/pipeline.ts`](../../../discovery/bash-output-filter/validation/pipeline.ts)) |
 | `src/tools/shared/outputFilter/Bash/registry.ts` | ~70 | `findFilterForCommand`, `canonicalizeForMatching` (strip `sudo`, env vars), `matchesCommand` |
 | `src/tools/shared/outputFilter/Bash/markers.ts` | ~40 | `wrapStdoutWithMarkers` reusando `escapeXmlAttr` de `src/shared/data/xml.ts` |
 | `src/tools/shared/outputFilter/Bash/userFilters.ts` | ~140 | Stub: zod schema + safe loader. Carregamento real em Phase 6. |

@@ -1,6 +1,6 @@
 # Discovery: Bash Output Filter (command-aware)
 
-> **Status:** discovery **fechado em 2026-05-05** com cobertura empírica considerada suficiente. Tier 1.5 (16 comandos sem dados reais) fica como "follow-up via Fase 0 telemetria ou installs futuros". Spec técnica da v1 em [`docs/tech/bash-output-filter/architecture.md`](../../../tech/bash-output-filter/architecture.md). Implementação ainda não iniciada.
+> **Status:** discovery **fechado em 2026-05-05** com cobertura empírica considerada suficiente. Tier 1.5 (16 comandos sem dados reais) fica como "follow-up via Fase 0 telemetria ou installs futuros". Spec técnica da v1 em [`docs/archive/plans/bash-output-filter/architecture.md`](../../plans/bash-output-filter/architecture.md). Implementação ainda não iniciada.
 > **Última atualização:** 2026-05-05
 
 ## Contexto
