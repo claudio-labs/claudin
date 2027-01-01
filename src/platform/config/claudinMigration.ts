@@ -216,6 +216,11 @@ export async function migrateLegacyClaudeDir(
 
   if (existsSync(legacyDir)) {
     report.tokens = copyCredentialsIfNeeded(legacyDir, newDir, errors, warnings)
+    // On macOS Claude Code's login is in the Keychain. It is not copied: two
+    // programs on one refresh token sign each other out.
+    if (process.platform === 'darwin' && !existsSync(join(legacyDir, '.credentials.json'))) {
+      warnings.push("Claude Code's login is in the Keychain and was not copied — sign in with /provider")
+    }
     report.settingsKeys = mergeSettings(legacyDir, newDir, errors)
   }
 

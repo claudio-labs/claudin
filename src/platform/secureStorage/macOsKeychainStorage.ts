@@ -4,9 +4,8 @@ import { execFileNoThrow } from 'src/shared/proc/execFileNoThrow.js'
 import { execSyncWithDefaults_DEPRECATED } from 'src/shared/proc/execFileNoThrowPortable.js'
 import { jsonParse, jsonStringify } from 'src/platform/slowOperations.js'
 import {
-  CREDENTIALS_SERVICE_SUFFIX,
   clearKeychainCache,
-  getMacOsKeychainStorageServiceName,
+  getKeychainLoginsItem,
   getUsername,
   KEYCHAIN_CACHE_TTL_MS,
   keychainCacheState,
@@ -24,6 +23,79 @@ import type { SecureStorage, SecureStorageData } from 'src/platform/secureStorag
 // accounting differences.
 const SECURITY_STDIN_LINE_LIMIT = 4096 - 64
 
+/** What `security` exits with for an item that is not there. */
+const ITEM_NOT_FOUND = 44
+
+/**
+ * An item as it is now, past the cache: null when there is none, undefined when
+ * the Keychain would not say (it is locked, or the item is not ours to read).
+ */
+export function readKeychainItem(
+  serviceName: string,
+): SecureStorageData | null | undefined {
+  try {
+    const { exitCode, stdout } = execaSync(
+      'security',
+      ['find-generic-password', '-a', getUsername(), '-w', '-s', serviceName],
+      { stdio: ['ignore', 'pipe', 'pipe'], reject: false },
+    )
+    if (exitCode === ITEM_NOT_FOUND) return null
+    return exitCode === 0 ? jsonParse(keychainItemJson(stdout)) : undefined
+  } catch (_e) {
+    return undefined
+  }
+}
+
+/** Write an item whole, leaving the cache to the caller. */
+export function writeKeychainItem(
+  serviceName: string,
+  data: SecureStorageData,
+): boolean {
+  const username = getUsername()
+  const jsonString = jsonStringify(data)
+
+  // Convert to hexadecimal to avoid any escaping issues
+  const hexValue = Buffer.from(jsonString, 'utf-8').toString('hex')
+
+  // Prefer stdin (`security -i`) so process monitors (CrowdStrike et al.)
+  // see only "security -i", not the payload (INC-3028).
+  // When the payload would overflow the stdin line buffer, fall back to
+  // argv. Hex in argv is recoverable by a determined observer but defeats
+  // naive plaintext-grep rules, and the alternative — silent credential
+  // corruption — is strictly worse. ARG_MAX on darwin is 1MB so argv has
+  // effectively no size limit for our purposes.
+  const command = `add-generic-password -U -a "${username}" -s "${serviceName}" -X "${hexValue}"\n`
+
+  let result
+  if (command.length <= SECURITY_STDIN_LINE_LIMIT) {
+    result = execaSync('security', ['-i'], {
+      input: command,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      reject: false,
+    })
+  } else {
+    logForDebugging(
+      `Keychain payload (${jsonString.length}B JSON) exceeds security -i stdin limit; using argv`,
+      { level: 'warn' },
+    )
+    result = execaSync(
+      'security',
+      [
+        'add-generic-password',
+        '-U',
+        '-a',
+        username,
+        '-s',
+        serviceName,
+        '-X',
+        hexValue,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'], reject: false },
+    )
+  }
+  return result.exitCode === 0
+}
+
 export const macOsKeychainStorage = {
   name: 'keychain',
   read(): SecureStorageData | null {
@@ -32,21 +104,10 @@ export const macOsKeychainStorage = {
       return prev.data
     }
 
-    try {
-      const storageServiceName = getMacOsKeychainStorageServiceName(
-        CREDENTIALS_SERVICE_SUFFIX,
-      )
-      const username = getUsername()
-      const result = execSyncWithDefaults_DEPRECATED(
-        `security find-generic-password -a "${username}" -w -s "${storageServiceName}"`,
-      )
-      if (result) {
-        const data = jsonParse(keychainItemJson(result))
-        keychainCacheState.cache = { data, cachedAt: Date.now() }
-        return data
-      }
-    } catch (_e) {
-      // fall through
+    const data = readKeychainItem(getKeychainLoginsItem())
+    if (data) {
+      keychainCacheState.cache = { data, cachedAt: Date.now() }
+      return data
     }
     // Stale-while-error: if we had a value before and the refresh failed,
     // keep serving the stale value rather than caching null. Since #23192
@@ -100,53 +161,7 @@ export const macOsKeychainStorage = {
     clearKeychainCache()
 
     try {
-      const storageServiceName = getMacOsKeychainStorageServiceName(
-        CREDENTIALS_SERVICE_SUFFIX,
-      )
-      const username = getUsername()
-      const jsonString = jsonStringify(data)
-
-      // Convert to hexadecimal to avoid any escaping issues
-      const hexValue = Buffer.from(jsonString, 'utf-8').toString('hex')
-
-      // Prefer stdin (`security -i`) so process monitors (CrowdStrike et al.)
-      // see only "security -i", not the payload (INC-3028).
-      // When the payload would overflow the stdin line buffer, fall back to
-      // argv. Hex in argv is recoverable by a determined observer but defeats
-      // naive plaintext-grep rules, and the alternative — silent credential
-      // corruption — is strictly worse. ARG_MAX on darwin is 1MB so argv has
-      // effectively no size limit for our purposes.
-      const command = `add-generic-password -U -a "${username}" -s "${storageServiceName}" -X "${hexValue}"\n`
-
-      let result
-      if (command.length <= SECURITY_STDIN_LINE_LIMIT) {
-        result = execaSync('security', ['-i'], {
-          input: command,
-          stdio: ['pipe', 'pipe', 'pipe'],
-          reject: false,
-        })
-      } else {
-        logForDebugging(
-          `Keychain payload (${jsonString.length}B JSON) exceeds security -i stdin limit; using argv`,
-          { level: 'warn' },
-        )
-        result = execaSync(
-          'security',
-          [
-            'add-generic-password',
-            '-U',
-            '-a',
-            username,
-            '-s',
-            storageServiceName,
-            '-X',
-            hexValue,
-          ],
-          { stdio: ['ignore', 'pipe', 'pipe'], reject: false },
-        )
-      }
-
-      if (result.exitCode !== 0) {
+      if (!writeKeychainItem(getKeychainLoginsItem(), data)) {
         return { success: false }
       }
 
@@ -162,12 +177,9 @@ export const macOsKeychainStorage = {
     clearKeychainCache()
 
     try {
-      const storageServiceName = getMacOsKeychainStorageServiceName(
-        CREDENTIALS_SERVICE_SUFFIX,
-      )
       const username = getUsername()
       execSyncWithDefaults_DEPRECATED(
-        `security delete-generic-password -a "${username}" -s "${storageServiceName}"`,
+        `security delete-generic-password -a "${username}" -s "${getKeychainLoginsItem()}"`,
       )
       return true
     } catch (_e) {
@@ -178,13 +190,9 @@ export const macOsKeychainStorage = {
 
 async function doReadAsync(): Promise<SecureStorageData | null> {
   try {
-    const storageServiceName = getMacOsKeychainStorageServiceName(
-      CREDENTIALS_SERVICE_SUFFIX,
-    )
-    const username = getUsername()
     const { stdout, code } = await execFileNoThrow(
       'security',
-      ['find-generic-password', '-a', username, '-w', '-s', storageServiceName],
+      ['find-generic-password', '-a', getUsername(), '-w', '-s', getKeychainLoginsItem()],
       { useCwd: false, preserveOutputOnError: false },
     )
     if (code === 0 && stdout) {

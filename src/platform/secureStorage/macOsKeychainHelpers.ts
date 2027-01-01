@@ -28,10 +28,12 @@ export const CREDENTIALS_SERVICE_SUFFIX = '-credentials'
 
 /**
  * Get the service/resource name for secure storage, scoped by CLAUDIN_CONFIG_DIR
- * if it's set to a non-default location.
+ * if it's set to a non-default location. The default `app` stays: on Linux and
+ * Windows it is part of what finds the logins already stored.
  */
 export function getSecureStorageServiceName(
   serviceSuffix: string = '',
+  app: 'Claude Code' | 'Claudin' = 'Claude Code',
 ): string {
   const configDir = getClaudinConfigHomeDir()
   const isDefaultDir = !process.env.CLAUDIN_CONFIG_DIR
@@ -41,13 +43,21 @@ export function getSecureStorageServiceName(
   const dirHash = isDefaultDir
     ? ''
     : `-${createHash('sha256').update(configDir).digest('hex').substring(0, 8)}`
-  return `Claude Code${getOauthConfig().OAUTH_FILE_SUFFIX}${serviceSuffix}${dirHash}`
+  return `${app}${getOauthConfig().OAUTH_FILE_SUFFIX}${serviceSuffix}${dirHash}`
 }
 
 export function getMacOsKeychainStorageServiceName(
   serviceSuffix: string = '',
 ): string {
   return getSecureStorageServiceName(serviceSuffix)
+}
+
+/**
+ * The Keychain item Claudin's logins are in. On macOS `Claude Code-credentials`
+ * belongs to the official Claude Code: oauth/keychainItem.ts moved them out.
+ */
+export function getKeychainLoginsItem(): string {
+  return getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX, 'Claudin')
 }
 
 const HEX_RE = /^(?:[0-9a-f]{2})+$/

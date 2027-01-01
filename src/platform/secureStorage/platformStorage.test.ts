@@ -2,7 +2,7 @@
 import { afterAll, expect, test, mock, describe, beforeEach, afterEach } from "bun:test";
 import { linuxSecretStorage } from "src/platform/secureStorage/linuxSecretStorage.js";
 import { windowsCredentialStorage } from "src/platform/secureStorage/windowsCredentialStorage.js";
-import { getSecureStorageServiceName, CREDENTIALS_SERVICE_SUFFIX } from "src/platform/secureStorage/macOsKeychainHelpers.js";
+import { getKeychainLoginsItem, getSecureStorageServiceName, CREDENTIALS_SERVICE_SUFFIX } from "src/platform/secureStorage/macOsKeychainHelpers.js";
 
 const realExeca = await import("execa");
 
@@ -54,6 +54,14 @@ describe("Secure Storage Platform Implementations", () => {
       expect(otherName).not.toBe(defaultName);
       expect(otherName).toContain("Claude Code");
       expect(otherName).toContain(CREDENTIALS_SERVICE_SUFFIX);
+    });
+
+    test("macOS logins have an item of their own, scoped the same way", () => {
+      delete process.env.CLAUDIN_CONFIG_DIR;
+      expect(getKeychainLoginsItem()).toBe("Claudin-credentials");
+
+      process.env.CLAUDIN_CONFIG_DIR = "/tmp/other-config";
+      expect(getKeychainLoginsItem()).toMatch(/^Claudin-credentials-[0-9a-f]{8}$/);
     });
 
     test("Linux storage uses scoped service name", () => {

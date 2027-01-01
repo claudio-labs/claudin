@@ -2,7 +2,7 @@
 // official Claude Code uses, and every start took the login it found there:
 // Claude Code was signed out minutes after each sign-in (2026-12-31).
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -194,6 +194,15 @@ describe('the starts after it', () => {
     expect(security.item(claudeCodes)).toHaveProperty('claudeAiOauth', login('claude-code'))
     expect(getSecureStorage().read()).toEqual({})
   })
+})
+
+test('a start moves them before it asks whether the account has managed settings', () => {
+  const entry = readFileSync(join(import.meta.dir, '../../platform/entrypoints/cli.tsx'), 'utf8')
+  const at = (call: string): number => entry.indexOf(`${call}()`)
+
+  expect(at('enableConfigs')).toBeGreaterThan(0)
+  expect(at('await migrateAccounts')).toBeGreaterThan(at('enableConfigs'))
+  expect(at('applySafeConfigEnvironmentVariables')).toBeGreaterThan(at('await migrateAccounts'))
 })
 
 describe('a Keychain that refuses', () => {

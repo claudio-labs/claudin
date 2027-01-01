@@ -142,13 +142,18 @@ function resetMigrationConfig(): void {
 
 describe('migrateLegacyClaudeDir', () => {
   let dirs: { home: string; legacy: string; next: string }
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const runOn = (value: string) => Object.defineProperty(process, 'platform', { ...platform, value })
 
   beforeEach(() => {
     dirs = makeTempHome()
     resetMigrationConfig()
+    // On a Mac the report also says where the login is.
+    runOn('linux')
   })
 
   afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
     resetMigrationConfig()
     try {
       rmSync(dirs.home, { recursive: true, force: true })
@@ -207,6 +212,18 @@ describe('migrateLegacyClaudeDir', () => {
   // The migration is sign-in only since /import took over config transfer.
   // Content that ~/.claude/ carries must be left where it is, so that /import
   // is the single thing deciding what lands in ~/.claudin/ and what conflicts.
+  test.each([
+    ['darwin', ["Claude Code's login is in the Keychain and was not copied — sign in with /provider"]],
+    ['linux', []],
+  ])('with no login file to copy, says on %s where the login is', async (os, warnings) => {
+    mkdirSync(dirs.legacy, { recursive: true })
+    runOn(os)
+
+    const report = await migrateLegacyClaudeDir({ homeDir: dirs.home, newDir: dirs.next })
+
+    expect(report.warnings).toEqual(warnings)
+  })
+
   test('leaves CLAUDE.md, skills, agents, commands, plugins and keybindings to /import', async () => {
     mkdirSync(dirs.legacy, { recursive: true })
     writeFileSync(

@@ -202,6 +202,16 @@ async function main(): Promise<void> {
     enableConfigs()
   }
 
+  // Before anything reads a stored login. Applying settings.env below can: it
+  // asks if the account has managed settings, and keeps the answer. It overlaps
+  // the main import, and costs one secure-storage read with nothing to move.
+  {
+    const { migrateAccounts } = await import('src/providers/oauth/accountMigration.js')
+    for (const notice of await migrateAccounts()) {
+      process.stderr.write(`\x1b[33m${notice}\x1b[0m\n`)
+    }
+  }
+
   // Apply settings.env from user settings
   {
     const { applySafeConfigEnvironmentVariables } = await import('src/platform/config/managedEnv.js')
@@ -216,15 +226,6 @@ async function main(): Promise<void> {
     const { runStartupUpdateCheck } = await import('src/platform/install/startupUpdateCheck.js')
     await runStartupUpdateCheck(args)
   })()
-
-  // Before anything reads a stored login. It overlaps the main import, and
-  // costs one secure-storage read when there is nothing to move.
-  {
-    const { migrateAccounts } = await import('src/providers/oauth/accountMigration.js')
-    for (const notice of await migrateAccounts()) {
-      process.stderr.write(`\x1b[33m${notice}\x1b[0m\n`)
-    }
-  }
 
   // Resolve the active provider once — it gates the GitHub Copilot token
   // refresh below and the clear-on-start logic further down. enableConfigs()

@@ -23,6 +23,7 @@ import {
   type SecureStorageData,
   type StoredAccount,
 } from 'src/platform/secureStorage/index.js'
+import { leaveClaudeCodeItem, sharesClaudeCodeItem } from 'src/providers/oauth/keychainItem.js'
 import { LOGIN_PROFILES } from 'src/providers/oauth/loginProfiles.js'
 import {
   addProviderProfile,
@@ -124,11 +125,16 @@ function moveLogins(): string[] {
   return created.map(profile => `added "${profile.name}" to /provider for the login already stored`)
 }
 
-/** Runs the migration when there is something to move; returns what the user should be told. */
+/**
+ * Runs the migration when there is something to move; returns what the user
+ * should be told. On macOS the logins leave the item Claude Code uses first, so
+ * an old slot found after that is never the one Claude Code signs in with.
+ */
 export async function migrateAccounts(): Promise<string[]> {
   if (isBareMode()) return []
   try {
-    if (!hasLegacySlot(await getSecureStorage({ allowPlainTextFallback: true }).readAsync())) return []
+    const shared = sharesClaudeCodeItem()
+    if (!shared && !hasLegacySlot(await getSecureStorage({ allowPlainTextFallback: true }).readAsync())) return []
 
     const configDir = getClaudinConfigHomeDir()
     await mkdir(configDir, { recursive: true })
@@ -142,6 +148,7 @@ export async function migrateAccounts(): Promise<string[]> {
         return undefined
       })
     try {
+      if (shared) leaveClaudeCodeItem()
       return moveLogins()
     } finally {
       await release?.()
