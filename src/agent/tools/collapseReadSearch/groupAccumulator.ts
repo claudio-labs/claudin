@@ -1,4 +1,4 @@
-// The accumulator a collapse group builds up, its constructor and the ⎿ hint setter; moved from collapseReadSearch.ts.
+// The accumulator a collapse group builds up, and its constructor; moved from collapseReadSearch.ts.
 import type {
   BranchAction,
   CommitKind,
@@ -14,7 +14,7 @@ import type { MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { emptyMemoryOps, type MemoryScopeOps } from 'src/agent/tools/collapseReadSearch/memoryScope.js'
 import type { CollapseLane, LaneCall } from 'src/agent/tools/collapseReadSearch/lanes.js'
 
-export type FoldedCall = { lane: CollapseLane; call: LaneCall }
+type FoldedCall = { lane: CollapseLane; call: LaneCall }
 
 export type GroupAccumulator = {
   messages: CollapsibleMessage[]
@@ -29,9 +29,6 @@ export type GroupAccumulator = {
   // Memory operations per memory directory, tracked apart from the regular
   // counts. Each scope's readFilePaths ⊆ readFilePaths above.
   memoryOps: Record<MemoryScope, MemoryScopeOps>
-  // The file the latest write touched, once it is known. Set apart from the
-  // hint because its row needs the file's live +/−.
-  latestWritePath?: string
   // MCP tool calls (tracked separately so display says "Called slack" not "Read N files")
   mcpCallCount: number
   mcpServerNames: Set<string>
@@ -49,6 +46,11 @@ export type GroupAccumulator = {
   gitOpBashCount: number
   // Waits, by tool_use id: what each waited for, and how long once it ended
   waits: Map<string, WaitStat>
+  // Calls that failed, and those of them that would have written a file
+  failedCount: number
+  failedEditCount: number
+  // Commands an earlier failure kept from running
+  skippedCount: number
   /** The PreToolUse hook summaries it absorbed. */
   hookSummaries: SystemStopHookSummaryMessage[]
 }
@@ -72,6 +74,9 @@ export function createEmptyGroup(): GroupAccumulator {
     prs: [],
     gitOpBashCount: 0,
     waits: new Map(),
+    failedCount: 0,
+    failedEditCount: 0,
+    skippedCount: 0,
     hookSummaries: [],
   }
 }

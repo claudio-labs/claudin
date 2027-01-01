@@ -73,6 +73,13 @@ describe('buildMessageLookups', () => {
   })
 })
 
+test('a command whose exit code a pipe hid is marked as the failure it is', () => {
+  const ran = (id: string, hiddenExit: object) =>
+    createUserMessage({ content: [toolResultBlock(id)], toolUseResult: { stdout: '', stderr: '', hiddenExit } })
+  const messages = [ran('toolu_1', { code: 1 }), ran('toolu_2', { code: 1, answer: true })]
+  expect([...buildMessageLookups(normalizeMessages(messages), messages).erroredToolUseIDs]).toEqual(['toolu_1'])
+})
+
 describe('hasUnresolvedHooksFromLookup', () => {
   test('returns false when no hook activity tracked', () => {
     const { messages } = buildFixture()

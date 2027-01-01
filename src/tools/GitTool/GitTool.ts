@@ -1,7 +1,7 @@
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { z } from 'zod/v4'
 import { isAbsolute } from 'path'
-import { buildTool, findToolByName, type ToolCallProgress, type ToolDef, type ToolUseContext } from 'src/tools/Tool.js'
+import { buildTool, findToolByName, type ResolvedInput, type ToolCallProgress, type ToolDef, type ToolUseContext } from 'src/tools/Tool.js'
 import { uniq } from 'src/shared/data/array.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
@@ -115,16 +115,16 @@ async function checksRefusal(
   checks: readonly string[],
   cwd: string | undefined,
   context: ToolUseContext,
-): Promise<string | null> {
-  const reason =
-    checks.length > MAX_THEN_COMMANDS
-      ? `\`checks\` takes at most ${MAX_THEN_COMMANDS} commands.`
-      : cwd !== undefined
-        ? '`checks` run in the working directory, and this call names another checkout in `cwd`.'
-        : await thenSkipReason(checks, context).then(skip => (skip === null ? null : `\`checks\` cannot run: ${skip}.`))
-  return reason === null
-    ? null
-    : `${reason} Nothing in this call ran: run the checks as their own Bash call, or send the git commands without them.`
+): Promise<Extract<ResolvedInput<Input>, { ok: false }> | null> {
+  const refuse = (reason: string, denied?: true) => ({
+    ok: false as const,
+    denied,
+    message: `${reason} Nothing in this call ran: run the checks as their own Bash call, or send the git commands without them.`,
+  })
+  if (checks.length > MAX_THEN_COMMANDS) return refuse(`\`checks\` takes at most ${MAX_THEN_COMMANDS} commands.`)
+  if (cwd !== undefined) return refuse('`checks` run in the working directory, and this call names another checkout in `cwd`.')
+  const skip = await thenSkipReason(checks, context)
+  return skip === null ? null : refuse(`\`checks\` cannot run: ${skip}.`, true)
 }
 
 const inputSchema = lazySchema(() =>
@@ -261,7 +261,7 @@ export const GitTool = buildTool({
     const checks = thenCommands(input.checks)
     if (checks.length > 0) {
       const refusal = await checksRefusal(checks, input.cwd, context)
-      if (refusal !== null) return { ok: false, message: refusal }
+      if (refusal !== null) return refusal
     }
     return { ok: true, input: { ...rest, commands, ...(checks.length > 0 && { checks }) } }
   },

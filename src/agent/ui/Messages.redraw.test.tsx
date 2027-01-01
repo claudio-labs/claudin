@@ -61,7 +61,7 @@ const answer = (id: string, content = 'ok', isError = false) =>
   createUserMessage({ content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] as never, toolUseResult: (isError ? content : { stdout: content, stderr: '', interrupted: false }) as never })
 const failed = (id: string) => answer(id, 'Error: no', true)
 const rule = (n: number) => createAttachmentMessage({ type: 'nested_memory', path: `/repo/r${n}.md`, displayPath: `.claudin/rules/r${n}.md`, content: { path: `/repo/r${n}.md`, type: 'Project', content: 'x' } } as never) as Message
-const progress = (id: string, data: object) => ({ type: 'progress', uuid: crypto.randomUUID(), timestamp: '2026-12-31T00:00:00.000Z', toolUseID: `p-${id}`, parentToolUseID: id, data }) as unknown as Message
+const progress = (id: string, data: object) => ({ type: 'progress', uuid: crypto.randomUUID(), timestamp: new Date().toISOString(), toolUseID: `p-${id}`, parentToolUseID: id, data }) as unknown as Message
 const ticked = (id: string, n: number) => progress(id, { type: 'bash_progress', output: `line ${n}`, fullOutput: `line ${n}`, elapsedTimeSeconds: n, totalLines: n })
 const hook = (id: string) => progress(id, { type: 'hook_progress', hookEvent: 'PostToolUse', hookName: 'PostToolUse:lint', command: 'lint.sh' })
 const hookDone = (id: string) => createAttachmentMessage({ type: 'hook_success', hookName: 'PostToolUse:lint', hookEvent: 'PostToolUse', toolUseID: id, content: '', stdout: '', stderr: '', exitCode: 0 } as never) as Message
@@ -115,8 +115,8 @@ async function mount(rows = 500) {
   }
 }
 
-// A call that failed keeps a row of its own, so there is one row per call to count.
-const settled = [say('first'), bash('done'), failed('done'), say('second'), rule(1), rule(2), createUserMessage({ content: 'and then?' })]
+// A call that never folds, so there is one row per call to count.
+const settled = [say('first'), call('done', 'Plan', {}), answer('done'), say('second'), rule(1), rule(2), createUserMessage({ content: 'and then?' })]
 
 describe('a message that arrives draws', () => {
   /** What is drawn between two states, by the text or the call of its message. */
@@ -150,13 +150,12 @@ describe('a message that arrives draws', () => {
   })
 
   test('the rows of a call a hook still runs for', async () => {
-    const before = { messages: [...settled, bash('b'), failed('b'), hook('b')] }
-    expect(await drawnBetween(before, withNext(before))).toEqual(['b', 'answer to b', 'next'])
+    const before = { messages: [...settled, call('p', 'Plan', {}), answer('p'), hook('p')] }
+    expect(await drawnBetween(before, withNext(before))).toEqual(['p', 'answer to p', 'next'])
   })
 
   test('the row of an agent that goes on after its call was answered', async () => {
-    const launched = [...settled, bash('agent'), failed('agent')]
-    launched.splice(-1, 1, createUserMessage({ content: [{ type: 'tool_result', tool_use_id: 'agent', content: 'Async agent launched successfully.\nagentId: a1', is_error: true }] as never }))
+    const launched = [...settled, call('agent', 'Plan', {}), createUserMessage({ content: [{ type: 'tool_result', tool_use_id: 'agent', content: 'Async agent launched successfully.\nagentId: a1' }] as never })]
     const alive = { messages: launched, tasks: { a1: { status: 'running' } } }
     const over = { messages: launched, tasks: { a1: { status: 'completed' } } }
 
@@ -202,7 +201,7 @@ describe.concurrent('a transcript drawn step by step shows what one drawn at onc
   const SESSIONS: Record<string, State[]> = {
     'a call that ended': [{ messages: b, running: ['b'] }, { messages: [...b, failed('b')] }],
     'an answer that came in above a pasted image': [{ messages: pasted }, { messages: [...pasted, answer('p')] }],
-    'a hook that ended after its call': [{ messages: [...b, failed('b'), hook('b')] }, { messages: [...b, failed('b'), hook('b'), hookDone('b')] }],
+    'a hook that ended after its call': [{ messages: [...plan, hook('p')] }, { messages: [...plan, hook('p'), hookDone('p')] }],
     'rules loaded one by one': [{ messages: settled.slice(0, 5) }, { messages: settled.slice(0, 6) }],
     'the calls of a server that connected late': [{ messages: slack }, { messages: slack, tools: WITH_SLACK }],
     'a call whose tool loaded late': [{ messages: plan, tools: TOOLS.filter(tool => tool.name !== 'Plan') }, { messages: plan }],

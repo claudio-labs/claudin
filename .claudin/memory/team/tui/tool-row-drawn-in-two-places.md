@@ -6,8 +6,8 @@ type: project
 
 A tool row's header is rendered in two independent places:
 
-1. `src/agent/ui/messages/AssistantToolUseMessage.tsx` — a standalone row (Agent, a call
-   that failed, a kind left out in `/config` → "Collapse tools", anything that does not group),
+1. `src/agent/ui/messages/AssistantToolUseMessage.tsx` — a standalone row (Agent, a call that
+   was refused, a kind left out in `/config` → "Collapse tools", anything that does not group),
    and since 2026-12-25 every call of a collapsed group once it is spelled out: under `verbose`
    and ctrl+o nothing folds, and a click opens the group into these rows
    (`ExpandedGroup` in `src/agent/ui/Message.tsx`). An MCP call reads there as
@@ -30,5 +30,5 @@ the icons since (#369); the Edit one also has the file-type icon before the path
 **How to apply:** any change to how a tool row's name or args look (icons, colors, a prefix, a
 label) goes in both, with a render test for each. Verify under ctrl+o and with 2+ parallel
 calls on a live build, not only a single row in the prompt view.
-Two smaller callers draw the icon without being a row header: `LiveCallBlock.tsx` (the call a group
-is running, 2026-12-25) and `src/agent/ui/tasks/renderToolActivity.tsx` (background-agent activity).
+Two smaller callers draw the icon without being a row header: `LiveCallBlock.tsx` (the call an open
+group shows, 2026-12-25) and `src/agent/ui/tasks/renderToolActivity.tsx` (background-agent activity).

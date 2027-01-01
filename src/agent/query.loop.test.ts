@@ -600,6 +600,7 @@ describe('query loop: abort', () => {
     const results = toolResultsIn(run.events)
     expect(results).toHaveLength(1)
     expect(results[0]).toMatchObject({ tool_use_id: id, content: 'Interrupted by user', is_error: true })
+    expect(run.events).toContainEqual(expect.objectContaining({ type: 'user', interrupted: true }))
     expect(userTexts(run.events)).toContain(INTERRUPT_MESSAGE)
   })
 
@@ -1096,6 +1097,8 @@ describe('query loop: FallbackTriggeredError', () => {
         sourceToolAssistantUUID: firstAttempt[0]!.uuid,
       } as never,
     ])
+    // It never ran, so it is no failed call either.
+    expect(run.events).toContainEqual(expect.objectContaining({ type: 'user', interrupted: true }))
     // Order: the filler result, then the warning, then the retry's reply.
     const order = run.events
       .filter(e => e.type === 'user' || e.type === 'system' || e.type === 'assistant')

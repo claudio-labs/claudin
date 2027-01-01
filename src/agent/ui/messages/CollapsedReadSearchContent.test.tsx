@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import chalk from 'chalk'
 import React from 'react'
 import stripAnsi from 'strip-ansi'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
@@ -9,7 +10,7 @@ import type {
 } from 'src/shared/types/message.js'
 import type { MCPProgress } from 'src/shared/types/tools.js'
 import { MCPTool } from 'src/tools/MCPTool/MCPTool.js'
-import { renderToString } from 'src/terminal/render/staticRender.js'
+import { renderToAnsiString, renderToString } from 'src/terminal/render/staticRender.js'
 import { CollapsedReadSearchContent } from 'src/agent/ui/messages/CollapsedReadSearchContent.js'
 import { MessageResponse } from 'src/agent/ui/MessageResponse.js'
 import { createRoot, Text } from 'src/terminal/ink.js'
@@ -33,7 +34,6 @@ const EMPTY_GROUP = {
   searchCount: 0,
   readCount: 0,
   listCount: 0,
-  latestDisplayHint: undefined,
   messages: [],
   displayMessage: undefined,
   uuid: 'group-1',
@@ -42,7 +42,7 @@ const EMPTY_GROUP = {
 
 const lookups = {
   erroredToolUseIDs: new Set<string>(),
-  resolvedToolUseIDs: new Set<string>(),
+  resolvedToolUseIDs: new Set(['e1']),
   progressMessagesByToolUseID: new Map(),
   toolResultByToolUseID: new Map(),
   toolUseByToolUseID: new Map(),
@@ -54,6 +54,7 @@ function render(
   overrides: Partial<CollapsedReadSearchGroup>,
   isActiveGroup = false,
   columns?: number,
+  results = lookups.toolResultByToolUseID,
 ): Promise<string> {
   return renderToString(
     <AppStateProvider>
@@ -61,12 +62,27 @@ function render(
         message={{ ...EMPTY_GROUP, ...overrides }}
         inProgressToolUseIDs={new Set()}
         tools={[] as unknown as Tools}
-        lookups={lookups}
+        lookups={{ ...lookups, toolResultByToolUseID: results }}
         isActiveGroup={isActiveGroup}
       />
     </AppStateProvider>,
     columns,
   ).then(stripAnsi)
+}
+
+const PATCH_TYPES = { A: 'add', M: 'update', D: 'delete', R: 'move' } as const
+
+/** An open group whose last call wrote `files`: a Patch, or the Refactor that renamed a symbol in them. */
+function renderWritten(files: WriteFileStat[], columns?: number): Promise<string> {
+  const isRename = files.some(file => file.kind === 'S')
+  const [name, input] = isRename ? ['Refactor', { mode: 'apply', symbol: 'a', replacement: 'b' }] : ['Patch', { patchText: '' }]
+  const toolUseResult = {
+    type: isRename ? 'apply' : undefined,
+    files: files.map(({ path, kind, ...counts }) => ({ absPath: path, type: kind === 'S' ? undefined : PATCH_TYPES[kind], ...counts })),
+  }
+  const result = { type: 'user', timestamp: '2026-08-12T00:00:00.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 'e1' }] }, toolUseResult }
+  const messages = [{ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'e1', name, input }] } }]
+  return render({ messages: messages as never }, true, columns, new Map([['e1', result as never]]))
 }
 
 /** Collapse every wrap into a single space: what the eye reads, in order. */
@@ -136,20 +152,11 @@ describe('CollapsedReadSearchContent — write lane', () => {
 
   test('a symbol rename reads as a rename but keeps "M" on its row', async () => {
     // The Rename tool rewrites a symbol inside files that keep their path, so
-    // the header says "renamed" while the row carries git's letter for a plain
-    // modification. Asserting only the header would pass with 'S' mapped to 'R'.
-    const out = await render(
-      {
-        writeFileStats: [
-          { path: '/repo/sym.ts', kind: 'S', additions: 3, deletions: 3 },
-        ],
-        latestWriteFile: '/repo/sym.ts',
-      },
-      true,
-    )
-
-    expect(flatten(out)).toContain('Renamed 1 file')
-    expect(out).toContain('M /repo/sym.ts')
+    // the line says "renamed" while the row carries git's letter for a plain
+    // modification. Asserting only the line would pass with 'S' mapped to 'R'.
+    const renamed: WriteFileStat[] = [{ path: '/repo/sym.ts', kind: 'S', additions: 3, deletions: 3 }]
+    expect(flatten(await render({ writeFileStats: renamed }))).toContain('Renamed 1 file')
+    expect(await renderWritten(renamed)).toContain('M /repo/sym.ts')
   })
 
   test('a moved file and a symbol rename share one "renamed" part', async () => {
@@ -182,30 +189,12 @@ describe('CollapsedReadSearchContent — write lane', () => {
     }
   })
 
-  test('a running group shows only the latest file it touched', async () => {
-    // One ⎿ line replaced in place, like the MCP hint — the files written
-    // before it are counted on the header, not stacked underneath.
-    const out = await render(
-      { writeFileStats: stats, latestWriteFile: '/repo/two.ts' },
-      true,
-    )
-
-    expect(out).toContain('updated 1 file')
-    expect(out).toContain('A /repo/two.ts')
-    expect(out).toContain('+14')
+  test('an open group shows the last file its call wrote, and no other', async () => {
+    const out = await renderWritten([stats[2]!, stats[0]!, stats[1]!])
+    expect(out).toContain('A /repo/two.ts  +14')
     expect(out).not.toContain('one.ts')
     expect(out).not.toContain('three.ts')
-  })
-
-  test('a hint takes the line when the latest operation is not a write', async () => {
-    const out = await render(
-      { readCount: 1, writeFileStats: stats, latestDisplayHint: 'src/read.ts' },
-      true,
-    )
-
-    expect(out).toContain('⎿ src/read.ts')
-    expect(out).not.toContain('one.ts')
-    expect(out).not.toContain('two.ts')
+    expect(out.match(/⎿/g)).toHaveLength(1)
   })
 
   test('the ⎿ row keeps its path and its +/− together', async () => {
@@ -214,55 +203,18 @@ describe('CollapsedReadSearchContent — write lane', () => {
     // measured: at 80 and 34 both shapes render identically, at 26 the split
     // one starts eating the path ("M /repo/one.t  +28 −4").
     for (const columns of [80, 26, 20]) {
-      const flat = flatten(
-        await render(
-          { writeFileStats: stats, latestWriteFile: '/repo/one.ts' },
-          true,
-          columns,
-        ),
-      )
-      expectInOrder(flat, ['⎿', 'M /repo/one.ts', '+28', '−4'])
+      expectInOrder(flatten(await renderWritten([stats[0]!], columns)), ['⎿', 'M /repo/one.ts', '+28', '−4'])
     }
   })
 
   test('a zero side is dropped from the badge and from the row', async () => {
     // "+146 −0" reads as noise; only the side that moved is shown.
-    const addOnly = flatten(
-      await render(
-        { writeFileStats: [stats[1]!], latestWriteFile: stats[1]!.path },
-        true,
-      ),
-    )
-    expect(addOnly).toContain('A /repo/two.ts +14')
-    expect(addOnly).not.toContain('−0')
-
-    const delOnly = flatten(
-      await render(
-        { writeFileStats: [stats[2]!], latestWriteFile: stats[2]!.path },
-        true,
-      ),
-    )
-    expect(delOnly).toContain('D /repo/three.ts −3')
-    expect(delOnly).not.toContain('+0')
-  })
-
-  test('many files still take one row, never a list', async () => {
-    const many: WriteFileStat[] = Array.from({ length: 11 }, (_, i) => ({
-      path: `/repo/f${i}.ts`,
-      kind: 'M',
-      additions: 1,
-      deletions: 0,
-    }))
-    const out = await render(
-      { writeFileStats: many, latestWriteFile: '/repo/f10.ts' },
-      true,
-    )
-
-    expect(out).toContain('Updated 11 files')
-    expect(out).toContain('M /repo/f10.ts')
-    expect(out).not.toContain('/repo/f0.ts')
-    expect(out).not.toContain('more file')
-    expect(out.match(/⎿/g)).toHaveLength(1)
+    for (const [stat, row, zero] of [[stats[1]!, 'A /repo/two.ts +14', '−0'], [stats[2]!, 'D /repo/three.ts −3', '+0']] as const) {
+      const written = flatten(await renderWritten([stat]))
+      expect(written).toContain(row)
+      expect(written).not.toContain(zero)
+      expect(flatten(await render({ writeFileStats: [stat] }))).not.toContain(zero)
+    }
   })
 
   test('a write-only group still renders (it is not treated as empty)', async () => {
@@ -407,11 +359,6 @@ describe('CollapsedReadSearchContent — recalled memories', () => {
     ])
     expect(flat).not.toContain('Loaded')
   })
-
-  test('an open group speaks of what is done, not of what it is doing', async () => {
-    const flat = flatten(await render({ memoryOps: { global: ops({ write: 1 }) } }, true))
-    expect(flat).toContain('Wrote 1 global memory…')
-  })
 })
 
 describe('CollapsedReadSearchContent — memory badge, per scope', () => {
@@ -522,19 +469,6 @@ describe('CollapsedReadSearchContent — MCP clock', () => {
   const renderMcp = async (opts: McpGroup): Promise<string> =>
     stripAnsi(await renderToString(<AppStateProvider>{mcpGroup(opts)}</AppStateProvider>))
 
-  // A call shows as what the group is doing only once the line before it had
-  // its moment, so for that moment the badge speaks for a call still running.
-  test('its clock runs on when the next call starts, before that call takes the line', async () => {
-    const now = Date.now()
-    const first = mcpTick('m1', { status: 'completed', startedAt: now - 12_000, elapsedTimeMs: 3_000 })
-    const [between, handedOver] = await redraw([
-      mcpGroup({ ticks: [first], isActive: true, overrides: { mcpCallCount: 1, messages: [mcpToolUse('m1')] } as never }),
-      mcpGroup({ ticks: [first, mcpTick('m2', { status: 'started', startedAt: now })], running: ['m2'], isActive: true }),
-    ])
-    expect(between).toContain(`Called ${SERVER} · 3s…`)
-    expect(handedOver).toMatch(/2 times · 1[23]s…/)
-  })
-
   test('a finished batch keeps its total', async () => {
     const flat = flatten(
       await renderMcp({
@@ -617,13 +551,6 @@ describe('CollapsedReadSearchContent — Nerd Font icons on the badge', () => {
     )
   })
 
-  test('a running group keeps the icons, with no loader dot in front', async () => {
-    process.env.CLAUDIN_NERD_FONT = '1'
-    const line = (await render({ readCount: 1 }, true)).split('\n').find(l => l.trim().length > 0) ?? ''
-    expect(line.startsWith(`${FILE_DOCUMENT} Read 1 file`)).toBe(true)
-    expect(line).not.toContain('●')
-  })
-
   test('without a Nerd Font the badge is the old one', async () => {
     process.env.CLAUDIN_NERD_FONT = '0'
     const out = await render({ searchCount: 2, readCount: 3 })
@@ -652,33 +579,10 @@ describe('CollapsedReadSearchContent — Nerd Font icons on the badge', () => {
   })
 })
 
-/** What each frame leaves on screen when one group is drawn over and over, as the transcript does while it grows. */
-async function redraw(frames: React.ReactNode[]): Promise<string[]> {
-  const streams = createTestStreams()
-  const root = await createRoot({
-    stdout: streams.stdout as unknown as NodeJS.WriteStream,
-    stdin: streams.stdin as unknown as NodeJS.ReadStream,
-    patchConsole: false,
-  })
-  const seen: string[] = []
-  try {
-    for (const frame of frames) {
-      root.render(<AppStateProvider>{frame}</AppStateProvider>)
-      await Bun.sleep(40)
-      seen.push(flatten(stripAnsi(lastFrame(streams.getOutput()))))
-    }
-  } finally {
-    root.unmount()
-    streams.stdin.end()
-    streams.stdout.end()
-  }
-  return seen
-}
-
-describe('CollapsedReadSearchContent — counts across renders', () => {
-  const frame = (bashCount: number, isActive: boolean) => (
+describe('CollapsedReadSearchContent — failures', () => {
+  const group = (overrides: Partial<CollapsedReadSearchGroup>, isActive = false) => (
     <CollapsedReadSearchContent
-      message={{ ...EMPTY_GROUP, bashCount }}
+      message={{ ...EMPTY_GROUP, ...overrides }}
       inProgressToolUseIDs={new Set()}
       tools={[] as unknown as Tools}
       lookups={lookups}
@@ -686,14 +590,58 @@ describe('CollapsedReadSearchContent — counts across renders', () => {
     />
   )
 
-  test('a count that dips for a frame while the group runs is not shown dipping', async () => {
-    const [, dipped] = await redraw([frame(3, true), frame(2, true)])
-    expect(dipped).toContain('3 shell commands')
+  test('the line ends with how many of its calls failed', async () => {
+    const flat = flatten(await render({ searchCount: 1, bashCount: 2, failedCount: 1 }))
+    expect(flat).toBe('Searched for 1 pattern, ran 2 shell commands · 1 failed (ctrl+o to expand)')
   })
 
-  test('once it ends, a call that failed and left is no longer counted', async () => {
-    const [, ended] = await redraw([frame(3, true), frame(2, false)])
-    expect(ended).toContain('Ran 2 shell commands')
+  test('in one count, that says “edit” only when nothing else failed', async () => {
+    const line = async (failedCount: number, failedEditCount?: number) => flatten(await render({ readCount: 1, failedCount, failedEditCount }))
+    expect(await line(1, 1)).toContain('Read 1 file · 1 edit failed (ctrl+o')
+    expect(await line(2, 2)).toContain('Read 1 file · 2 edits failed (ctrl+o')
+    expect(await line(3, 2)).toContain('Read 1 file · 3 failed (ctrl+o')
+  })
+
+  test('after the +/−, with what never ran last, at any width', async () => {
+    for (const columns of [80, 46, 34]) {
+      const flat = flatten(
+        await render(
+          { bashCount: 4, writeFileStats: [stats[0]!], failedCount: 3, failedEditCount: 2, skippedCount: 2 },
+          false,
+          columns,
+        ),
+      )
+      expectInOrder(flat, [
+        'Updated 1 file, ran 4 shell commands',
+        '+28 −4',
+        '· 3 failed, 2 skipped',
+        '(ctrl+o',
+      ])
+    }
+  })
+
+  test('a group with nothing but a failed edit says so, in the column of the text', async () => {
+    try {
+      for (const nerdFont of ['0', '1']) {
+        process.env.CLAUDIN_NERD_FONT = nerdFont
+        const line = (await render({ failedCount: 1, failedEditCount: 1 })).split('\n').find(l => l.trim().length > 0) ?? ''
+        expect(line.startsWith('  1 edit failed (ctrl+o')).toBe(true)
+      }
+    } finally {
+      process.env.CLAUDIN_NERD_FONT = '0'
+    }
+  })
+
+  test('only the failures are red', async () => {
+    const savedLevel = chalk.level
+    chalk.level = 3
+    try {
+      const out = await renderToAnsiString(<AppStateProvider>{group({ bashCount: 3, failedCount: 1, skippedCount: 1 })}</AppStateProvider>)
+      // dark's `error`, then back to its `inactive`, the finished line's gray.
+      expect(out).toContain('\x1b[38;2;255;107;128m1 failed\x1b[38;2;153;153;153m, 1 skipped')
+    } finally {
+      chalk.level = savedLevel
+    }
   })
 })
 

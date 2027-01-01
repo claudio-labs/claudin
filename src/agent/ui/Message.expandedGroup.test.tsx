@@ -104,6 +104,17 @@ describe('an expanded group', () => {
     expect(lines).toContain('lint.sh (1.5s)')
   })
 
+  test('shows the error the folded line only counts', async () => {
+    const failed = createUserMessage({ content: [{ type: 'tool_result', tool_use_id: 'b2', content: 'Exit code 1\n3 problems', is_error: true }] as never })
+    const messages = [...bash('b1', 'npm test', '812 pass'), use('b2', 'Bash', { command: 'npm run lint' }), failed]
+    const group = collapseReadSearchGroups(normalized(messages), tools)
+    expect(await draw(group, messages, false)).toEqual(['  Ran 2 shell commands · 1 failed (ctrl+o to expand)'])
+
+    const expanded = await draw(group, messages, true)
+    expect(expanded).toEqual(await draw(normalized(messages), messages, true))
+    expect(expanded.join('\n')).toContain('3 problems')
+  })
+
   test('folds back into one line', async () => {
     const messages = bash('b1', 'npm test', '812 pass')
     expect(await draw(collapseReadSearchGroups(normalized(messages), tools), messages, false)).toEqual(['  Ran 1 shell command (ctrl+o to expand)'])

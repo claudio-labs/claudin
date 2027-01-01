@@ -188,6 +188,8 @@ export type UserMessage = MessageBase & {
   sourceToolAssistantUUID?: UUID
   /** For tool_result messages: the permission decision that let the call run or stopped it. Never sent to the model. */
   permissionDecision?: ToolPermissionRecord
+  /** For tool_result messages: the call was cut short, by the user or by a response that broke off. Never sent to the model. */
+  interrupted?: true
   /**
    * For tool_result messages: absolute paths of the read files the call
    * changed while it ran, whose read state it brought up to date
@@ -448,7 +450,6 @@ export type CollapsedReadSearchGroup = {
   searchCount: number
   readCount: number
   listCount: number
-  latestDisplayHint: string | undefined
   messages: CollapsibleMessage[]
   displayMessage: CollapsibleMessage
   uuid: UUID
@@ -468,6 +469,12 @@ export type CollapsedReadSearchGroup = {
   branches?: { ref: string; action: BranchAction }[]
   prs?: { number: number; url?: string; action: PrAction }[]
   waits?: WaitStat[]
+  /** Calls that failed, the edits among them included, and those in which something did (quietFailure.ts). */
+  failedCount?: number
+  /** Those that would have written a file, which `writeFileStats` leaves out. */
+  failedEditCount?: number
+  /** Commands an earlier failure kept from running: calls of the same response, or the rest of a Git batch. */
+  skippedCount?: number
   hookTotalMs?: number
   hookCount?: number
   hookInfos?: StopHookInfo[]
@@ -476,12 +483,6 @@ export type CollapsedReadSearchGroup = {
    * in the order they were first touched. Only set when the group has writes.
    */
   writeFileStats?: WriteFileStat[]
-  /**
-   * The file the latest write touched, when a write is the group's latest
-   * operation: the running group's ⎿ line shows it in place of
-   * `latestDisplayHint`. A path in `writeFileStats`.
-   */
-  latestWriteFile?: string
 }
 
 /** What a collapsed read/search group may absorb. */

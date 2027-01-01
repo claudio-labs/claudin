@@ -12,10 +12,9 @@ import { memoizeByItems } from 'src/shared/data/memoize.js'
 import { collapsedTools } from 'src/agent/tools/collapseTools.js'
 import {
   createEmptyGroup,
-  type FoldedCall,
   type GroupAccumulator,
 } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
-import { type CollapseLane, collapsibleCalls, isWriteLane } from 'src/agent/tools/collapseReadSearch/lanes.js'
+import { type CollapseLane, collapsibleCalls } from 'src/agent/tools/collapseReadSearch/lanes.js'
 import {
   collectToolOutcomes,
   isCollapsibleToolResult,
@@ -23,22 +22,6 @@ import {
   shouldSkipMessage,
   type ToolOutcome,
 } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
-
-/**
- * What the ⎿ line of a group still open says: the hint of the latest call that
- * has one, or the file a write touched when that is newer. Looked up from the
- * end, because working one out for every call of a transcript is most of what
- * a collapse costs, and one is shown.
- */
-function latestLine(calls: FoldedCall[]): { hint?: string; isWrite: boolean } {
-  let isWrite = false
-  for (const { lane, call } of calls.toReversed()) {
-    const hint = lane.hint?.(call)
-    if (hint !== undefined) return { hint, isWrite }
-    isWrite ||= isWriteLane(lane)
-  }
-  return { isWrite }
-}
 
 // A group whose messages are the ones it had is the same object, so its row can
 // tell that nothing changed, and its calls are not counted again.
@@ -50,12 +33,13 @@ function createCollapsedGroup(
   outcomes: ReadonlyMap<string, ToolOutcome>,
 ): CollapsedReadSearchGroup {
   for (const { lane, call } of group.calls.values()) {
-    lane.add(group, call)
     const outcome = outcomes.get(call.id)
+    if (outcome?.failure !== undefined) group.failedCount += 1
+    if (outcome?.ending === 'skipped') group.skippedCount += lane.size?.(call) ?? 1
+    lane.add(group, call, outcome?.ending === 'failed')
     if (outcome) lane.result?.(group, call, outcome)
   }
   const firstMsg = group.messages[0]!
-  const line = latestLine([...group.calls.values()])
   // When file-path-based reads exist, use unique file count (Set.size) only.
   // Adding bash operation count on top would double-count — e.g. Read(README.md)
   // followed by Bash(wc -l README.md) should still show as 1 file, not 2.
@@ -84,7 +68,6 @@ function createCollapsedGroup(
     searchCount: Math.max(0, group.searchCount - memorySearchCount),
     readCount: Math.max(0, totalReadCount - memoryReadCount),
     listCount: group.listCount,
-    latestDisplayHint: line.hint,
     messages: group.messages,
     displayMessage: firstMsg,
     uuid: `collapsed-${firstMsg.uuid}` as UUID,
@@ -107,6 +90,9 @@ function createCollapsedGroup(
   if (group.branches.length > 0) result.branches = group.branches
   if (group.prs.length > 0) result.prs = group.prs
   if (group.waits.size > 0) result.waits = [...group.waits.values()]
+  if (group.failedCount > 0) result.failedCount = group.failedCount
+  if (group.failedEditCount > 0) result.failedEditCount = group.failedEditCount
+  if (group.skippedCount > 0) result.skippedCount = group.skippedCount
   const hookCount = group.hookSummaries.reduce((sum, s) => sum + s.hookCount, 0)
   if (hookCount > 0) {
     result.hookTotalMs = group.hookSummaries.reduce(
@@ -122,9 +108,6 @@ function createCollapsedGroup(
       path,
       ...stat,
     }))
-    if (line.isWrite && group.latestWritePath !== undefined) {
-      result.latestWriteFile = group.latestWritePath
-    }
   }
   return result
 }
@@ -134,8 +117,9 @@ function createCollapsedGroup(
  *
  * Rules:
  * - Groups consecutive calls that have a lane (lanes.ts), with their results
+ * - A call that failed stays in, and the line says how many did
  * - Anything else that draws — assistant text, a prompt typed meanwhile, a call
- *   with no lane, a call that failed — breaks the group
+ *   with no lane, a call that was refused — breaks the group
  */
 export function collapseReadSearchGroups(
   messages: RenderableMessage[],
@@ -154,12 +138,15 @@ export function collapseReadSearchGroups(
   }
 
   /**
-   * No failed call folds, whatever its tool: a finished group has no error
-   * marker, so inside it the failure would be invisible.
+   * A call whose end the line has no words for keeps its row: it was refused or
+   * interrupted, its lane says it gave up or still runs, or it draws nothing
+   * until it fails.
    */
   function keepsRow(lane: CollapseLane, toolUseId: string): boolean {
     const outcome = outcomes.get(toolUseId)
-    return outcome !== undefined && (outcome.isError || lane.keepsRow?.(outcome) === true)
+    if (outcome === undefined) return false
+    const { ending } = outcome
+    return ending === 'stopped' || (lane.silent === true && ending !== 'done') || lane.keepsRow?.(outcome) === true
   }
 
   function flushGroup(): void {

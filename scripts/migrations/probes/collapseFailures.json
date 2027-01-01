@@ -1,0 +1,301 @@
+{
+  "test": [
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/agent/tools/toolOrchestration.test.ts",
+    "src/agent/messages/normalize.test.ts",
+    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
+    "src/agent/ui/Messages.toolRows.test.tsx",
+    "src/agent/ui/Message.expandedGroup.test.tsx",
+    "src/agent/messages/lookups.test.ts",
+    "src/agent/ui/messages/liveCall.test.ts",
+    "src/agent/tools/toolExecution.permissionRecord.test.ts",
+    "src/agent/query.loop.test.ts",
+    "src/agent/ui/messages/LiveCallBlock.test.tsx",
+    "src/tools/GitTool/GitTool.checks.test.ts"
+  ],
+  "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+  "probes": [
+    {
+      "name": "a call that failed folds",
+      "find": "return ending === 'stopped' ||",
+      "replace": "return ending !== 'done' ||"
+    },
+    {
+      "name": "a call that was refused keeps its row",
+      "find": "return ending === 'stopped' ||",
+      "replace": "return"
+    },
+    {
+      "name": "a failed call of a kind that draws nothing keeps its row",
+      "find": "(lane.silent === true && ending !== 'done') || ",
+      "replace": ""
+    },
+    {
+      "name": "a failed call is counted",
+      "find": "if (outcome?.failure !== undefined) group.failedCount += 1",
+      "replace": "if (outcome?.failure !== undefined) void 0"
+    },
+    {
+      "name": "a skipped call is counted",
+      "find": "if (outcome?.ending === 'skipped') group.skippedCount += lane.size?.(call) ?? 1",
+      "replace": "if (outcome?.ending === 'skipped') void 0"
+    },
+    {
+      "name": "a skipped Git batch counts by command",
+      "find": "lane.size?.(call) ?? 1",
+      "replace": "1"
+    },
+    {
+      "name": "a skipped call is not the last that ended",
+      "find": "outcome !== undefined && outcome.ending !== 'skipped'",
+      "replace": "outcome !== undefined",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx"
+    },
+    {
+      "name": "a permission that said no is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "msg.permissionDecision?.decision === 'reject' || ",
+      "replace": ""
+    },
+    {
+      "name": "what the user refused or cancelled is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": " || isUserControlResult(block)) return 'stopped'",
+      "replace": ") return 'stopped'"
+    },
+    {
+      "name": "a call that got no result of its own is no failure",
+      "source": "src/agent/query/yieldMissingToolResultBlocks.ts",
+      "find": "        interrupted: true,\n",
+      "replace": ""
+    },
+    {
+      "name": "a call under way when the turn was stopped is no failure",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "        update.message.interrupted = true\n",
+      "replace": ""
+    },
+    {
+      "name": "a skipped call is no failure",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "isSkippedCall(text) ? 'skipped' : 'failed'",
+      "replace": "'failed'"
+    },
+    {
+      "name": "a skipped call is known by its text",
+      "source": "src/agent/tools/responseChain.ts",
+      "find": "text.startsWith(`<tool_use_error>${SKIPPED_CALL_PREFIX}`)",
+      "replace": "false"
+    },
+    {
+      "name": "the permission record reaches the transcript",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "              permissionDecision: message.permissionDecision,\n",
+      "replace": ""
+    },
+    {
+      "name": "a failed edit is no updated file",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "    add(group, call, failed) {\n      if (failed) {",
+      "replace": "    add(group, call, failed) {\n      if (!failed && failed) {"
+    },
+    {
+      "name": "a failed memory write wrote no memory",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "const MEMORY_WRITE_LANE: CollapseLane = {\n  add(group, call, failed) {\n    if (failed) {",
+      "replace": "const MEMORY_WRITE_LANE: CollapseLane = {\n  add(group, call, failed) {\n    if (!failed && failed) {"
+    },
+    {
+      "name": "a failed memory read loaded no memory",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "if (!failed && isAutoManagedMemoryFile(path)) {",
+      "replace": "if (isAutoManagedMemoryFile(path)) {"
+    },
+    {
+      "name": "a failed command claims no commit, push or PR",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "outcomes.filter(o => o.exitCode === 0).map(",
+      "replace": "outcomes.map("
+    },
+    {
+      "name": "what a Git batch never got to is skipped",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "group.skippedCount += shell.notRun?.(result) ?? 0",
+      "replace": "group.skippedCount += 0"
+    },
+    {
+      "name": "the count says edit when edits are all that failed",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "failed === group.failedEditCount ? `${plural(failed, 'edit')} failed` : 'failed'",
+      "replace": "'failed'"
+    },
+    {
+      "name": "and only then",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "failed === group.failedEditCount ?",
+      "replace": "group.failedEditCount ?"
+    },
+    {
+      "name": "a group with nothing but failures is drawn",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "parts.length === 0 && failures.length === 0 && recalledCounts === undefined",
+      "replace": "parts.length === 0 && recalledCounts === undefined"
+    },
+    {
+      "name": "a failure is red",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "color={failure.failed ? 'error' : undefined}",
+      "replace": "color={undefined}"
+    },
+    {
+      "name": "what was skipped is not",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "color={failure.failed ? 'error' : undefined}",
+      "replace": "color=\"error\""
+    },
+    {
+      "name": "a line of failures alone keeps the text column on a Nerd Font",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "{partIcons && parts.length > 0 ? null :",
+      "replace": "{partIcons ? null :"
+    },
+    {
+      "name": "and has no separator before it",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "{parts.length > 0 && ' · '}",
+      "replace": "{' · '}"
+    },
+    {
+      "name": "so is one in which something failed",
+      "find": "ending === 'done' ? quietFailure(msg.toolUseResult) : undefined",
+      "replace": "undefined",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts"
+    },
+    {
+      "name": "a command failed when a pipe hid its exit code",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "  if (isUnansweredHiddenExit(result)) return 'failed'\n",
+      "replace": ""
+    },
+    {
+      "name": "an edit has a failure when its check did not pass",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "  if (Array.isArray(then) && then.some(run => run?.exitCode)) return 'check failed'\n",
+      "replace": ""
+    },
+    {
+      "name": "a patch has one when it landed in part",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "notApplied.length > 0 ? 'partly applied' : undefined",
+      "replace": "undefined"
+    },
+    {
+      "name": "and none when it landed whole",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "notApplied.length > 0",
+      "replace": "notApplied.length >= 0"
+    },
+    {
+      "name": "the row of a command whose exit code a pipe hid is marked",
+      "source": "src/agent/messages/lookups.ts",
+      "find": "content.is_error || isUnansweredHiddenExit(msg.toolUseResult)",
+      "replace": "content.is_error"
+    },
+    {
+      "name": "nor is one that threw before it began",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "        interrupted: toolUseContext.abortController.signal.aborted || undefined,\n",
+      "replace": ""
+    },
+    {
+      "name": "the group reads that off the message",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "msg.interrupted || ",
+      "replace": ""
+    },
+    {
+      "name": "which keeps it in the transcript",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "              interrupted: message.interrupted,\n",
+      "replace": ""
+    },
+    {
+      "name": "a check with no verdict yet has not failed",
+      "source": "src/agent/tools/quietFailure.ts",
+      "find": "run => run?.exitCode)",
+      "replace": "run => run?.exitCode !== 0)"
+    },
+    {
+      "name": "a refusal by a deny rule is recorded as one",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "permissionDecision: isValidCall.deniedBy && recordFromVerdict({",
+      "replace": "permissionDecision: undefined && recordFromVerdict({"
+    },
+    {
+      "name": "Read says which rule refused it",
+      "source": "src/tools/FileReadTool/FileReadTool.ts",
+      "find": "        deniedBy: denyRule,\n",
+      "replace": ""
+    },
+    {
+      "name": "Edit says which rule refused it",
+      "source": "src/tools/FileEditTool/FileEditTool.ts",
+      "find": "        deniedBy: denyRule,\n",
+      "replace": ""
+    },
+    {
+      "name": "Write says which rule refused it",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+      "find": "        deniedBy: denyRule,\n",
+      "replace": ""
+    },
+    {
+      "name": "the detail says what a failed check printed",
+      "source": "src/tools/shared/editThen/ThenRuns.tsx",
+      "find": "{verbose && run.exitCode ? <OutputLine",
+      "replace": "{false ? <OutputLine"
+    },
+    {
+      "name": "and that one with no verdict did not fail",
+      "source": "src/tools/shared/editThen/ThenRuns.tsx",
+      "find": "  if (exitCode === null) return <Text dimColor>did not finish</Text>\n",
+      "replace": ""
+    },
+    {
+      "name": "Edit draws its checks",
+      "source": "src/tools/FileEditTool/UI.tsx",
+      "find": "      {then?.length ? <MessageResponse><ThenRuns runs={then} verbose={verbose} /></MessageResponse> : null}\n",
+      "replace": ""
+    },
+    {
+      "name": "Write draws its checks",
+      "source": "src/tools/FileWriteTool/UI.tsx",
+      "find": "      {output.then?.length ? <MessageResponse><ThenRuns runs={output.then} verbose={options.verbose} /></MessageResponse> : null}\n",
+      "replace": ""
+    },
+    {
+      "name": "WaitFor draws its checks",
+      "source": "src/tools/WaitForTool/UI.tsx",
+      "find": "        <ThenRuns runs={then} verbose={verbose} />\n",
+      "replace": ""
+    },
+    {
+      "name": "a batch Read keeps the rule that refused one of its paths",
+      "source": "src/tools/FileReadTool/batchRead.ts",
+      "find": "    deniedBy: failures.find(f => f.deniedBy)?.deniedBy,\n",
+      "replace": ""
+    },
+    {
+      "name": "a Git call says its checks were not let run",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "cannot run: ${skip}.`, true)",
+      "replace": "cannot run: ${skip}.`)"
+    },
+    {
+      "name": "and that leaves a refusal",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "permissionDecision: resolution.denied && recordFromVerdict({",
+      "replace": "permissionDecision: undefined && recordFromVerdict({"
+    }
+  ]
+}

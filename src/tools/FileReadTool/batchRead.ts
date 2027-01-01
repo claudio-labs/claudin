@@ -322,14 +322,11 @@ export async function validateBatchPaths(
   validateOne: (filePath: string) => Promise<ValidationResult>,
 ): Promise<ValidationResult> {
   const cwd = getCwd()
-  const failures: { message: string; errorCode: number }[] = []
+  const failures: Extract<ValidationResult, { result: false }>[] = []
   for (const filePath of paths) {
     const result = await validateOne(filePath)
     if (result.result === false) {
-      failures.push({
-        message: `${displayPath(expandPath(filePath), cwd)}: ${result.message}`,
-        errorCode: result.errorCode,
-      })
+      failures.push({ ...result, message: `${displayPath(expandPath(filePath), cwd)}: ${result.message}` })
     }
   }
   const [first] = failures
@@ -338,6 +335,7 @@ export async function validateBatchPaths(
     result: false,
     message: failures.map(f => f.message).join('\n'),
     errorCode: first.errorCode,
+    deniedBy: failures.find(f => f.deniedBy)?.deniedBy,
   }
 }
 

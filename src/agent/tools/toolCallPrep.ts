@@ -12,6 +12,7 @@ import { isUnloadedDeferredTool } from 'src/agent/tools/toolSearch.js'
 import { withRepeatedFailureHint } from 'src/agent/tools/toolHints.js'
 import { unparsedToolInputError, unparsedToolInputOf } from 'src/agent/tools/unparsedToolInput.js'
 import type { MessageUpdateLazy } from 'src/agent/tools/toolExecution.js'
+import { recordFromVerdict } from 'src/permissions/toolPermission/permissionLogging.js'
 
 /**
  * Appended to Zod errors when a deferred tool wasn't in the discovered-tool
@@ -237,6 +238,11 @@ export async function prepareToolCall(
           ],
           toolUseResult: `Error: ${resolution.message}`,
           sourceToolAssistantUUID: assistantMessage.uuid,
+          permissionDecision: resolution.denied && recordFromVerdict({
+            behavior: 'deny',
+            message: resolution.message,
+            decisionReason: { type: 'other', reason: resolution.message },
+          }),
         }),
       },
     ]
@@ -271,6 +277,11 @@ export async function prepareToolCall(
           ],
           toolUseResult: `Error: ${isValidCall.message}`,
           sourceToolAssistantUUID: assistantMessage.uuid,
+          permissionDecision: isValidCall.deniedBy && recordFromVerdict({
+            behavior: 'deny',
+            message: isValidCall.message,
+            decisionReason: { type: 'rule', rule: isValidCall.deniedBy },
+          }),
         }),
       },
     ]

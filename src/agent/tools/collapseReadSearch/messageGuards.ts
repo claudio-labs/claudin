@@ -1,4 +1,5 @@
 // Per-message predicates and id extraction the collapse loop branches on; moved from collapseReadSearch.ts.
+import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import type {
   CollapsedReadSearchGroup,
   CollapsibleMessage,
@@ -6,6 +7,9 @@ import type {
   RenderableMessage,
   SystemStopHookSummaryMessage,
 } from 'src/shared/types/message.js'
+import { quietFailure } from 'src/agent/tools/quietFailure.js'
+import { isSkippedCall } from 'src/agent/tools/responseChain.js'
+import { isUserControlResult } from 'src/memory/extract/loopDetector.js'
 import { isProgressUpdateBlock } from 'src/providers/shims/claude/thinkingDisplay.js'
 
 export function isPreToolHookSummary(
@@ -90,34 +94,51 @@ export function toolUsesOf(msg: RenderableMessage): ToolUse[] {
 }
 
 /**
- * How a call ended. A denied permission arrives as an error too. `result` is
- * what the tool returned, which a sub-agent's messages do not carry; `text` is
- * what the model read, which every call has.
+ * How a call ended. `failed`, `skipped` (an earlier failure kept it from
+ * running) and `stopped` all reach the model as errors. The last is no failure
+ * of the call: the user refused or interrupted it, or a rule, a hook or the
+ * auto-mode classifier did not let it run.
  */
-export type ToolOutcome = { isError: boolean; result: unknown; text: string }
+type CallEnding = 'done' | 'failed' | 'skipped' | 'stopped'
+
+function endingOf(msg: NormalizedUserMessage, block: ToolResultBlockParam, text: string): CallEnding {
+  if (block.is_error !== true) return 'done'
+  if (msg.interrupted || msg.permissionDecision?.decision === 'reject' || isUserControlResult(block)) return 'stopped'
+  return isSkippedCall(text) ? 'skipped' : 'failed'
+}
+
+/**
+ * What a call left. `result` is what the tool returned, which a sub-agent's
+ * messages do not carry; `text` is what the model read, which every call has.
+ */
+export type ToolOutcome = {
+  /** The call's own. */
+  id: string
+  ending: CallEnding
+  /** What went wrong, in a word or two: the call itself, or something in one that was done. */
+  failure?: string
+  result: unknown
+  text: string
+}
+
+/** What a message with the result of a call says of it. Undefined for any other message, and for none. */
+export function outcomeOf(msg: RenderableMessage | undefined): ToolOutcome | undefined {
+  if (msg?.type !== 'user') return undefined
+  const block = msg.message.content[0]
+  if (block?.type !== 'tool_result') return undefined
+  const text = typeof block.content === 'string' ? block.content : ''
+  const ending = endingOf(msg, block, text)
+  const failure = ending === 'failed' ? 'failed' : ending === 'done' ? quietFailure(msg.toolUseResult) : undefined
+  return { id: block.tool_use_id, ending, failure, result: msg.toolUseResult, text }
+}
 
 /** The outcome of every call that has one, by tool_use id. */
 export function collectToolOutcomes(messages: RenderableMessage[]): Map<string, ToolOutcome> {
   const outcomes = new Map<string, ToolOutcome>()
-  function scan(msg: RenderableMessage): void {
-    if (msg.type !== 'user') return
-    for (const content of msg.message.content) {
-      const block = content as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }
-      if (block.type === 'tool_result' && block.tool_use_id) {
-        outcomes.set(block.tool_use_id, {
-          isError: block.is_error === true,
-          result: msg.toolUseResult,
-          text: typeof block.content === 'string' ? block.content : '',
-        })
-      }
-    }
-  }
   for (const msg of messages) {
-    scan(msg)
-    if (msg.type === 'grouped_tool_use') {
-      for (const resultMsg of msg.results) {
-        scan(resultMsg)
-      }
+    for (const result of msg.type === 'grouped_tool_use' ? msg.results : [msg]) {
+      const outcome = outcomeOf(result)
+      if (outcome) outcomes.set(outcome.id, outcome)
     }
   }
   return outcomes

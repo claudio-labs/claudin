@@ -26,6 +26,7 @@ export function* yieldMissingToolResultBlocks(
         ],
         toolUseResult: errorMessage,
         sourceToolAssistantUUID: assistantMessage.uuid,
+        interrupted: true,
       })
     }
   }

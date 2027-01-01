@@ -42,26 +42,14 @@ export function useElapsedTime(
  * Floors to the second so a live stopwatch ticks `1s → 2s` instead of walking
  * through formatDuration's sub-second decimals (`0.4s`, `0.9s`), and so the
  * caller can decide what to do below one second.
- *
- * @param startTime - Unix timestamp in ms
- * @param isRunning - Whether to actively update the timer
- * @param ms - How often should we trigger updates?
  */
-export function useElapsedSeconds(
-  startTime: number,
-  isRunning: boolean,
-  ms: number = 1000,
-): number {
+function useElapsedSeconds(startTime: number): number {
   const get = () => Math.max(0, Math.floor((Date.now() - startTime) / 1000))
 
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      if (!isRunning) return () => {}
-      const interval = setInterval(notify, ms)
-      return () => clearInterval(interval)
-    },
-    [isRunning, ms],
-  )
+  const subscribe = useCallback((notify: () => void) => {
+    const interval = setInterval(notify, 1000)
+    return () => clearInterval(interval)
+  }, [])
 
   return useSyncExternalStore(subscribe, get, get)
 }
@@ -83,5 +71,5 @@ export function useAnchoredElapsedSeconds(reportedSeconds?: number): number {
   if (Date.now() - startedAtRef.current < reportedMs) {
     startedAtRef.current = Date.now() - reportedMs
   }
-  return useElapsedSeconds(startedAtRef.current, true)
+  return useElapsedSeconds(startedAtRef.current)
 }

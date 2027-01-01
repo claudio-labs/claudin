@@ -76,7 +76,7 @@
     },
     {
       "name": "guard: a `| tail` that hid a failing exit is not a failure",
-      "find": "  if (!('hiddenExit' in data)) return false\n",
+      "find": "  if (typeof data !== 'object' || data === null || !('hiddenExit' in data)) return false\n",
       "replace": "  return false\n"
     },
     {

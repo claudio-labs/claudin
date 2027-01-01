@@ -20,8 +20,9 @@ rules for every kind became one ([[collapse-standard]]).
   merges/rebases and `gh pr` actions, which lead the badge.
 - A call that produced one is absorbed whole: `[add, commit]` reads
   "Committed 1a2b3c", like a Bash `git add && git commit`.
-- A failed batch (`is_error`) leaves the group, so its row shows which command
-  failed and which never ran.
+- A failed batch (`is_error`) stays in the group since 2026-12-31:
+  `Committed 1a2b3c · 1 failed, 1 skipped`. Only the commands that exited 0 are
+  scanned, because a `gh pr create` that fails prints the URL of the PR already there.
 - A running watch (`gh pr checks --watch`) puts its `git_progress` time on the
   header clock.
 

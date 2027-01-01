@@ -24,6 +24,7 @@ import { getPlansDirectory } from 'src/agent/plans/plans.js';
 import { openForScan, readCapped } from 'src/tools/shared/readEditContext.js';
 import type { Output } from 'src/tools/FileWriteTool/FileWriteTool.js';
 import { thenLabel } from 'src/tools/shared/editThen/editThenShape.js';
+import { ThenRuns } from 'src/tools/shared/editThen/ThenRuns.js';
 const MAX_LINES_TO_RENDER = 10;
 // Model output uses \n regardless of platform, so always split on \n.
 // os.EOL is \r\n on Windows, which would give numLines=1 for all files.
@@ -382,19 +383,26 @@ export function renderToolUseErrorMessage(result: ToolResultBlockParam['content'
   }
   return <FallbackToolUseErrorMessage result={result} verbose={verbose} />;
 }
-export function renderToolResultMessage({
+type ResultViewOptions = {
+  style?: 'condensed';
+  verbose: boolean;
+};
+export function renderToolResultMessage(output: Output, _progressMessagesForMessage: ProgressMessage<ToolProgressData>[], options: ResultViewOptions): React.ReactNode {
+  return <>
+      {renderWrittenFile(output, options)}
+      {output.then?.length ? <MessageResponse><ThenRuns runs={output.then} verbose={options.verbose} /></MessageResponse> : null}
+    </>;
+}
+function renderWrittenFile({
   filePath,
   content,
   structuredPatch,
   type,
   originalFile
-}: Output, _progressMessagesForMessage: ProgressMessage<ToolProgressData>[], {
+}: Output, {
   style,
   verbose
-}: {
-  style?: 'condensed';
-  verbose: boolean;
-}): React.ReactNode {
+}: ResultViewOptions): React.ReactNode {
   switch (type) {
     case 'create':
       {

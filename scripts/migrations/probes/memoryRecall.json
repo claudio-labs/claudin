@@ -36,7 +36,7 @@
     {
       "name": "a recall-only group drops the empty badge row instead of printing it",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "  const hasBadgeParts = parts.length > 0;\n",
+      "find": "  const hasBadgeParts = parts.length > 0 || failures.length > 0;\n",
       "replace": "  const hasBadgeParts = true;\n"
     },
     {
@@ -48,8 +48,8 @@
     {
       "name": "the render gate counts recalls, so a recall-only group is not dropped",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "  if (parts.length === 0 && recalledCounts === undefined) {\n",
-      "replace": "  if (parts.length === 0) {\n"
+      "find": "  if (parts.length === 0 && failures.length === 0 && recalledCounts === undefined) {\n",
+      "replace": "  if (parts.length === 0 && failures.length === 0) {\n"
     }
   ]
 }

@@ -253,6 +253,10 @@ export async function* runToolUse(
       mcpServerType,
       mcpServerBaseUrl,
     )) {
+      // Here, for every tool: each puts an abort in words of its own.
+      if (update.message.type === 'user' && toolUseContext.abortController.signal.aborted) {
+        update.message.interrupted = true
+      }
       yield update
     }
   } catch (error) {
@@ -291,6 +295,7 @@ export async function* runToolUse(
         ],
         toolUseResult: detailedError,
         sourceToolAssistantUUID: assistantMessage.uuid,
+        interrupted: toolUseContext.abortController.signal.aborted || undefined,
       }),
     }
   }

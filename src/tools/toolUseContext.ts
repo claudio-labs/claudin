@@ -35,6 +35,7 @@ import type {
   PromptResponse,
 } from 'src/shared/types/hooks.js'
 import type { AgentId } from 'src/shared/types/ids.js'
+import type { PermissionRule } from 'src/shared/types/permissions.js'
 import type { DeepImmutable } from 'src/shared/types/utils.js'
 import type { AttributionState } from 'src/vcs/git/commitAttribution.js'
 import type { FileHistoryState } from 'src/shared/fs/fileHistory.js'
@@ -59,6 +60,8 @@ export type ValidationResult =
       result: false
       message: string
       errorCode: number
+      /** The deny rule that refused the call, when one did. */
+      deniedBy?: PermissionRule
     }
 
 /**
@@ -66,7 +69,10 @@ export type ValidationResult =
  * there is none. `note` tells the model what the resolution changed (a Read of
  * a missing X.tsx that read X.ts); it is appended to the call's result.
  */
-export type ResolvedInput<T> = { ok: true; input: T; note?: string } | { ok: false; message: string }
+export type ResolvedInput<T> =
+  | { ok: true; input: T; note?: string }
+  /** `denied` when the permissions refused it, and not for a mistake in the input. */
+  | { ok: false; message: string; denied?: true }
 
 /** What `Tool.advise` hands back: a note about this call, and the tool it points at. */
 export type ToolAdvice = {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import chalk from 'chalk'
 import React from 'react'
-import { ToolStatusGlyph, ToolStatusIcon, fadeColor, toolIconStatus, type ToolIconStatus } from 'src/agent/ui/ToolStatusIcon.js'
+import { ToolStatusIcon, fadeColor, toolIconStatus, type ToolIconStatus } from 'src/agent/ui/ToolStatusIcon.js'
 import { Box, Text } from 'src/terminal/ink.js'
 import { renderToAnsiString, renderToString } from 'src/terminal/render/staticRender.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
@@ -52,7 +52,7 @@ describe('fadeColor — green to the text color, 2 s per cycle', () => {
   })
 })
 
-describe('ToolStatusIcon / ToolStatusGlyph — rendered', () => {
+describe('ToolStatusIcon — rendered', () => {
   // bun test renders without color: raise chalk to truecolor, then put it back.
   let savedLevel: typeof chalk.level
   beforeAll(() => {
@@ -113,14 +113,5 @@ describe('ToolStatusIcon / ToolStatusGlyph — rendered', () => {
     )
     const green = `${TRUECOLOR}${getTheme('dark').success.match(/\d+/g)!.join(';')}m`
     expect(out.slice(0, out.indexOf(ICON))).toContain(green)
-  })
-
-  test('the inline glyph has no column of its own and takes its parent line color when done', async () => {
-    const out = await renderToString(<Text>{'a '}<ToolStatusGlyph icon={ICON} status="done" />{' b'}</Text>)
-    expect(out).toContain(`a ${ICON} b`)
-    const dimLine = await renderToAnsiString(<Text dimColor>{'a '}<ToolStatusGlyph icon={ICON} status="done" /></Text>)
-    expect(dimLine.slice(0, dimLine.indexOf(ICON))).toContain(sgr('inactive'))
-    const errored = await renderToAnsiString(<Text dimColor>{'a '}<ToolStatusGlyph icon={ICON} status="error" /></Text>)
-    expect(errored.slice(0, errored.indexOf(ICON))).toContain(sgr('error'))
   })
 })

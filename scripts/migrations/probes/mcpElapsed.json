@@ -14,22 +14,10 @@
       "replace": ""
     },
     {
-      "name": "an errored MCP call breaks out of the group",
-      "find": "(outcome.isError || ",
-      "replace": "(",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
-    },
-    {
       "name": "the badge says Called",
       "source": "src/agent/ui/messages/collapsedParts.ts",
       "find": "verb: 'called', body: [servers",
       "replace": "verb: 'queried', body: [servers"
-    },
-    {
-      "name": "a running call keeps the span open",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "running: isActiveGroup === true && inProgressToolUseIDs.has(use.id)",
-      "replace": "running: false"
     },
     {
       "name": "the clock renders inside the MCP part",
@@ -40,26 +28,20 @@
     {
       "name": "the span starts at the earliest call",
       "source": "src/tools/MCPTool/McpElapsedTime.tsx",
-      "find": "startedAt = Math.min(startedAt ?? tick.startedAt, tick.startedAt)",
-      "replace": "startedAt = tick.startedAt"
+      "find": "startedAt: Math.min(span?.startedAt ?? startedAt, startedAt)",
+      "replace": "startedAt"
     },
     {
       "name": "the span ends at the latest call",
       "source": "src/tools/MCPTool/McpElapsedTime.tsx",
-      "find": "endedAt = Math.max(endedAt, tick.startedAt + tick.elapsedTimeMs)",
-      "replace": "endedAt = tick.startedAt + tick.elapsedTimeMs"
+      "find": "endedAt: Math.max(span?.endedAt ?? endedAt, endedAt)",
+      "replace": "endedAt"
     },
     {
       "name": "an unfinished call leaves no span",
       "source": "src/tools/MCPTool/McpElapsedTime.tsx",
-      "find": "if (tick.startedAt === undefined || tick.elapsedTimeMs === undefined) {",
-      "replace": "if (tick.startedAt === undefined) {"
-    },
-    {
-      "name": "the frozen total ignores the live clock",
-      "source": "src/tools/MCPTool/McpElapsedTime.tsx",
-      "find": "      : Math.floor((endedAt - startedAt) / 1000)",
-      "replace": "      : liveSeconds"
+      "find": "if (startedAt === undefined || elapsedTimeMs === undefined) {\n      return undefined",
+      "replace": "if (startedAt === undefined || elapsedTimeMs === undefined) {\n      continue"
     },
     {
       "name": "short batches show no time",

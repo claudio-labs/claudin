@@ -7,6 +7,7 @@ import { Box, Text } from 'src/terminal/ink.js'
 import { getDisplayPath } from 'src/shared/fs/file.js'
 import { StructuredDiffList } from 'src/vcs/diff/structured/StructuredDiffList.js'
 import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
+import { ThenRuns } from 'src/tools/shared/editThen/ThenRuns.js'
 import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 import type { StagedChangeType } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 
@@ -225,7 +226,8 @@ function ResultNotes({
   notApplied,
   alreadyApplied,
   then,
-}: Pick<FileChangesProps, 'notApplied' | 'alreadyApplied' | 'then'>): React.ReactNode {
+  verbose,
+}: Pick<FileChangesProps, 'notApplied' | 'alreadyApplied' | 'then' | 'verbose'>): React.ReactNode {
   return (
     <>
       {notApplied > 0 ? (
@@ -234,18 +236,7 @@ function ResultNotes({
       {alreadyApplied > 0 ? (
         <Text dimColor>{`${alreadyApplied} already applied`}</Text>
       ) : null}
-      {(then ?? []).map(run => (
-        <Text key={run.command} dimColor={run.ran && run.exitCode === 0}>
-          {`$ ${run.command}  `}
-          {!run.ran ? (
-            <Text dimColor>not run</Text>
-          ) : run.exitCode === 0 ? (
-            <Text color="success">✓</Text>
-          ) : (
-            <Text color="error">{run.exitCode === null ? '✗ interrupted' : `✗ exit ${run.exitCode}`}</Text>
-          )}
-        </Text>
-      ))}
+      <ThenRuns runs={then} verbose={verbose} />
     </>
   )
 }
@@ -274,7 +265,7 @@ export function FileChangesDiffMessage({
           ))}
         </Box>
         {hidden > 0 ? <Text dimColor>{`… ${hidden} more file${hidden === 1 ? '' : 's'} (ctrl+o)`}</Text> : null}
-        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />
+        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} verbose={verbose} />
       </Box>
     </MessageResponse>
   )
@@ -311,7 +302,7 @@ export function FileChangesSummaryMessage({
           onToggle={() => toggle(group.type)}
         />
       ))}
-      <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />
+      <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} verbose={verbose} />
       {files.length > 0 ? <Text dimColor>run /diff to review full changes</Text> : null}
     </Box>
   )

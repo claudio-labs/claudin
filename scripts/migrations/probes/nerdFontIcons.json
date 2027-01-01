@@ -184,14 +184,14 @@
     {
       "name": "the badge drops its dot column on a Nerd Font",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "        {partIcons ? null : isActiveGroup ?",
-      "replace": "        {isActiveGroup ?"
+      "find": "{partIcons && parts.length > 0 ? null : <Box minWidth={2} />}",
+      "replace": "{<Box minWidth={2} />}"
     },
     {
       "name": "a badge part leads with its icon",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "{index > 0 && ', '}{partIcon(part.icon)}",
-      "replace": "{index > 0 && ', '}"
+      "find": "{partIcons && `${partIcons[part.icon]} `}",
+      "replace": ""
     },
     {
       "name": "a write part leads with its own icon",

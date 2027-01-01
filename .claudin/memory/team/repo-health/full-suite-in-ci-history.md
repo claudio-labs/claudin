@@ -1,8 +1,10 @@
 ---
-name: full-suite-in-ci-portability
-description: "CI-only red: triage, leaks (modelStrings, hooks, debug), REPL cwd pin, timing, CodeQL, toolchains"
+name: full-suite-in-ci-history
+description: "Every CI-only red so far, 2026-07-08 to 12-25: the leak or timing behind it, its repro and its fix"
 type: project
 ---
+
+The cases behind [[full-suite-in-ci-portability]], which holds the triage.
 
 CI (`.github/workflows/pr-checks.yml`) has run the full `bun test` on every PR and main push
 since 2026-07-08.
@@ -10,11 +12,6 @@ since 2026-07-08.
 **Why:** the general rule is in `.claudin/rules/testing.md` § "Process-global state a
 test file must put back": what a file must restore, and why a plain local `bun test` cannot
 reproduce an ordering leak. This memory keeps what that section does not.
-
-**Since 2026-12-31 every file runs isolated** (`bun run test` is `bun test --isolate`, on Bun 1.5.0),
-in the PR, in the release and locally. A leak from one file into another, as in steps 2 and 4 and in
-most of the list below, now needs a bare `bun test a b`. What still crosses files is the disk: a
-`test:parallel` worker's config dir. Timing, PATH and toolchain causes hold as before.
 
 **How to apply:** triage, cheapest first:
 1. Compare the failure names with main's latest run (`gh run list --branch main`). The same
@@ -72,9 +69,9 @@ most of the list below, now needs a bare `bun test a b`. What still crosses file
   real PNG, and once the resizer refused on a processor failure it turned `PowerShellTool.cover`'s
   data-URI test red only when run after it. Fixed on branch `fix/opencode-tools-mcp-2026-12`
   (`781068a9`): a restorable `spyOn`, and the image suites call `useRealImageProcessor()`
-  (`src/terminal/image/__testutils__/imageFixtures.ts`). Still open: `applyPromptFallback.test.ts:12`
-  mocks the `providers/shims/claude` module and never restores it (left out of that round by the
-  user); it also skews coverage of `WebFetchTool/utils.ts` measured over the whole directory.
+  (`src/terminal/image/__testutils__/imageFixtures.ts`). `applyPromptFallback.test.ts`, left out of
+  that round, mocks the `providers/shims/claude` module too; since then its `afterAll` puts the real
+  one back (seen 2026-12-31).
 - **`user.test.ts` left `execa` mocked** (exit 1, empty stdout) for the rest of the run. It restored
   every other module in `afterAll` but not that one. The new `imagePaste` clipboard suites read an
   empty clipboard, and only the full run showed it. It is fixed in `78f38d9c` with a plain-snapshot

@@ -101,7 +101,7 @@ function resultText(block: unknown): string {
   return ''
 }
 
-function isUserControlResult(block: unknown): boolean {
+export function isUserControlResult(block: unknown): boolean {
   const text = resultText(block)
   return USER_CONTROL_SENTINELS.some(sentinel => text.includes(sentinel))
 }

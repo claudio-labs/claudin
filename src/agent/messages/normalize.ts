@@ -163,6 +163,8 @@ export function normalizeMessages(messages: Message[], isNewChain = false): Norm
               content: [_],
               toolUseResult: message.toolUseResult,
               mcpMeta: message.mcpMeta,
+              permissionDecision: message.permissionDecision,
+              interrupted: message.interrupted,
               isMeta: message.isMeta,
               isVisibleInTranscriptOnly: message.isVisibleInTranscriptOnly,
               isVirtual: message.isVirtual,

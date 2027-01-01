@@ -25,6 +25,13 @@ import {
 } from 'src/memory/memdir/paths.js'
 import { getTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
 import { SILENT_TOOLS } from 'src/agent/tools/collapseReadSearch/lanes.js'
+import { skippedCallText } from 'src/agent/tools/responseChain.js'
+import {
+  CANCEL_MESSAGE,
+  INTERRUPT_MESSAGE_FOR_TOOL_USE,
+  REJECT_MESSAGE,
+  REJECT_MESSAGE_WITH_REASON_PREFIX,
+} from 'src/agent/messages/constants.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/constants.js'
 import { ListWorkflowsTool } from 'src/tools/AgentWorkflow/ListWorkflowsTool/ListWorkflowsTool.js'
@@ -89,6 +96,21 @@ function assistantText(text: string): RenderableMessage {
       role: 'assistant',
       id: uid(),
       content: [{ type: 'text', text }],
+    },
+  } as unknown as RenderableMessage
+}
+
+/** A result the model read as an error, in the words the harness used; `extra` is what else its message carries. */
+function errored(id: string, text: string, extra: object = {}): RenderableMessage {
+  return {
+    type: 'user',
+    uuid: uid(),
+    timestamp: '2026-08-12T00:00:00.000Z',
+    toolUseResult: `Error: ${text}`,
+    ...extra,
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }],
     },
   } as unknown as RenderableMessage
 }
@@ -351,19 +373,32 @@ describe('write collapse', () => {
     ])
   })
 
-  test('a failed write breaks the group instead of hiding the error', () => {
-    const collapsed = collapse([
+  test('an edit that failed stays in the group, but is no file it updated', () => {
+    const group = onlyGroup([
       toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
       toolResult('r1', { file: {} }),
       toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
       toolResult('e1', undefined, true),
     ])
 
-    expect(collapsed.map(m => m.type)).toEqual([
-      'collapsed_read_search',
-      'assistant',
-      'user',
+    expect(group.failedCount).toBe(1)
+    expect(group.failedEditCount).toBe(1)
+    expect(group.writeFileStats).toBeUndefined()
+  })
+
+  test('one that failed and then worked is one updated file and one failure', () => {
+    const group = onlyGroup([
+      toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
+      toolResult('e1', undefined, true),
+      toolUse('e2', 'Edit', { file_path: '/repo/b.ts' }),
+      toolResult('e2', { filePath: '/repo/b.ts', structuredPatch: [hunk(2, 1)] }),
     ])
+
+    expect(group.writeFileStats).toEqual([
+      { path: '/repo/b.ts', kind: 'M', additions: 2, deletions: 1 },
+    ])
+    expect(group.failedCount).toBe(1)
+    expect(group.failedEditCount).toBe(1)
   })
 
   test('Refactor preview keeps its own block, apply collapses', () => {
@@ -597,99 +632,6 @@ describe('write collapse', () => {
   })
 })
 
-describe('the ⎿ line follows the latest operation', () => {
-  // A running group shows ONE ⎿ line, replaced in place: the written file
-  // while a write is the latest thing that happened, the hint otherwise.
-  test('the latest Edit names the line, not the read before it', () => {
-    const group = onlyGroup([
-      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-      toolResult('r1', { file: {} }),
-      toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
-      toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [hunk(1, 0)] }),
-      toolUse('e2', 'Edit', { file_path: '/repo/c.ts' }),
-    ])
-
-    expect(group.latestWriteFile).toBe('/repo/c.ts')
-  })
-
-  test('a read after the write takes the line back', () => {
-    const group = onlyGroup([
-      toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
-      toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [hunk(1, 0)] }),
-      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-    ])
-
-    expect(group.latestWriteFile).toBeUndefined()
-    expect(group.latestDisplayHint).toContain('a.ts')
-  })
-
-  test('a Patch ends on the last file of its envelope', () => {
-    const patchText = [
-      '*** Begin Patch',
-      '*** Add File: /repo/added.ts',
-      '+hello',
-      '*** Delete File: /repo/gone.ts',
-      '*** End Patch',
-    ].join('\n')
-
-    const group = onlyGroup([toolUse('p1', 'Patch', { patchText })])
-
-    expect(group.latestWriteFile).toBe('/repo/gone.ts')
-  })
-
-  test('a grouped Edit ends on the last file of the batch', () => {
-    const first = toolUse('g1', 'Edit', { file_path: '/repo/one.ts' })
-    const second = toolUse('g2', 'Edit', { file_path: '/repo/two.ts' })
-    const grouped = {
-      type: 'grouped_tool_use',
-      toolName: 'Edit',
-      messages: [first, second],
-      results: [],
-      displayMessage: first,
-      uuid: uid(),
-      timestamp: '2026-08-12T00:00:00.000Z',
-      messageId: 'msg-1',
-    } as unknown as RenderableMessage
-
-    expect(onlyGroup([grouped]).latestWriteFile).toBe('/repo/two.ts')
-  })
-
-  test('a write the input cannot name gets the line from its result', () => {
-    // A rename lists its files only in the result.
-    const group = onlyGroup([
-      toolUse('n1', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
-      toolResult('n1', {
-        type: 'apply',
-        files: [
-          { absPath: '/repo/x.ts', additions: 1, deletions: 1 },
-          { absPath: '/repo/y.ts', additions: 1, deletions: 1 },
-        ],
-      }),
-    ])
-
-    expect(group.latestWriteFile).toBe('/repo/y.ts')
-  })
-
-  test('until that result, the line does not name the previous write', () => {
-    // The relative path is unknowable before the result; showing b.ts here
-    // would name a file the running write is not touching.
-    const patchText = [
-      '*** Begin Patch',
-      '*** Add File: rel/added.ts',
-      '+hello',
-      '*** End Patch',
-    ].join('\n')
-
-    const group = onlyGroup([
-      toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
-      toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [hunk(1, 0)] }),
-      toolUse('p1', 'Patch', { patchText }),
-    ])
-
-    expect(group.latestWriteFile).toBeUndefined()
-  })
-})
-
 describe('MCP collapse', () => {
   // What fetchCapabilities builds for a tool outside the search/read
   // whitelist (context7's query-docs): classified as neither.
@@ -719,22 +661,9 @@ describe('MCP collapse', () => {
     expect(group.readCount).toBe(1)
     expect(group.mcpCallCount).toBe(2)
     expect(group.mcpServerNames).toEqual(['context7'])
-    expect(group.latestDisplayHint).toBe('context7.query-docs({"query":"webhooks"})')
   })
 
-  test('a long MCP call is capped on the hint like a long command', () => {
-    const collapsed = collapseReadSearchGroups(
-      [toolUse('m1', MCP_TOOL.name, { query: 'x'.repeat(400) }), toolResult('m1', 'docs')],
-      mcpTools,
-    )
-
-    const hint = (collapsed[0] as CollapsedReadSearchGroup).latestDisplayHint!
-    expect(hint.startsWith('context7.query-docs({"query":"xxx')).toBe(true)
-    expect(hint).toHaveLength(300)
-    expect(hint.endsWith('…')).toBe(true)
-  })
-
-  test('a failed MCP call breaks the group instead of hiding the error', () => {
+  test('a failed MCP call is still one the group made', () => {
     const collapsed = collapseReadSearchGroups(
       [
         toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
@@ -745,12 +674,11 @@ describe('MCP collapse', () => {
       mcpTools,
     )
 
-    expect(collapsed.map(m => m.type)).toEqual([
-      'collapsed_read_search',
-      'assistant',
-      'user',
-    ])
-    expect((collapsed[0] as CollapsedReadSearchGroup).mcpCallCount).toBeUndefined()
+    expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search'])
+    const group = collapsed[0] as CollapsedReadSearchGroup
+    expect(group.mcpCallCount).toBe(1)
+    expect(group.failedCount).toBe(1)
+    expect(group.failedEditCount).toBeUndefined()
   })
 })
 
@@ -782,14 +710,7 @@ describe('shell lane — Bash', () => {
     expect(group.readCount).toBe(1)
     expect(group.bashCount).toBe(1)
     expect(group.gitOpBashCount).toBe(0)
-    expect(group.latestDisplayHint).toBe('$ npm test')
     expect(group.commits).toBeUndefined()
-  })
-
-  test('a leading # comment is the hint, as the tool-use label is', () => {
-    const group = shellGroup([bash('b1', '# run the suite\nnpm test'), toolResult('b1', out('ok'))])
-
-    expect(group.latestDisplayHint).toBe('run the suite')
   })
 
   test('a commit surfaces its sha and counts as a git op', () => {
@@ -879,7 +800,6 @@ describe('shell lane — the Git tool', () => {
     expect(group.readCount).toBe(1)
     expect(group.bashCount).toBe(3)
     expect(group.gitOpBashCount).toBe(0)
-    expect(group.latestDisplayHint).toBe('$ git status · git diff · git log -3')
   })
 
   test('a commit batch surfaces its sha and is absorbed by it, every command', () => {
@@ -915,15 +835,6 @@ describe('shell lane — the Git tool', () => {
     expect(group.gitOpBashCount).toBe(2)
   })
 
-  test('a multi-line commit message stays on one hint line', () => {
-    const group = shellGroup([
-      git('g1', ['git commit -m "subject\n\nbody line"']),
-      toolResult('g1', batch(['git commit -m "subject\n\nbody line"', '✓ committed 1a2b3c4'])),
-    ])
-
-    expect(group.latestDisplayHint).toBe('$ git commit -m "subject body line"')
-  })
-
   test('Bash and Git share the shell count', () => {
     const group = shellGroup([
       toolUse('b1', 'Bash', { command: 'npm test' }),
@@ -933,30 +844,44 @@ describe('shell lane — the Git tool', () => {
     ])
 
     expect(group.bashCount).toBe(2)
-    expect(group.latestDisplayHint).toBe('$ git status')
   })
 
-  test('a failed batch breaks the group, so its row shows what failed', () => {
-    const collapsed = collapseReadSearchGroups(
-      [
-        toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-        toolResult('r1', { file: {} }),
-        git('g1', ['git commit -m x']),
-        toolResult('g1', { outcomes: [], notRun: [] }, true),
-      ],
-      shellTools,
+  test('a failed batch keeps what landed, and what it never got to is skipped', () => {
+    const { outcomes } = batch(
+      ['git commit -m x', '✓ committed 1a2b3c4'],
+      ['git push', ' ! [rejected]        main -> main (fetch first)'],
     )
+    outcomes[1]!.exitCode = 1
+    const group = shellGroup([
+      git('g1', ['git commit -m x', 'git push', 'gh pr create --title t --body b']),
+      toolResult('g1', { outcomes, notRun: ['gh pr create --title t --body b'] }, true),
+    ])
 
-    expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search', 'assistant', 'user'])
-    expect((collapsed[0] as CollapsedReadSearchGroup).bashCount).toBeUndefined()
+    expect(group.commits).toEqual([{ sha: '1a2b3c', kind: 'committed' }])
+    expect(group.pushes).toBeUndefined()
+    expect(group.failedCount).toBe(1)
+    expect(group.skippedCount).toBe(1)
+  })
+
+  test('a failed command claims nothing it printed', () => {
+    // gh names the PR the branch already has, and creates none.
+    const command = 'gh pr create --title t --body b'
+    const { outcomes } = batch([command, 'a pull request for branch "feat/x" already exists:\nhttps://github.com/o/r/pull/42'])
+    outcomes[0]!.exitCode = 1
+    const group = shellGroup([git('g1', [command]), toolResult('g1', { outcomes, notRun: [] }, true)])
+
+    expect(group.prs).toBeUndefined()
+    expect(group.bashCount).toBe(1)
+    expect(group.gitOpBashCount).toBe(0)
+    expect(group.failedCount).toBe(1)
   })
 })
 
 /**
  * The standard every kind follows: it has a checkbox in `/config` → "Collapse
- * tools", folds while the box is checked, keeps its own row once it is not, and
- * keeps it when the call failed. The record makes tsc ask for a call of every
- * kind the catalogue lists.
+ * tools", folds while the box is checked, keeps its own row once it is not,
+ * stays in the group when the call failed and leaves it when it was refused.
+ * The record makes tsc ask for a call of every kind the catalogue lists.
  */
 describe('the standard every kind follows', () => {
   const lookup = (kind: Partial<Record<'isSearch' | 'isRead' | 'isList', boolean>>) => ({
@@ -1017,7 +942,7 @@ describe('the standard every kind follows', () => {
       }
     })
 
-    test(`${id}: a call that failed leaves the group, with its error`, () => {
+    test(`${id}: a call that failed stays in the group, and is counted`, () => {
       for (const [name, input] of calls[id]) {
         const collapsed = collapseReadSearchGroups(
           [
@@ -1030,47 +955,125 @@ describe('the standard every kind follows', () => {
           ],
           kindTools,
         )
+        expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search'])
+        expect((collapsed[0] as CollapsedReadSearchGroup).failedCount).toBe(1)
+      }
+    })
+
+    test(`${id}: a call that was refused leaves the group, with its row`, () => {
+      const permissionDecision = { decision: 'reject', source: 'automatic', reason: 'classifier' }
+      for (const [name, input] of calls[id]) {
+        const collapsed = collapseReadSearchGroups(
+          [
+            toolUse('ok', name, input),
+            toolResult('ok', {}),
+            toolUse('no', name, input),
+            errored('no', 'Whatever the rule says.', { permissionDecision }),
+            toolUse('next', name, input),
+            toolResult('next', {}),
+          ],
+          kindTools,
+        )
         expect(collapsed.map(m => m.type)).toEqual([
           'collapsed_read_search',
           'assistant',
           'user',
           'collapsed_read_search',
         ])
-        expect((collapsed[1] as { message: { content: { id: string }[] } }).message.content[0]!.id).toBe('bad')
+        expect((collapsed[1] as { message: { content: { id: string }[] } }).message.content[0]!.id).toBe('no')
       }
     })
   }
 })
 
-test('a write keeps the ⎿ line when what follows it has nothing to say', () => {
-  const group = onlyGroup([
-    toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-    toolResult('r1', { file: {} }),
-    toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
-    toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [] }),
-    toolUse('b1', 'Bash', {}),
-  ])
-  expect(group.latestWriteFile).toBe('/repo/b.ts')
-  expect(group.latestDisplayHint).toBe('/repo/a.ts')
+// All of these reach the model as errors, and only one is a failure of the call.
+describe('how a call ended', () => {
+  const typesAfter = (result: RenderableMessage) =>
+    collapse([
+      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
+      toolResult('r1', { file: {} }),
+      toolUse('b1', 'Bash', { command: 'npm test' }),
+      result,
+    ]).map(m => m.type as string)
+
+  test('one the user refused or interrupted keeps its row', () => {
+    for (const text of [
+      REJECT_MESSAGE,
+      `${REJECT_MESSAGE_WITH_REASON_PREFIX}use yarn`,
+      CANCEL_MESSAGE,
+      `Exit code 137\n${INTERRUPT_MESSAGE_FOR_TOOL_USE}\nhalf of it`,
+    ]) {
+      expect({ text, types: typesAfter(errored('b1', text)) }).toEqual({ text, types: ['collapsed_read_search', 'assistant', 'user'] })
+    }
+    // Most tools put an abort in words of their own.
+    expect(typesAfter(errored('b1', 'user-cancel', { interrupted: true }))).toEqual(['collapsed_read_search', 'assistant', 'user'])
+  })
+
+  test('one that was allowed and then failed folds', () => {
+    const permissionDecision = { decision: 'accept', source: 'user_temporary' }
+    expect(typesAfter(errored('b1', 'Exit code 1\n2 fail', { permissionDecision }))).toEqual(['collapsed_read_search'])
+  })
+
+  test('one an earlier failure kept from running is counted apart', () => {
+    const skipped = (id: string, name: string) =>
+      errored(id, `<tool_use_error>${skippedCallText({ id, name, readOnly: false, description: name }, 'Bash(npm test)')}</tool_use_error>`)
+    const group = onlyGroup([
+      toolUse('b1', 'Bash', { command: 'npm test' }),
+      errored('b1', 'Exit code 1\n2 fail'),
+      toolUse('b2', 'Bash', { command: 'npm publish' }),
+      skipped('b2', 'Bash'),
+      toolUse('g1', 'Git', { commands: ['git add a.ts', 'git commit -m x'] }),
+      skipped('g1', 'Git'),
+    ])
+
+    expect(group.failedCount).toBe(1)
+    // By command, as the total they are part of.
+    expect(group.bashCount).toBe(4)
+    expect(group.skippedCount).toBe(3)
+  })
 })
 
-test('a Grep with several queries shows the last pattern it looks for', () => {
-  const group = onlyGroup([toolUse('g1', 'Grep', { queries: [{ pattern: 'first' }, { pattern: 'second' }] })])
-  expect(group.searchCount).toBe(2)
-  expect(group.latestDisplayHint).toBe('"second"')
+test('a Grep with several queries is a search for each', () => {
+  expect(onlyGroup([toolUse('g1', 'Grep', { queries: [{ pattern: 'first' }, { pattern: 'second' }] })]).searchCount).toBe(2)
 })
 
-// It can turn out to be a `cat`, and the count shown while a turn runs never drops.
+// Their results are no errors: the tool did what it was asked, and something in it went wrong.
+describe('a failure the result does not call an error', () => {
+  const failedIn = (name: string, input: object, result: object) => onlyGroup([toolUse('x1', name, input), toolResult('x1', result)]).failedCount
+
+  test('is counted: a command whose exit code a pipe hid', () => {
+    const run = (hiddenExit: object) => failedIn('Bash', { command: 'npm test | tail -5' }, { stdout: '1 fail', stderr: '', hiddenExit })
+    expect(run({ code: 1 })).toBe(1)
+    // A grep that matched nothing answered.
+    expect(run({ code: 1, answer: true })).toBeUndefined()
+  })
+
+  test('an edit whose `then` did not pass, and it is still a file updated', () => {
+    const edit = (exitCode: number | null) =>
+      onlyGroup([
+        toolUse('e1', 'Edit', { file_path: '/repo/b.ts', then: ['npm test'] }),
+        toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [hunk(1, 0)], then: [{ command: 'npm test', ran: true, exitCode }] }),
+      ])
+    expect(edit(1)).toMatchObject({ failedCount: 1, writeFileStats: [{ path: '/repo/b.ts' }] })
+    expect(edit(1).failedEditCount).toBeUndefined()
+    expect(edit(0).failedCount).toBeUndefined()
+    // Interrupted, or sent to the background, where it can still pass.
+    expect(edit(null).failedCount).toBeUndefined()
+  })
+
+  test('a patch that landed in part', () => {
+    const files = [{ absPath: '/repo/b.ts', type: 'update', additions: 1, deletions: 0 }]
+    const patch = (notApplied: object[]) => failedIn('Patch', { patchText: '' }, { files, notApplied })
+    expect(patch([{ path: 'c.ts' }])).toBe(1)
+    expect(patch([])).toBeUndefined()
+  })
+})
+
+// It can turn out to be a `cat`.
 test('a Bash call still streaming in is not counted as a command', () => {
   const group = onlyGroup([toolUse('r1', 'Read', { file_path: '/repo/a.ts' }), toolResult('r1', { file: {} }), toolUse('b1', 'Bash', {})])
   expect(group.bashCount).toBeUndefined()
   expect(onlyGroup([toolUse('b1', 'Bash', { command: 'npm test' })]).bashCount).toBe(1)
-})
-
-test('a search through Bash shows its command, as a read through Bash does', () => {
-  const bash = [{ name: 'Bash', isSearchOrReadCommand: () => ({ isSearch: true, isRead: false }) }] as unknown as Tools
-  const [group] = collapseReadSearchGroups([toolUse('b1', 'Bash', { command: 'rg collapse src' })], bash)
-  expect((group as CollapsedReadSearchGroup).latestDisplayHint).toBe('$ rg collapse src')
 })
 
 describe('waits', () => {
@@ -1089,10 +1092,6 @@ describe('waits', () => {
       { object: 'for CI on PR 436', elapsedMs: 134_000, cutShort: false },
       { object: 'for the audit agent', elapsedMs: 5_000, cutShort: true },
     ])
-  })
-
-  test('the ⎿ line shows the command it polls', () => {
-    expect(onlyGroup([wait('w1', 'CI on PR 436')]).latestDisplayHint).toBe('$ gh pr checks 436')
   })
 
   test('one that gave up or was stopped keeps its row; one that ended for another reason folds', () => {
@@ -1442,6 +1441,20 @@ describe('memory counts per scope', () => {
       expect(group.memoryOps).toEqual({ [scope]: { search: 0, read: 0, write: 2 } })
       // A memory write is not a file write: no ⎿ row for it.
       expect(group.writeFileStats).toBeUndefined()
+    })
+
+    test(`a ${scope} memory read or write that failed loaded none and wrote none`, () => {
+      const file_path = join(dirOf(scope), 'some-memory.md')
+      const group = memGroup([
+        toolUse('r1', 'Read', { file_path }),
+        toolResult('r1', undefined, true),
+        toolUse('w1', FILE_WRITE_TOOL_NAME, { file_path, content: 'x' }),
+        toolResult('w1', undefined, true),
+      ])
+      expect(group.memoryOps).toBeUndefined()
+      expect(group.readCount).toBe(1)
+      expect(group.failedCount).toBe(2)
+      expect(group.failedEditCount).toBe(1)
     })
   }
 

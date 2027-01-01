@@ -76,16 +76,3 @@ export function ToolStatusIcon({
   const [ref, color, dim] = useToolIconColor(status);
   return <Box ref={ref} minWidth={2}><Text color={color} dimColor={dim}>{icon}</Text></Box>;
 }
-
-/** The same icon inline, inside a parent Text (a collapsed group's line). A
- *  finished one has no color of its own, so it takes the line's. */
-export function ToolStatusGlyph({
-  icon,
-  status
-}: {
-  icon: string;
-  status: ToolIconStatus;
-}): React.ReactNode {
-  const [, color, dim] = useToolIconColor(status);
-  return <Text color={color} dimColor={dim}>{icon}</Text>;
-}

@@ -1,56 +1,39 @@
 {
   "test": [
     "src/agent/tools/collapseReadSearch.test.ts",
-    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx"
+    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
+    "src/agent/ui/messages/liveCall.test.ts"
   ],
   "probes": [
     {
-      "name": "every recorded write moves the latest path",
-      "find": "  group.latestWritePath = path\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupResults.ts"
-    },
-    {
       "name": "a write takes the ⎿ line",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "    isWrite ||= isWriteLane(lane)\n",
-      "replace": ""
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "written: lane && fileWrittenBy(lane, call, outcome),",
+      "replace": "written: undefined,"
     },
     {
-      "name": "a write names no file until its input or result does",
+      "name": "an edit that failed names no file",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "      group.latestWritePath = undefined\n",
-      "replace": ""
+      "find": "  if (outcome.result === undefined) lane.add(own, call, outcome.ending === 'failed')\n",
+      "replace": "  if (outcome.result === undefined) lane.add(own, call, false)\n"
     },
     {
-      "name": "a hint hands the line back from the write",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "  let isWrite = false\n",
-      "replace": "  let isWrite = true\n"
+      "name": "the renderer draws it",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "          {written !== undefined && <Text dimColor>",
+      "replace": "          {false && <Text dimColor>"
     },
     {
-      "name": "the group names the write only while it is the latest operation",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "if (line.isWrite && group.latestWritePath !== undefined) {",
-      "replace": "if (group.latestWritePath !== undefined) {"
+      "name": "of several files it is the last",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "[...own.writeFiles].at(-1)",
+      "replace": "[...own.writeFiles].at(0)"
     },
     {
-      "name": "the renderer puts the latest write on the ⎿ line",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "WRITE_LINE_KEY + message.latestWriteFile : message.latestDisplayHint;",
-      "replace": "message.latestDisplayHint : message.latestDisplayHint;"
-    },
-    {
-      "name": "the row shows the file the line names, not the first one",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "writeStats.find(stat => stat.path === displayedLine!.slice(WRITE_LINE_KEY.length))",
-      "replace": "writeStats[0]"
-    },
-    {
-      "name": "a write line is never also rendered as a hint",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const displayedHint = isWriteLine ? undefined : displayedLine;",
-      "replace": "const displayedHint = displayedLine;"
+      "name": "of a patch that landed in part it names one that did",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  if (outcome.result === undefined) lane.add(own, call, outcome.ending === 'failed')\n  else lane.result",
+      "replace": "  lane.add(own, call, outcome.ending === 'failed')\n  lane.result"
     }
   ]
 }

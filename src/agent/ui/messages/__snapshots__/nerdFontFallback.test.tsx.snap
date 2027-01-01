@@ -16,14 +16,9 @@ exports[`without a Nerd Font, at 100 columns a tool row (dot false, error true) 
 
 exports[`without a Nerd Font, at 100 columns a tool row (dot false, error true) is the old one 2`] = `"\x1B[1mBash\x1B[22m(ls -la /a/very/long/path)"`;
 
-exports[`without a Nerd Font, at 100 columns the collapsed badge is the old one, finished and running 1`] = `
+exports[`without a Nerd Font, at 100 columns the collapsed badge is the old one 1`] = `
 "
   \x1B[38;2;153;153;153mSearched for \x1B[1m2\x1B[22m patterns, read \x1B[1m3\x1B[22m files (ctrl+o to expand)\x1B[39m"
-`;
-
-exports[`without a Nerd Font, at 100 columns the collapsed badge is the old one, finished and running 2`] = `
-"
-\x1B[38;2;153;153;153m●\x1B[39m Read \x1B[1m1\x1B[22m file… \x1B[38;2;153;153;153m(ctrl+o to expand)\x1B[39m"
 `;
 
 exports[`without a Nerd Font, at 30 columns a tool row (dot true, error false) is the old one 1`] = `
@@ -60,16 +55,10 @@ exports[`without a Nerd Font, at 30 columns a tool row (dot false, error true) i
 
 exports[`without a Nerd Font, at 30 columns a tool row (dot false, error true) is the old one 2`] = `"\x1B[1mBash\x1B[22m(ls -la /a/very/long/path)"`;
 
-exports[`without a Nerd Font, at 30 columns the collapsed badge is the old one, finished and running 1`] = `
+exports[`without a Nerd Font, at 30 columns the collapsed badge is the old one 1`] = `
 "
   \x1B[38;2;153;153;153mSearched for \x1B[1m2\x1B[22m patterns, \x1B[39m
   \x1B[38;2;153;153;153mread \x1B[1m3\x1B[22m files (ctrl+o to \x1B[39m
-  \x1B[38;2;153;153;153mexpand)\x1B[39m"
-`;
-
-exports[`without a Nerd Font, at 30 columns the collapsed badge is the old one, finished and running 2`] = `
-"
-\x1B[38;2;153;153;153m●\x1B[39m Read \x1B[1m1\x1B[22m file… \x1B[38;2;153;153;153m(ctrl+o to \x1B[39m
   \x1B[38;2;153;153;153mexpand)\x1B[39m"
 `;
 
