@@ -4,7 +4,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
-import { applyBashFilterToStdout, overBudgetFileRead, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout, overBudgetFileRead } from "src/tools/shared/outputFilter/Bash/index.js";
 
 const priorOneCut = process.env.CLAUDIN_BASH_ONE_CUT;
 
@@ -18,7 +18,7 @@ afterAll(() => {
 useUserFilters();
 
 const run = (command: string, raw: string): string =>
-  applyBashFilterToStdout(raw, false, planBashFilter(command));
+  applyBashFilterToStdout(raw, false, command);
 
 /** Exactly `chars` chars in lines of 50, all different, none a path or an error. */
 function text(chars: number): string {
@@ -90,7 +90,7 @@ describe("a read that names its directory in a variable comes back whole", () =>
   });
 
   test("census 12-31: past the lane's size, its files are known by their paths, for the whole ones that fit to stay", () => {
-    const plan = planBashFilter("S=/tmp/x; cat $S/a.log $S/b.log");
+    const plan = "S=/tmp/x; cat $S/a.log $S/b.log";
     expect(overBudgetFileRead(text(40_000), plan, false)?.map((word) => word.text)).toEqual(["/tmp/x/a.log", "/tmp/x/b.log"]);
   });
 

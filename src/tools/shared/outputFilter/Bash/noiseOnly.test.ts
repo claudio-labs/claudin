@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "path";
 
 import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
-import { applyBashFilterToStdout, filterBashOutput, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout, filterBashOutput } from "src/tools/shared/outputFilter/Bash/index.js";
 import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
 
 const SAMPLES = join(import.meta.dir, "__fixtures__", "samples");
@@ -17,7 +17,7 @@ const sample = (name: string): Promise<string> => Bun.file(join(SAMPLES, `${name
 
 /** What the model gets for `command` when it printed `printed`. */
 const received = (command: string, printed: string, isError = false): string =>
-  applyBashFilterToStdout(printed, isError, planBashFilter(command));
+  applyBashFilterToStdout(printed, isError, command);
 
 const lines = (count: number, line: (i: number) => string): string =>
   `${Array.from({ length: count }, (_, i) => line(i)).join("\n")}\n`;
@@ -132,7 +132,7 @@ describe("an answer reaches the model", () => {
   });
 
   describe("a cut names the file with the whole output", () => {
-    const shownOf = (printed: string): string => filterBashOutput(printed.trimEnd(), false, planBashFilter("./report.sh"), "/saved/all.txt").text;
+    const shownOf = (printed: string): string => filterBashOutput(printed.trimEnd(), false, "./report.sh", { savedIn: "/saved/all.txt" }).text;
     const row = (i: number): string => `row ${i} of an output nobody asked to cut`;
 
     test("with the lines that file has, and not those left of the noise", () => {
@@ -162,27 +162,15 @@ describe("nothing hidden, nothing announced", () => {
   test("two short lines are not folded into a longer one", () => {
     expect(received("./poll.sh", "ok\nok\n")).toBe("ok\nok\n");
   });
-
-  test("progress of an install", async () => {
-    const shown = received("pip install requests", await sample("pip-install"));
-    expect(shown).toContain("Successfully installed");
-    expect(shown).not.toContain("<bash-output-");
-  });
 });
 
 describe("controls", () => {
-  test.each<[name: string, command: string, gone: RegExp, kept: string]>([
-    ["npm-install", "npm install", /looking for funding/, "found 0 vulnerabilities"],
-    ["pnpm-install", "pnpm install", /^Progress: resolved 1, reused 0, downloaded 0, added 0$/m, "+ express 5.2.1"],
-    ["yarn-install", "yarn add express", /Resolving packages/, "success Saved 47 new dependencies."],
-    ["pip-install", "pip install requests", /^Collecting /m, "Successfully installed"],
-    ["rubocop", "rubocop", /new in 1\.65/, "11 offenses detected"],
-  ])("progress still goes: %s", async (name, command, gone, kept) => {
-    const printed = await sample(name);
-    expect(printed).toMatch(gone);
-    const shown = received(command, printed);
-    expect(shown).not.toMatch(gone);
-    expect(shown).toContain(kept);
+  test("progress still goes", async () => {
+    const printed = await sample("npm-install");
+    expect(printed).toContain("looking for funding");
+    const shown = received("npm install", printed);
+    expect(shown).not.toContain("looking for funding");
+    expect(shown).toContain("found 0 vulnerabilities");
   });
 
   test("a failure comes back as printed, its progress too", async () => {

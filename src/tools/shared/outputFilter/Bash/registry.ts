@@ -1,25 +1,18 @@
 import { SEMANTIC_NEUTRAL_COMMANDS } from "src/platform/bash/segments.js";
 import { isStatusGlue, wordsOf } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
 import { withFloorCap } from "src/tools/shared/outputFilter/Bash/floor.js";
-import {
-  consumeExecutionPrefix,
-  hasCompound,
-  matchesAtomicCommand,
-  splitTopLevelSegments,
-} from "src/tools/shared/outputFilter/Bash/pipeline.js";
+import { matchesAtomicCommand, parseBashCommand, splitTopLevelSegments } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
 import { loadUserFilters } from "src/tools/shared/outputFilter/Bash/userFilters.js";
 
-/** Strips sudo/time/nice prefixes, leading env assignments and runner prefixes
- * (npx, poetry run, pnpm dlx, …) — in any interleaving — so `sudo FOO=bar ls`
- * matches the `ls` filter and `poetry run pytest` matches the `pytest` filter. */
+/** A command without what runs it: sudo/time/nice, env assignments and runners (npx, poetry run, pnpm dlx, …), in any interleaving. */
 export function canonicalizeForMatching(command: string): string {
-  const s = command.trim();
-  return s.slice(consumeExecutionPrefix(s)).trim();
+  return parseBashCommand(command).command;
 }
 
-function findAtomicFilter(canon: string): FilterSpec | null {
-  return loadUserFilters().find((filter) => matchesAtomicCommand(filter, canon)) ?? null;
+/** The steps of a chain (`a && b; c`), each canonicalized: one for a command alone, null for what cannot be split safely (`splitTopLevelSegments`). */
+export function stepsOf(command: string): string[] | null {
+  return splitTopLevelSegments(canonicalizeForMatching(command))?.map(canonicalizeForMatching) ?? null;
 }
 
 const WHITESPACE_RE = /\s+/;
@@ -55,25 +48,21 @@ export function isGlueSegment(segCanon: string): boolean {
  * it misreads costs a cap swap, never the spec.
  */
 export function findFilterForCommand(command: string): FilterSpec | null {
-  const canon = canonicalizeForMatching(command);
-
-  if (hasCompound(canon)) {
-    const segments = splitTopLevelSegments(canon);
-    if (!segments) return null;
-    let chosen: FilterSpec | null = null;
-    let otherProgram = false;
-    for (const seg of segments) {
-      const segCanon = canonicalizeForMatching(seg);
-      const f = findAtomicFilter(segCanon);
-      if (!f) {
-        if (!isGlueSegment(segCanon)) otherProgram = true;
-        continue;
-      }
-      if (chosen && chosen !== f) return null; // disagreement → bypass
-      chosen = f;
+  const steps = stepsOf(command);
+  if (!steps) return null;
+  let chosen: FilterSpec | null = null;
+  let otherProgram = false;
+  for (const step of steps) {
+    const filter = loadUserFilters().find((candidate) => matchesAtomicCommand(candidate, step));
+    if (!filter) {
+      if (!isGlueSegment(step)) otherProgram = true;
+      continue;
     }
-    return chosen && otherProgram ? withFloorCap(chosen) : chosen;
+    if (chosen && chosen !== filter) return null; // disagreement → bypass
+    chosen = filter;
   }
-
-  return findAtomicFilter(canon);
+  if (!chosen || steps.length === 1) return chosen;
+  // A verdict on its own command's output would stand in for the other steps' too.
+  if (chosen.matchOutput) chosen = { ...chosen, matchOutput: undefined };
+  return otherProgram ? withFloorCap(chosen) : chosen;
 }

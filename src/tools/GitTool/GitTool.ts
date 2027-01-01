@@ -166,7 +166,6 @@ const outputSchema = lazySchema(() =>
     outcomes: z.array(
       z.object({
         command: z.string(),
-        effectiveCommand: z.string(),
         exitCode: z.number(),
         output: z.string(),
         interrupted: z.boolean(),

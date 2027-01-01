@@ -1,11 +1,5 @@
 import type { PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js";
 
-/** Matches the opening tag of any previously-wrapped output — used to prevent double-wrapping.
- * `persisted-output`, `tool-result-summary` and `tool-result-compacted` come from the upstream
- * toolResultStorage layer, which may already have wrapped large output before this filter runs. */
-export const ALREADY_WRAPPED_RE =
-  /^<(?:persisted-output|tool-result-summary|tool-result-compacted|bash-output-rewritten|bash-output-filtered)/;
-
 /** The inverse of {@link wrapStdoutWithMarkers}: the body without its tag, which
  * is the model's to read and not the TUI's to draw. Anchored to the whole string
  * so a body that merely contains a tag-like substring is untouched. Idempotent —
@@ -24,14 +18,11 @@ export function stripOutputMarkers(stdout: string): string {
 
 /** Wraps what a filter of the user's left of an output in
  * `<bash-output-filtered>`, with how many lines are left of how many.
- * Idempotent — skips already-wrapped output.
  *
  * The wrapper is not free: it is sent only when the whole is smaller than the
  * raw output. A filter that trimmed less than the disclosure costs has nothing
  * to disclose. */
 export function wrapStdoutWithMarkers(rawStdout: string, { applied, body, bodyLines, originalLines, reductionPct }: PipelineResult): string {
-  // Idempotency: don't double-wrap
-  if (ALREADY_WRAPPED_RE.test(rawStdout)) return rawStdout;
   // A pipeline that ran but applied zero stages didn't change the output — wrapping it as
   // "filtered" would be misleading to the model.
   if (applied.length === 0) return rawStdout;

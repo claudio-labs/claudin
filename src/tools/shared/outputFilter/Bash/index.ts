@@ -2,8 +2,8 @@ import { ClaudeError } from "src/shared/errors.js";
 import { isEnvDefinedFalsy } from "src/shared/envUtils.js";
 import { logError } from "src/shared/log.js";
 import { writeOutShortVariables } from "src/platform/bash/shortVariables.js";
-import { ALREADY_WRAPPED_RE, wrapStdoutWithMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
-import { applyPipeline, countLines, hasCompound } from "src/tools/shared/outputFilter/Bash/pipeline.js";
+import { wrapStdoutWithMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
+import { applyPipeline, countLines } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import {
   ERROR_FLOOR,
   isCappableBody,
@@ -21,10 +21,7 @@ import { modelDirectedRead, type ReadKind } from "src/tools/shared/outputFilter/
 import { dropNoise, nameDiffFilesOnce } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { dropProgress } from "src/tools/shared/outputFilter/Bash/progress.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
-import type { FilterPlan } from "src/tools/shared/outputFilter/Bash/types.js";
-
-export type { MatchOutputRule, ReplaceRule } from "src/tools/shared/outputFilter/types.js";
-export type { FilterPlan, FilterSpec, PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js";
+import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
 
 // ---------------------------------------------------------------------------
 // Safe apply — fail-open wrapper
@@ -69,17 +66,13 @@ const READ_LANE = !isEnvDefinedFalsy(process.env.CLAUDIN_BASH_READ_LANE);
  */
 export const FILE_READ_PASSTHROUGH_MAX_CHARS = 28_000;
 
-/**
- * Whether this result is a read the read lane leaves whole. Never for a caller
- * that budgets the result itself (`GitTool`).
- */
-function uncutRead(rawStdout: string, plan: FilterPlan): ReadKind | null {
+/** Whether this result is a read the read lane leaves whole. */
+function uncutRead(rawStdout: string, printed: string, filter: FilterSpec | null): ReadKind | null {
   if (!READ_LANE || rawStdout.length > FILE_READ_PASSTHROUGH_MAX_CHARS) return null;
-  if (plan.callerBudgets === true) return null;
   // A matched spec keeps its say over a mixed read, as it had over a
   // bounded one; a pure print of files was never a spec's to cut.
-  const command = writeOutShortVariables(plan.command);
-  if (plan.filter !== null && parsePureFileRead(command) === null) return null;
+  const command = writeOutShortVariables(printed);
+  if (filter !== null && parsePureFileRead(command) === null) return null;
   return modelDirectedRead(command);
 }
 
@@ -98,7 +91,7 @@ function uncutRead(rawStdout: string, plan: FilterPlan): ReadKind | null {
  */
 export function overBudgetFileRead(
   rawStdout: string,
-  plan: FilterPlan,
+  command: string,
   spilled: boolean,
 ): readonly ReadWord[] | null {
   return safeApply(
@@ -106,7 +99,7 @@ export function overBudgetFileRead(
     () => {
       if (!READ_LANE) return null;
       if (!spilled && rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS) return null;
-      const read = parsePureFileRead(writeOutShortVariables(plan.command));
+      const read = parsePureFileRead(writeOutShortVariables(command));
       return read && !read.lists ? read.reads : null;
     },
     null,
@@ -115,15 +108,9 @@ export function overBudgetFileRead(
 
 /**
  * Whether this RESULT may take the floor's lossy stages — the half of the fence
- * that depends on the output and the call site rather than on the spec.
- *
- * Two conditions gate both stages, neither recoverable by looking at what came
- * back:
- *
- * - the body looks structured, where cutting the middle corrupts it rather
- *   than shortening it;
- * - the caller budgets the result itself (`GitTool`), so a cut here is spent
- *   twice and desynchronises its delta lane.
+ * that depends on the output rather than on the spec. Neither runs on a body
+ * that looks structured, where cutting the middle corrupts it rather than
+ * shortening it, nor for a caller that budgets the result itself.
  *
  * Past that they diverge, because they are not equally wrong on the same body.
  * A page of `src/a.ts:12:…` is what `groupMatchLines` exists for; a page of
@@ -133,49 +120,29 @@ export function overBudgetFileRead(
  * and `isOneCutEnabled` in `floor.ts`. The digit collapse is not offered here
  * at all — see the floor's header for why.
  *
- * The third condition — a filter of the user's matched, and it already says what
- * to keep — is NOT repeated here: `withGenericFloor` returns early for one and
- * never reads these options.
+ * That a filter of the user's matched, and already says what to keep, is NOT
+ * asked here: `withGenericFloor` returns early for one and never reads these
+ * options.
  *
  * The cap alone carries a kill-switch, being the only one that can delete the
  * line that mattered.
  */
-function floorOptionsFor(
-  rawStdout: string,
-  plan: FilterPlan,
-): { groupMatches: boolean; cap: boolean } {
-  const eligible = plan.callerBudgets !== true && isCappableBody(rawStdout);
-  if (!eligible) {
-    return { groupMatches: false, cap: false };
-  }
+function floorOptionsFor(rawStdout: string, command: string): { groupMatches: boolean; cap: boolean } {
+  if (!isCappableBody(rawStdout)) return { groupMatches: false, cap: false };
   const cuttable = isOneCutEnabled() || !looksLikeDiagnostics(rawStdout);
-  return {
-    groupMatches: printsMatchLines(plan.command),
-    cap: cuttable && isFloorCapEnabled(),
-  };
+  return { groupMatches: printsMatchLines(command), cap: cuttable && isFloorCapEnabled() };
 }
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
-/** What the command alone says about its output: the user's filter for it, and whether it chains.
- *
- * `callerBudgets` (default false) is for a caller that budgets the result itself
- * and needs the filter to stop at noise removal — see `FilterPlan`. */
-export function planBashFilter(command: string, opts?: { callerBudgets?: boolean }): FilterPlan {
-  const callerBudgets = opts?.callerBudgets === true;
-  return safeApply(
-    "planBashFilter",
-    () => ({
-      command,
-      filter: findFilterForCommand(command),
-      isCompound: hasCompound(command),
-      callerBudgets,
-    }),
-    { command, filter: null, isCompound: false, callerBudgets },
-  );
-}
+export type FilterOptions = {
+  /** The caller budgets the result itself (`GitTool`, TaskOutput): noise leaves, and every stage that cuts or regroups stands aside. */
+  readonly callerBudgets?: boolean;
+  /** The file the caller saved the whole output in, for the cut to name. */
+  readonly savedIn?: string;
+};
 
 /** What the model gets for a run, and whether the middle of it was cut out. */
 export type FilteredOutput = { readonly text: string; readonly cut: boolean };
@@ -193,8 +160,8 @@ export type FilteredOutput = { readonly text: string; readonly cut: boolean };
 export function filterBashOutput(
   rawStdout: string,
   isError: boolean,
-  plan: FilterPlan,
-  savedIn?: string,
+  command: string,
+  { callerBudgets = false, savedIn }: FilterOptions = {},
 ): FilteredOutput {
   const whole = (text: string): FilteredOutput => ({ text, cut: false });
   return safeApply(
@@ -207,8 +174,6 @@ export function filterBashOutput(
       // colour survives here and nothing lossier does. The error renderers
       // print this string to the user verbatim, so it never has a tag.
       if (isError) return whole(applyPipeline(ERROR_FLOOR, rawStdout).body);
-      // Already wrapped — don't double-wrap
-      if (ALREADY_WRAPPED_RE.test(rawStdout)) return whole(rawStdout);
       // A read the lane leaves whole goes back as the command printed it. No
       // floor stage may touch it — not only the cap: `collapseRuns` folds a
       // run of blank lines and repeats an identical line as `line (×N)`,
@@ -217,22 +182,22 @@ export function filterBashOutput(
       // cannot find.
       //
       // Matches alone are no file's text, and grouping them loses no line.
-      const read = uncutRead(rawStdout, plan);
+      const filter = findFilterForCommand(command);
+      const read = callerBudgets ? null : uncutRead(rawStdout, command, filter);
       if (read === "files") return whole(rawStdout);
       if (read === "diff") return whole(nameDiffFilesOnce(rawStdout));
       if (read === "matches") return whole(groupMatchLines(rawStdout) ?? rawStdout);
 
       // Ahead of the pipeline rather than a stage of it: from here on the
       // output is what is left, for the size of the cut and for the line counts
-      // in the tag of a user's filter.
-      // The user's filter for a command says what its progress is.
-      const stdout = dropNoise(plan.filter ? rawStdout : dropProgress(rawStdout, plan.command));
-      const result = applyPipeline(withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)), stdout, {
-        allowShortCircuit: !plan.isCompound,
+      // in the tag of a user's filter, which says what progress is where there
+      // is one.
+      const stdout = dropNoise(filter ? rawStdout : dropProgress(rawStdout, command));
+      const result = applyPipeline(withGenericFloor(filter, callerBudgets ? {} : floorOptionsFor(stdout, command)), stdout, {
         ...(savedIn !== undefined && { whole: { path: savedIn, lines: countLines(rawStdout) } }),
       });
       const cut = result.applied.includes("maxLines") || result.applied.includes("headTailLines");
-      if (plan.filter) return { text: wrapStdoutWithMarkers(stdout, result), cut };
+      if (filter) return { text: wrapStdoutWithMarkers(stdout, result), cut };
       // Two short lines folded into `x (×2)` are longer than they were.
       return { text: result.body.length < stdout.length ? result.body : stdout, cut };
     },
@@ -240,7 +205,7 @@ export function filterBashOutput(
   );
 }
 
-/** `filterBashOutput` for a caller whose output is never cut here (`callerBudgets`). */
-export function applyBashFilterToStdout(rawStdout: string, isError: boolean, plan: FilterPlan): string {
-  return filterBashOutput(rawStdout, isError, plan).text;
+/** The text alone, for a caller that does not ask whether it was cut. */
+export function applyBashFilterToStdout(rawStdout: string, isError: boolean, command: string, opts?: FilterOptions): string {
+  return filterBashOutput(rawStdout, isError, command, opts).text;
 }

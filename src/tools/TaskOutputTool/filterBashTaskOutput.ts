@@ -1,6 +1,5 @@
 import {
   applyBashFilterToStdout,
-  planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 
 /**
@@ -43,8 +42,7 @@ export function filterBashTaskOutput(
   exitCode: number | null | undefined,
 ): string {
   if (!command || output === '') return output
-  const plan = planBashFilter(command, { callerBudgets: true })
   // A task still running has no exit code yet; that is not a failure.
   const isError = typeof exitCode === 'number' && exitCode !== 0
-  return applyBashFilterToStdout(output, isError, plan)
+  return applyBashFilterToStdout(output, isError, command, { callerBudgets: true })
 }

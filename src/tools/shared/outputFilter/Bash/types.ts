@@ -52,31 +52,9 @@ export interface KeepLines {
 export interface PipelineResult {
   readonly body: string;
   readonly applied: readonly string[];
-  readonly shortCircuited: boolean;
   readonly reductionPct: number;
   /** Line count of the raw input — surfaced in the marker as concrete evidence the filter ran. */
   readonly originalLines: number;
   /** Line count of the filtered body — `lines="bodyLines/originalLines"` tells the model what it would have gotten raw. */
   readonly bodyLines: number;
-}
-
-/** What the command alone says about its output. */
-export interface FilterPlan {
-  readonly command: string;
-  readonly filter: FilterSpec | null;
-  /** True when the command that produced the output is compound (`a && b`, pipes, …).
-   * The pipeline output then interleaves several commands, so `matchOutput`
-   * short-circuits are unsafe — a "✓ up to date" sentinel from one segment would
-   * silently swallow the other segments' output. Optional: absent means atomic. */
-  readonly isCompound?: boolean;
-  /** Set by a caller that budgets the result itself, so the filter must stop at
-   * noise removal and leave every destructive stage alone.
-   *
-   * `GitTool` is the case this exists for: `runGitBatch` calls
-   * `applyBashFilterToStdout` and then `budgetFilteredOutput`, which strips our
-   * marker and applies its own diff/log budget — with a re-read delta lane
-   * behind it that needs to see the same text every time. Letting the floor cap
-   * the body first would make the delta lane diff against something it did not
-   * produce, and would spend the cut twice. */
-  readonly callerBudgets?: boolean;
 }

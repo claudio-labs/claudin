@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   applyPipeline,
-  hasCompound,
-  matchesCommand,
+  matchesAtomicCommand,
   parseBashCommand,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
 import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
@@ -10,6 +9,8 @@ import type { FilterSpec } from "src/tools/shared/outputFilter/Bash/types.js";
 // ---------------------------------------------------------------------------
 // parseBashCommand
 // ---------------------------------------------------------------------------
+
+const hasCompound = (command: string): boolean => splitTopLevelSegments(command)?.length !== 1;
 
 describe("parseBashCommand", () => {
   test("parses simple command", () => {
@@ -251,22 +252,19 @@ describe("splitTopLevelSegments", () => {
 // matchesCommand
 // ---------------------------------------------------------------------------
 
-describe("matchesCommand", () => {
+describe("matchesAtomicCommand", () => {
   const filter: FilterSpec = {
     name: "npm",
     matchCommand: /^npm$/,
   };
 
   test("matches simple command", () => {
-    expect(matchesCommand(filter, "npm install")).toBe(true);
+    expect(matchesAtomicCommand(filter, "npm install")).toBe(true);
   });
 
-  test("rejects compound command", () => {
-    expect(matchesCommand(filter, "npm install && npm test")).toBe(false);
-  });
 
   test("rejects non-matching command", () => {
-    expect(matchesCommand(filter, "yarn install")).toBe(false);
+    expect(matchesAtomicCommand(filter, "yarn install")).toBe(false);
   });
 
   test("respects matchCommandReject", () => {
@@ -275,8 +273,8 @@ describe("matchesCommand", () => {
       matchCommand: /^npm$/,
       matchCommandReject: /npm\s+run/,
     };
-    expect(matchesCommand(filterWithReject, "npm install")).toBe(true);
-    expect(matchesCommand(filterWithReject, "npm run build")).toBe(false);
+    expect(matchesAtomicCommand(filterWithReject, "npm install")).toBe(true);
+    expect(matchesAtomicCommand(filterWithReject, "npm run build")).toBe(false);
   });
 });
 
@@ -374,7 +372,6 @@ describe("applyPipeline", () => {
       filter,
       "some output\nERROR: something broke\nmore output",
     );
-    expect(result.shortCircuited).toBe(true);
     expect(result.body).toBe("Build failed");
   });
 
@@ -390,7 +387,6 @@ describe("applyPipeline", () => {
       filter,
       "WARNING: something\nERROR: something broke",
     );
-    expect(result.shortCircuited).toBe(false);
   });
 
   test("stripLinesMatching removes matching lines", () => {
@@ -596,7 +592,6 @@ describe("applyPipeline", () => {
       matchOutput: [{ pattern: /ENGLISH-ONLY/, message: "Build failed" }],
     };
     const result = applyPipeline(filter, "FALLOU: idioma diferente\nlinha 2");
-    expect(result.shortCircuited).toBe(false);
     expect(result.body).toBe("FALLOU: idioma diferente\nlinha 2");
   });
 
@@ -615,7 +610,6 @@ describe("applyPipeline", () => {
     // Output contains ANSI codes around the sentinel text
     const raw = `${ansiGreen}Finished release [optimized] target(s)${ansiReset}`;
     const result = applyPipeline(filter, raw);
-    expect(result.shortCircuited).toBe(true);
     expect(result.body).toBe("Build succeeded");
     expect(result.applied).toContain("stripAnsi");
   });
@@ -633,7 +627,6 @@ describe("applyPipeline", () => {
     // "\x1b[32m" prefix prevents "^Finished" from matching at the start of the string
     const raw = `${ansiGreen}Finished release [optimized] target(s)${ansiReset}`;
     const result = applyPipeline(filter, raw);
-    expect(result.shortCircuited).toBe(false);
   });
 });
 

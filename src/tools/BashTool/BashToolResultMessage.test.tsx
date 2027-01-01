@@ -19,7 +19,6 @@ function render(stdout: string): Promise<string> {
 const PIPELINE_RESULT: PipelineResult = {
   body: '[d] .',
   applied: ['ls'],
-  shortCircuited: false,
   reductionPct: 73,
   originalLines: 39,
   bodyLines: 39,

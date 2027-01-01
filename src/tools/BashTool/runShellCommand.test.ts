@@ -180,14 +180,6 @@ describe('runShellCommand — happy paths', () => {
 
 })
 
-// ---------------------------------------------------------------------------
-// Bash output filter — pre-exec rewrite, end to end. The plan's
-// effectiveCommand is what call() executes; prove with a real shell that the
-// rewritten command runs (oneline output, no full-format headers) and that
-// the marker then describes the command that actually ran. Uses this repo's
-// own git history, so no fixture setup is needed.
-// ---------------------------------------------------------------------------
-
 describe('runShellCommand — interrupt-backgrounding (regression for shells-stuck bug)', () => {
   test.skipIf(BG_DISABLED_AT_LOAD)(
     'interrupt during a long-running command moves the foreground task to background and marks it notified for eviction',

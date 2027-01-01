@@ -75,8 +75,7 @@ export const TIMEOUT_PREFIX_RE =
 //
 // Same exclusion, same reason, for the task runners that look like wrappers but
 // name an environment rather than a tool: `tox -e py311`, `nox -s lint`,
-// `bazel run //x`, `corepack <pm>`. If one of those ever earns filtering it
-// earns a spec of its own, because only the spec knows the output format.
+// `bazel run //x`, `corepack <pm>`.
 export const RUNNER_PREFIX_RE =
   /^(?:npx\s+(?:(?:-y|--yes|--no-install|-q|--quiet)\s+)*|bunx\s+(?:--bun\s+)?|(?:poetry|pipenv|uv|hatch|rye|pdm)\s+run\s+(?:(?:-p|--project)(?:=\S+|\s+\S+)\s+)*|pnpm\s+(?:exec|dlx)\s+|yarn\s+(?:dlx|exec)\s+|npm\s+exec\s+(?:(?:-y|--yes)\s+)*(?:--\s+)?|uvx\s+(?:(?:--from|--with|--python|-p)(?:=\S+|\s+\S+)\s+)*|pipx\s+run\s+(?:(?:--spec|--python)(?:=\S+|\s+\S+)\s+)*|(?:conda|micromamba)\s+run\s+(?:(?:-n|--name|-p|--prefix)(?:=\S+|\s+\S+)\s+|(?:--no-capture-output|--live-stream)\s+)*|(?:pyenv|rbenv|asdf)\s+exec\s+|bundle\s+exec\s+|composer\s+exec\s+(?:--\s+)?|dotnet\s+tool\s+run\s+|mise\s+(?:exec|x)\s+(?:[\w.@\/+-]+\s+)*--\s+)/;
 // Runners that carry a free-form token — a node version, a lock file, a
@@ -88,21 +87,16 @@ export const RUNNER_PREFIX_RE =
 // would have been unsplittable anyway.
 export const FREE_TOKEN_RUNNER_RE =
   /^(?:nvm\s+exec\s+(?:--silent\s+)*(?:(?:v?\d[\w.-]*|lts\/\w+|system|stable)\s+)?|volta\s+run\s+(?:--(?:node|npm|pnpm|yarn|bundled-npm|no-bundled-npm)(?:=\S+|\s+\S+)\s+)*|fnm\s+exec\s+(?:--using(?:=\S+|\s+\S+)\s+)*(?:--\s+)?|flock\s+(?:(?:-w|-E|--wait|--timeout|--conflict-exit-code)\s+\S+\s+|(?:-s|-x|-n|-F|--shared|--exclusive|--nonblock|--no-fork)\s+)*(?:~?\/\S*|\.{1,2}\/\S*|\d+)\s+|direnv\s+exec\s+\S+\s+)/;
-// `docker exec web pytest -x` runs pytest; the spec that owns pytest's output
-// is the one that should see it. Note this is NOT the argument
-// `containers.ts` rejects `exec` for: that rejection keeps the docker-compose
-// SPEC (tuned for lifecycle output) off arbitrary inner output, and stripping
-// the prefix does the opposite — it routes to the inner tool's own spec. The
-// container name is consumed as a single bare token with no flags in it, so a
-// shape this does not recognise strips nothing.
+// `docker exec web pytest -x` prints what pytest prints, so pytest is what it is
+// matched as. The container name is consumed as a single bare token with no
+// flags in it, so a shape this does not recognise strips nothing.
 export const CONTAINER_EXEC_PREFIX_RE =
   /^(?:(?:docker|podman|podman-compose)\s+(?:compose\s+(?:(?:-f|--file|-p|--project-name)(?:=\S+|\s+\S+)\s+)*)?exec\s+(?:(?:-[itdT]+|--interactive|--tty|--detach|--no-TTY|--privileged)\s+|(?:-u|--user|-w|--workdir|-e|--env|--index)(?:=\S+|\s+\S+)\s+)*[A-Za-z0-9][\w.-]*\s+|kubectl\s+exec\s+(?:(?:-[it]+|--stdin|--tty)\s+|(?:-n|--namespace|-c|--container)(?:=\S+|\s+\S+)\s+|[A-Za-z0-9][\w./-]*\s+)*--\s+)/;
 // A binary invoked by path is the same binary: `./node_modules/.bin/eslint`,
 // `vendor/bin/phpunit`, `/usr/bin/make`. Every `matchCommand` is anchored on a
 // bare verb, so without this they all resolve to nothing. Consuming only the
 // directory part leaves the basename as the verb, and the lookahead keeps it
-// from firing on something that is not a program name. The precedent is already
-// in the registry: `java-build` spells out `./gradlew` and `./mvnw` by hand.
+// from firing on something that is not a program name.
 export const PATH_PREFIX_RE =
   /^(?:(?:~|\.{1,2})?\/(?:[\w.@+-]+\/)*|(?:[\w.@+-]+\/)+)(?=[\w.@+-]*[A-Za-z])/;
 
@@ -126,13 +120,12 @@ export const EXECUTION_PREFIXES: readonly {
 // Used by `parseBashCommand` to collapse continuations before tokenization.
 const LINE_CONTINUATION_RE = /\\\n/g;
 const WHITESPACE_RE = /\s+/;
-const DIGIT_TEMPLATE_RE = /\d+/g;
 
 /** Returns the offset where the actual command begins, after consuming — in any
  * interleaving — env assignments (`FOO=bar`), wrapper prefixes (`sudo`, `time`, …)
  * and runner prefixes (`npx`, `poetry run`, …). Single source of truth for
  * `parseBashCommand` and `canonicalizeForMatching`. */
-export function consumeExecutionPrefix(s: string): number {
+function consumeExecutionPrefix(s: string): number {
   let i = 0;
   for (;;) {
     const rest = s.slice(i);
@@ -254,29 +247,11 @@ export function findEnvAssignmentEnd(s: string): number {
   return -1;
 }
 
-/** True if the command uses shell operators (`&&`, `||`, `|`, `;`), subshells, process
- * substitution, heredocs, control flow, or unbalanced quotes — these bypass single-filter matching.
- *
- * Quote-aware: `git log --grep='fix; pwd'` is atomic, not compound, because the `;` is inside
- * single quotes. Implemented via `splitTopLevelSegments`, which is the single source of truth
- * for what counts as a separable boundary. Any input the splitter refuses (returns `null`) or
- * splits into >1 segments is treated as compound. */
-export function hasCompound(command: string): boolean {
-  const segments = splitTopLevelSegments(command.trim());
-  return segments === null || segments.length > 1;
-}
-
 // ---------------------------------------------------------------------------
 // Command matching
 // ---------------------------------------------------------------------------
 
-/** Tests the canonicalized command against `matchCommand`, rejects compounds, and honours `matchCommandReject`. */
-export function matchesCommand(filter: FilterSpec, command: string): boolean {
-  if (hasCompound(command)) return false;
-  return matchesAtomicCommand(filter, command);
-}
-
-/** Same as `matchesCommand` but skips the compound bypass — caller guarantees the input is a single atomic segment. */
+/** Whether `filter` is for `command`, which the caller guarantees to be a single atomic segment. */
 export function matchesAtomicCommand(
   filter: FilterSpec,
   command: string,
@@ -523,21 +498,15 @@ export function countLines(text: string): number {
 const PIPELINE_INPUT_MAX_BYTES = 8 * 1024 * 1024;
 
 /** Runs the full filter pipeline (stripAnsi → matchOutput → replace → collapse → dedup → strip/keep → truncate → head/tail → regroup → onEmpty) and returns the result with applied-stage names and reduction percentage.
- *
- * `allowShortCircuit: false` skips the matchOutput stage — used for compound commands,
- * where the output interleaves several commands and a single-command sentinel
- * ("✓ already up to date") would swallow the other segments' output.
  */
 export function applyPipeline(
   filter: FilterSpec,
   raw: string,
   opts?: {
-    allowShortCircuit?: boolean;
     /** Where the output is saved, before any of this, and its line count: what a cut names. */
     whole?: { path: string; lines: number };
   },
 ): PipelineResult {
-  const allowShortCircuit = opts?.allowShortCircuit ?? true;
   const where = opts?.whole ? ` (all ${opts.whole.lines} in ${opts.whole.path})` : "";
   if (raw.length > PIPELINE_INPUT_MAX_BYTES) {
     debug("input exceeds cap, bypassing pipeline", {
@@ -547,7 +516,6 @@ export function applyPipeline(
     return {
       body: raw,
       applied: [],
-      shortCircuited: false,
       reductionPct: 0,
       originalLines: countLines(raw),
       bodyLines: countLines(raw),
@@ -565,12 +533,12 @@ export function applyPipeline(
     if (text.length !== before) applied.push("stripAnsi");
   }
 
-  // 2. matchOutput — short-circuit (atomic commands only, see doc comment).
+  // 2. matchOutput — short-circuit.
   // A rule whose pattern names a `summary` group keeps that span on a line
   // under its message: a test runner's green collapse still says how many ran
   // ("28 pass", "3 passed in 0.01s"), the count RunTests used to report. A rule
   // without the group collapses to its message alone.
-  if (filter.matchOutput && allowShortCircuit) {
+  if (filter.matchOutput) {
     for (const rule of filter.matchOutput) {
       const match = rule.pattern.exec(text);
       if (match) {
@@ -592,7 +560,6 @@ export function applyPipeline(
     // 3. replace
     if (filter.replace) {
       for (const rule of filter.replace) {
-        if (rule.unless?.test(text)) continue;
         const before = text;
         text = text.replace(rule.pattern, rule.replacement);
         if (text !== before)
@@ -613,45 +580,7 @@ export function applyPipeline(
     // 5. collapseDigitTemplates
     if (filter.collapseDigitTemplates) {
       const before = lines.length;
-      const minRun =
-        typeof filter.collapseDigitTemplates === "object" &&
-        filter.collapseDigitTemplates.minRun
-          ? filter.collapseDigitTemplates.minRun
-          : undefined;
-      // The shared helper uses a fixed minRun of 5; if caller wants a different
-      // threshold we apply our own thin wrapper. For the common case (true),
-      // just delegate directly.
-      if (minRun !== undefined) {
-        // Custom threshold: inline a minimal digit-template collapser
-        const out: string[] = [];
-        let template: string | null = null;
-        let runStart = 0;
-        let runCount = 0;
-        const emitRun = (endExclusive: number) => {
-          if (runCount >= minRun) {
-            out.push(`${lines[runStart] ?? ""} (${runCount} updates)`);
-          } else {
-            for (let i = runStart; i < endExclusive; i++)
-              out.push(lines[i] ?? "");
-          }
-        };
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i] ?? "";
-          const t = line.replaceAll(DIGIT_TEMPLATE_RE, "#");
-          if (template !== null && t === template) {
-            runCount++;
-            continue;
-          }
-          if (template !== null) emitRun(i);
-          template = t;
-          runStart = i;
-          runCount = 1;
-        }
-        if (template !== null) emitRun(lines.length);
-        lines = out;
-      } else {
-        lines = collapseDigitTemplates(lines);
-      }
+      lines = collapseDigitTemplates(lines, filter.collapseDigitTemplates === true ? undefined : filter.collapseDigitTemplates.minRun);
       if (lines.length !== before) applied.push("collapseDigitTemplates");
     }
 
@@ -770,7 +699,6 @@ export function applyPipeline(
   return {
     body: text,
     applied,
-    shortCircuited,
     reductionPct,
     originalLines: countLines(raw),
     bodyLines,

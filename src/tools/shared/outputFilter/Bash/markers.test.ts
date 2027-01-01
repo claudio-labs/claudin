@@ -9,7 +9,6 @@ import type { PipelineResult } from "src/tools/shared/outputFilter/Bash/types.js
 const unchanged = (body: string): PipelineResult => ({
   body,
   applied: [],
-  shortCircuited: false,
   reductionPct: 0,
   originalLines: 1,
   bodyLines: 1,
@@ -29,7 +28,6 @@ describe("wrapStdoutWithMarkers", () => {
     const pipelineResult: PipelineResult = {
       body,
       applied: ["stripAnsi"],
-      shortCircuited: false,
       reductionPct: 50,
       originalLines: 40,
       bodyLines: 8,
@@ -41,28 +39,6 @@ describe("wrapStdoutWithMarkers", () => {
     expect(result).toContain("</bash-output-filtered>");
   });
 
-  test("does not double-wrap persisted-output", () => {
-    const alreadyWrapped = "<persisted-output>content</persisted-output>";
-    expect(wrapStdoutWithMarkers(alreadyWrapped, { ...unchanged("body"), applied: ["stripAnsi"] })).toBe(alreadyWrapped);
-  });
-
-  test("does not double-wrap bash-output-filtered", () => {
-    const alreadyWrapped =
-      '<bash-output-filtered original="" reduction="10%">body</bash-output-filtered>';
-    expect(wrapStdoutWithMarkers(alreadyWrapped, { ...unchanged("body"), applied: ["stripAnsi"] })).toBe(alreadyWrapped);
-  });
-
-  test("does not double-wrap bash-output-rewritten", () => {
-    const alreadyWrapped =
-      '<bash-output-rewritten original="" actual="">body</bash-output-rewritten>';
-    expect(wrapStdoutWithMarkers(alreadyWrapped, { ...unchanged("body"), applied: ["stripAnsi"] })).toBe(alreadyWrapped);
-  });
-
-  // The read tag is left out of the idempotency check on purpose: the filter
-  // never runs twice over its own read, so raw output that opens with the tag
-  // is a file holding it — a saved tool result the model cats — and it is cut
-  // and marked like any other output.
-
   // A filter that trimmed less than the wrapper costs has nothing worth
   // disclosing: the tag exists to tell the model the output was ALREADY trimmed
   // so it does not pipe to head/tail, and that sentence is not worth paying for
@@ -71,7 +47,6 @@ describe("wrapStdoutWithMarkers", () => {
     const resultFor = (body: string): PipelineResult => ({
       body,
       applied: ["stripLinesMatching"],
-      shortCircuited: false,
       reductionPct: 1,
       originalLines: 2,
       bodyLines: 1,
@@ -106,7 +81,6 @@ describe("wrapStdoutWithMarkers", () => {
     const out = wrapStdoutWithMarkers("x\nx\n", {
       body: "x (×2)\n",
       applied: ["collapseRuns"],
-      shortCircuited: false,
       reductionPct: 0,
       originalLines: 2,
       bodyLines: 1,
@@ -119,7 +93,6 @@ describe("stripOutputMarkers", () => {
   const PIPELINE_RESULT: PipelineResult = {
     body: "[d] .",
     applied: ["ls"],
-    shortCircuited: false,
     reductionPct: 73,
     originalLines: 39,
     bodyLines: 39,

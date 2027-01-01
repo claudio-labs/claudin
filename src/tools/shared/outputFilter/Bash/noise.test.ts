@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
 
 /** `git worktree add` over a big tree, as the census recorded it: one line, a draw per percent. */
 const CHECKOUT = `${Array.from({ length: 100 }, (_, i) => `Updating files: ${String(i + 1).padStart(3)}% (${(i + 1) * 226}/22600)`).join("\r")}\rUpdating files: 100% (22600/22600), done.`;
 
 const run = (command: string, stdout: string, isError = false, callerBudgets = false): string =>
-  applyBashFilterToStdout(stdout, isError, planBashFilter(command, { callerBudgets }));
+  applyBashFilterToStdout(stdout, isError, command, { callerBudgets });
 
 /** What gh 2.107.0 prints to stderr for an open pull request when `CLAUDECODE` is set. */
 const LISTEN =

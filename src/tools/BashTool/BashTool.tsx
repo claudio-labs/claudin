@@ -22,11 +22,8 @@ import { getBashRedirectMode, pickBashRedirect } from 'src/tools/BashTool/redire
 import { shellMoveAdvice, shellMoveRefusal } from 'src/tools/RefactorTool/advice/index.js';
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js';
 import {
-  applyBashFilterToStdout,
   FILE_READ_PASSTHROUGH_MAX_CHARS,
-  type FilterPlan,
   overBudgetFileRead,
-  planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js';
 import { applySedEdit } from 'src/tools/BashTool/applySedEdit.js';
 import { creditShownFiles, fitWholeFiles, renderNotShownNote, type FittedRead } from 'src/tools/BashTool/creditShownFiles.js';
@@ -69,7 +66,7 @@ import { SHELL_RESULT_MAX_CHARS } from 'src/platform/shell/outputLimits.js';
  * Exported for testing; `decide` is the filter's call, injectable because its
  * flag is read at module load.
  */
-export async function fitOverBudgetRead(result: ExecResult, plan: FilterPlan, cwd: string, decide: typeof overBudgetFileRead = overBudgetFileRead): Promise<{
+export async function fitOverBudgetRead(result: ExecResult, command: string, cwd: string, decide: typeof overBudgetFileRead = overBudgetFileRead): Promise<{
   result: ExecResult;
   fitted: FittedRead;
 } | null> {
@@ -77,7 +74,7 @@ export async function fitOverBudgetRead(result: ExecResult, plan: FilterPlan, cw
   // Where the filter does not run, neither does its pass-through.
   if (!shouldFilterOutput(getGlobalConfig().bashOutputFilterEnabled, isBashOutputFilterDisabled, result.backgroundTaskId)) return null;
   const stdout = result.stdout || '';
-  const reads = decide(stdout, plan, result.outputFilePath !== undefined);
+  const reads = decide(stdout, command, result.outputFilePath !== undefined);
   if (!reads) return null;
   const fitted = await fitWholeFiles(stdout, reads, cwd, FILE_READ_PASSTHROUGH_MAX_CHARS);
   if (!fitted) return null;
@@ -379,8 +376,7 @@ export const BashTool = buildTool({
         hiddenExit = piped;
       }
       const isError = interpretationResult.isError || result.code !== 0;
-      const filterPlan = planBashFilter(input.command);
-      const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);
+      const fit = isError ? null : await fitOverBudgetRead(result, input.command, commandStartCwd);
       if (fit) {
         result = fit.result;
         fitted = fit.fitted;
@@ -389,7 +385,7 @@ export const BashTool = buildTool({
       // Filter last, with the semantic verdict folded in: output that either
       // the exit code or the interpreter deems an error skips the pipeline
       // (errors are sacred).
-      result = await applyBashOutputFilter(result, input.command, filterPlan, isError, toolUseContext.toolUseId);
+      result = await applyBashOutputFilter(result, input.command, isError, toolUseContext.toolUseId);
 
       stdoutAccumulator.append((result.stdout || '').trimEnd() + EOL);
       if (interpretationResult.isError && !isInterrupt) {

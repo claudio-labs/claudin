@@ -9,10 +9,9 @@
 
 import { describe, expect, test } from "bun:test";
 import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import {
   applyPipeline,
-  hasCompound,
   parseBashCommand,
   splitTopLevelSegments,
 } from "src/tools/shared/outputFilter/Bash/pipeline.js";
@@ -26,6 +25,8 @@ useUserFilters();
 
 const filterName = (cmd: string): string | null =>
   findFilterForCommand(cmd)?.name ?? null;
+
+const hasCompound = (command: string): boolean => splitTopLevelSegments(command)?.length !== 1;
 
 describe("corner cases: whitespace variations around operators", () => {
   test("no spaces around &&", () => {
@@ -676,9 +677,9 @@ describe("backslash-newline line continuation", () => {
 
 describe("review-round-2: end-to-end plan invariants", () => {
   test("FOO=$(date) git push → filter applied (not bypass)", () => {
-    const plan = planBashFilter("FOO=$(date) git push");
-    expect(plan.filter).not.toBeNull();
-    expect(plan.filter?.name).toBe(filterName("git push") ?? "");
+    const filter = findFilterForCommand("FOO=$(date) git push");
+    expect(filter).not.toBeNull();
+    expect(filter?.name).toBe(filterName("git push") ?? "");
   });
 
   test("quoted control-flow keyword in chain — does not bail on false positive", () => {
@@ -690,9 +691,9 @@ describe("review-round-2: end-to-end plan invariants", () => {
   });
 
   test("git \\<LF>push → git-push filter applied", () => {
-    const plan = planBashFilter("git \\\npush");
-    expect(plan.filter).not.toBeNull();
-    expect(plan.filter?.name).toBe(filterName("git push") ?? "");
+    const filter = findFilterForCommand("git \\\npush");
+    expect(filter).not.toBeNull();
+    expect(filter?.name).toBe(filterName("git push") ?? "");
   });
 });
 
@@ -768,8 +769,8 @@ describe("splitTopLevelSegments: [[ ]] and (( )) bail-out (C2 regression)", () =
   });
 
   test("planBashFilter on [[ ]] chain → null filter (bypass, fail-safe)", () => {
-    const plan = planBashFilter("[[ -f foo && -f bar ]] && git push");
-    expect(plan.filter).toBeNull();
+    const filter = findFilterForCommand("[[ -f foo && -f bar ]] && git push");
+    expect(filter).toBeNull();
   });
 });
 
@@ -793,15 +794,12 @@ describe("safeApply fail-open (C-defensive)", () => {
       "\\\n".repeat(200),
     ];
     for (const input of inputs) {
-      const plan = planBashFilter(input);
-      expect(plan).toBeDefined();
-      // Fail-open invariant: the command always defined, never throws.
-      expect(typeof plan.command).toBe("string");
+      expect(applyBashFilterToStdout("said", false, input)).toBe("said");
     }
   });
 
   test("applyBashFilterToStdout returns raw on empty plan", () => {
-    const plan = planBashFilter("nonsense-command-xyz");
+    const plan = "nonsense-command-xyz";
     const result = applyBashFilterToStdout("hello\nworld\n", false, plan);
     expect(result).toBe("hello\nworld\n");
   });
@@ -825,8 +823,8 @@ describe("review #4: process substitution is treated as compound", () => {
   });
 
   test("planBashFilter passthrough for process substitution", () => {
-    const plan = planBashFilter("diff <(ls a) <(ls b)");
-    expect(plan.filter).toBeNull();
+    const filter = findFilterForCommand("diff <(ls a) <(ls b)");
+    expect(filter).toBeNull();
   });
 });
 
@@ -861,7 +859,7 @@ describe("review #4: hasCompound is quote-aware", () => {
 describe("review #4: safeApply fail-open contract", () => {
   test("planBashFilter never throws on inputs designed to break parsers", () => {
     // The bash filter must NEVER block the user (fallback pattern from typescript-patterns.md).
-    // If any internal step throws, planBashFilter must produce a valid plan with fallback values.
+    // If any internal step throws must produce a valid plan with fallback values.
     const adversarial = [
       "\u0000\u0001\u0002",
       String.fromCharCode(0xfffd).repeat(100),
@@ -873,15 +871,12 @@ describe("review #4: safeApply fail-open contract", () => {
       "$(".repeat(50),
     ];
     for (const input of adversarial) {
-      expect(() => planBashFilter(input)).not.toThrow();
-      const plan = planBashFilter(input);
-      expect(plan).toBeDefined();
-      expect(typeof plan.command).toBe("string");
+      expect(applyBashFilterToStdout("said", false, input)).toBe("said");
     }
   });
 
   test("applyBashFilterToStdout never throws and returns raw on adversarial input", () => {
-    const plan = planBashFilter("git fetch");
+    const plan = "git fetch";
     const adversarialOutput = "\u0000\uFFFD\n".repeat(1000);
     expect(() =>
       applyBashFilterToStdout(adversarialOutput, false, plan),
@@ -898,8 +893,8 @@ describe("review #4: safeApply fail-open contract", () => {
       "$(".repeat(50),
     ];
     for (const input of garbage) {
-      const plan = planBashFilter(input);
-      expect(plan.filter).toBeNull();
+      const filter = findFilterForCommand(input);
+      expect(filter).toBeNull();
     }
   });
 });
@@ -908,14 +903,14 @@ describe("convention compliance — round 5 fixes", () => {
   test("planBashFilter on pure env assignment with no command", () => {
     // verb === "" must short-circuit matching to avoid greedy user filters
     // accidentally matching the empty string.
-    const plan = planBashFilter("FOO=bar");
-    expect(plan.command).toBe("FOO=bar");
-    expect(plan.filter).toBeNull();
+    const plan = "FOO=bar";
+
+    expect(findFilterForCommand(plan)).toBeNull();
   });
 
   test("planBashFilter on env assignment with whitespace tail", () => {
-    const plan = planBashFilter("FOO=bar   ");
-    expect(plan.filter).toBeNull();
+    const filter = findFilterForCommand("FOO=bar   ");
+    expect(filter).toBeNull();
   });
 
   test("matchesAtomicCommand rejects empty-verb input even with greedy filter", () => {
@@ -926,8 +921,8 @@ describe("convention compliance — round 5 fixes", () => {
     };
     // Pure env: parseBashCommand strips it, leaving verb="".
     // Without the verb==="" guard, /.*/ would match a no-op command.
-    const plan = planBashFilter("FOO=bar");
-    expect(plan.filter).toBeNull();
+    const filter = findFilterForCommand("FOO=bar");
+    expect(filter).toBeNull();
     // Direct API check too:
     // (we don't import matchesAtomicCommand directly; assert via planBashFilter)
     expect(greedy.matchCommand.test("")).toBe(true); // sanity: regex would match
@@ -944,8 +939,8 @@ describe("convention compliance — round 5 fixes", () => {
   });
 
   test("planBashFilter bypasses background and pipe (no filter applied)", () => {
-    expect(planBashFilter("ls &").filter).toBeNull();
-    expect(planBashFilter("ls | wc").filter).toBeNull();
+    expect(findFilterForCommand("ls &")).toBeNull();
+    expect(findFilterForCommand("ls | wc")).toBeNull();
   });
 
   test("splitTopLevelSegments handles mixed quote types correctly", () => {
@@ -994,9 +989,9 @@ describe("convention compliance — round 5 fixes", () => {
   });
 
   test("planBashFilter on empty / whitespace-only input is fail-safe", () => {
-    expect(planBashFilter("").filter).toBeNull();
-    expect(planBashFilter("   ").filter).toBeNull();
-    expect(planBashFilter("\t\n").filter).toBeNull();
+    expect(findFilterForCommand("")).toBeNull();
+    expect(findFilterForCommand("   ")).toBeNull();
+    expect(findFilterForCommand("\t\n")).toBeNull();
   });
 });
 
@@ -1005,6 +1000,7 @@ describe("convention compliance — round 5 fixes", () => {
 // ===========================================================================
 
 describe("review #6: applyPipeline replace stage tracks content, not length", () => {
+  useUserFilters([{ name: "redact", matchCommand: "^redact-me$", replace: [{ pattern: "secret", replacement: "XXXXXX" }] }]);
   test("same-length replacement is recorded in applied[]", () => {
     // CRITICAL: a redaction that preserves length (e.g. SHA → fixed mask)
     // must register the stage as applied so wrapStdoutWithMarkers does not
@@ -1030,14 +1026,7 @@ describe("review #6: applyPipeline replace stage tracks content, not length", ()
     // The full path: applyBashFilterToStdout → applyPipeline →
     // wrapStdoutWithMarkers. Even if no other stage fires, the body must be
     // the redacted text, not the raw input.
-    const plan = {
-      command: "git fetch",
-      filter: {
-        name: "redact",
-        matchCommand: /^git$/,
-        replace: [{ pattern: /secret/g, replacement: "XXXXXX" }],
-      } as FilterSpec,
-    };
+    const plan = "redact-me";
     const wrapped = applyBashFilterToStdout(
       "commit by secret user",
       false,
@@ -1081,7 +1070,6 @@ describe("review #6: applyPipeline input-size cap", () => {
     const result = applyPipeline(filter, huge);
     expect(result.body.length).toBe(huge.length);
     expect(result.applied).toEqual([]);
-    expect(result.shortCircuited).toBe(false);
   });
 
   test("input just under cap is processed normally", () => {

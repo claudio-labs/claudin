@@ -46,7 +46,6 @@ import {
 } from 'src/tools/shared/outputFilter/Bash/registry.js'
 import {
   applyPipeline,
-  hasCompound,
   splitTopLevelSegments,
 } from 'src/tools/shared/outputFilter/Bash/pipeline.js'
 import {
@@ -213,7 +212,7 @@ function registryOnlyOutput(entry: CorpusEntry, plan: FilterPlan): string {
   if (entry.isError) return entry.text
   if (ALREADY_WRAPPED_RE.test(entry.text)) return entry.text
   if (!plan.filter) return entry.text
-  const result = applyPipeline(plan.filter, entry.text, { allowShortCircuit: !plan.isCompound })
+  const result = applyPipeline(plan.filter, entry.text)
   return wrapStdoutWithMarkers(entry.text, result)
 }
 

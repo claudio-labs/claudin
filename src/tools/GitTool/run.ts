@@ -1,6 +1,5 @@
 import {
   applyBashFilterToStdout,
-  planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 import { stripOutputMarkers } from 'src/tools/shared/outputFilter/Bash/markers.js'
 import { SIGPIPE_EXIT } from 'src/platform/bash/bashPipeCommand.js'
@@ -396,10 +395,6 @@ export async function runGitBatch(
     // model asked for — a grep of a diff is no longer a diff the budget could
     // parse — so it comes back as printed, like `full: true`.
     const raw = parsed.ok && parsed.raw
-    // Tier B: the Bash filter, for what git prints that says nothing.
-    // `callerBudgets`: GitTool budgets the same text below
-    // (`budgetFilteredOutput`), and a cut before it would be spent twice.
-    const plan = planBashFilter(command, { callerBudgets: true })
     const effectiveCommand = opts.cwd === undefined ? command : `cd ${quote([opts.cwd])} && ${command}`
 
     let outcome: GitCommandOutcome
@@ -464,9 +459,12 @@ export async function runGitBatch(
               ? readOnlyAnswer(command, run.code, rawStdout)
               : null
       const isError = !stall && answer === null && (run.code !== 0 || run.interrupted)
+      // Tier B: the Bash filter, for what git prints that says nothing.
+      // `callerBudgets`: GitTool budgets the same text below
+      // (`budgetFilteredOutput`), and a cut before it would be spent twice.
       const filtered = full
         ? rawStdout
-        : applyBashFilterToStdout(rawStdout, isError, plan)
+        : applyBashFilterToStdout(rawStdout, isError, command, { callerBudgets: true })
       // This branch IS the guarantee that errors are never budgeted: the
       // summarizer is unreachable from a non-zero exit, an answer's included.
       const rendered = isError
@@ -476,7 +474,6 @@ export async function runGitBatch(
           : budgetFilteredOutput(command, filtered)
       outcome = {
         command,
-        effectiveCommand,
         exitCode: run.code,
         output: ruleMapSetAside ? `${RULE_MAP_SET_ASIDE_NOTE}\n\n${rendered}` : rendered,
         interrupted: run.interrupted,

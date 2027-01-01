@@ -336,7 +336,6 @@ describe('the output schema keeps the stall', () => {
       outcomes: [
         {
           command: 'gh pr checks --watch',
-          effectiveCommand: 'gh pr checks --watch',
           exitCode: 143,
           output: POLL,
           interrupted: false,

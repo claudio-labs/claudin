@@ -1,8 +1,8 @@
 /**
- * What a command prints that says nothing about the run. `applyBashFilterToStdout`
+ * What a command prints that says nothing about the run. `filterBashOutput`
  * drops it from a successful result before the pipeline sees the text, so the
- * cut and the marker are sized on what is left, and there is no marker for it:
- * nothing the model asked for is missing.
+ * cut is sized on what is left, and nothing tells of it: nothing the model asked
+ * for is missing.
  *
  * Deleting text is what the rest of the floor does not do (`floor.ts`), so a
  * rule takes only what the output says again, or a text it knows word for word.

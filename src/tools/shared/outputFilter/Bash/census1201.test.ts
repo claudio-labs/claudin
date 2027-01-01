@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import { isModelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 
@@ -27,7 +27,7 @@ afterAll(() => {
 });
 useUserFilters();
 
-const run = (command: string, raw: string) => applyBashFilterToStdout(raw, false, planBashFilter(command));
+const run = (command: string, raw: string) => applyBashFilterToStdout(raw, false, command);
 
 /** Distinct, digit-free, non-path lines: nothing but the cap can touch them. */
 const prose = (n: number, tag = "row") =>

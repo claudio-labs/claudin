@@ -14,8 +14,7 @@
  */
 import stripAnsi from "strip-ansi";
 
-import { splitTopLevelSegments } from "src/tools/shared/outputFilter/Bash/pipeline.js";
-import { canonicalizeForMatching, isGlueSegment } from "src/tools/shared/outputFilter/Bash/registry.js";
+import { isGlueSegment, stepsOf } from "src/tools/shared/outputFilter/Bash/registry.js";
 
 /** A command, without what runs it (`npx`, `poetry run`, `CI=1`), and the lines that are its progress. */
 type Row = readonly [command: RegExp, progress: readonly RegExp[]];
@@ -56,7 +55,7 @@ export const PROGRESS_ROWS: readonly Row[] = [
   ],
   [/^go (?:build|vet|test|run|install|get)\b/, [/^go: (?:downloading|extracting|finding) /]],
   [
-    /^(?:\.\/)?gradlew?\b/,
+    /^gradlew?\b/,
     [
       /^> (?:Resolving dependencies|Transform) /,
       /^Download(?:ing)? https?:/,
@@ -65,7 +64,7 @@ export const PROGRESS_ROWS: readonly Row[] = [
     ],
   ],
   [
-    /^(?:\.\/)?mvnw?\b/,
+    /^mvnw?\b/,
     [/^\[INFO\]\s*$/, /^\[INFO\] -{3}/, /^\[INFO\] (?:Scanning for projects|Download(?:ing|ed) from |Progress \(|Copying \d+ resource)/],
   ],
   [/^swift (?:build|test)\b/, [/^(?:\[\d+\/\d+\] )?(?:Compiling|Emitting module) /]],
@@ -118,8 +117,7 @@ export const PROGRESS_ROWS: readonly Row[] = [
  */
 function progressOf(command: string): readonly RegExp[] {
   const progress: RegExp[] = [];
-  for (const segment of splitTopLevelSegments(canonicalizeForMatching(command)) ?? []) {
-    const step = canonicalizeForMatching(segment);
+  for (const step of stepsOf(command) ?? []) {
     if (isGlueSegment(step)) continue;
     const row = PROGRESS_ROWS.find(([matches]) => matches.test(step));
     if (!row) return [];

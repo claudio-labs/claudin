@@ -186,7 +186,7 @@ describe('call', () => {
   const GREEN: ThenRun = { command: 'bun test', ran: true, exitCode: 0, output: '3 pass' }
   const RED: ThenRun = { command: 'bun test', ran: true, exitCode: 1, output: '1 fail' }
   const BATCH: Output = {
-    outcomes: COMMIT.map(command => ({ command, effectiveCommand: command, exitCode: 0, output: '', interrupted: false })),
+    outcomes: COMMIT.map(command => ({ command, exitCode: 0, output: '', interrupted: false })),
     notRun: [],
   }
 

@@ -9,7 +9,7 @@ import stripAnsi from "strip-ansi";
 
 import { useUserFilters } from "src/tools/shared/outputFilter/Bash/__testutils__/userFilters.js";
 import { ONE_CUT_ABOVE_CHARS } from "src/tools/shared/outputFilter/Bash/floor.js";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
 import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
@@ -22,7 +22,7 @@ function load(name: string): string {
 }
 
 const runCompoundBody = (command: string, raw: string): string =>
-  stripOutputMarkers(applyBashFilterToStdout(raw, false, planBashFilter(command)));
+  stripOutputMarkers(applyBashFilterToStdout(raw, false, command));
 
 /** The lines of `printed` that `shown` does not have, a run of one line counting for each of them. */
 function lost(printed: string, shown: string): string[] {
@@ -74,13 +74,11 @@ describe("a verdict of the user's filter stands in for its own command's output 
   const PRINTED = "all good\nbuild artifacts written to dist/\n";
 
   test("the command by itself", () => {
-    expect(planBashFilter("check all").isCompound).toBe(false);
     expect(runCompoundBody("check all", PRINTED)).toBe("check: ok");
   });
 
   test.each(["cd /tmp && check all", "check all; ls dist"])("not in a chain: %s", (command) => {
     expect(findFilterForCommand(command)?.name).toBe("check");
-    expect(planBashFilter(command).isCompound).toBe(true);
     expect(runCompoundBody(command, PRINTED)).toBe(PRINTED);
   });
 });

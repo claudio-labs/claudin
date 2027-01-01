@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
-import { applyBashFilterToStdout, planBashFilter } from "src/tools/shared/outputFilter/Bash/index.js";
+import { applyBashFilterToStdout } from "src/tools/shared/outputFilter/Bash/index.js";
 import { stripOutputMarkers } from "src/tools/shared/outputFilter/Bash/markers.js";
 
 const GREP = [
@@ -156,7 +156,7 @@ describe("groupMatchLines", () => {
 
 describe("grouping and the cut", () => {
   const run = (stdout: string, command = "grep -rn match src | sort"): string =>
-    stripOutputMarkers(applyBashFilterToStdout(stdout, false, planBashFilter(command)));
+    stripOutputMarkers(applyBashFilterToStdout(stdout, false, command));
   /** Six files, 50 matches each: the cut takes the middle four whole and part of the other two. */
   const MATCHES = Array.from({ length: 300 }, (_, i) => `src/tools/file${Math.floor(i / 50)}.ts:${i + 1}:match ${i} ${"·".repeat(40)}`);
 
@@ -221,7 +221,7 @@ describe("grouping and the cut", () => {
 
 describe("only what a search with line numbers prints is grouped", () => {
   const BODY = ["# log", "src/a.ts:1:one", "src/a.ts:2:two", "src/a.ts:3:three", ""].join("\n");
-  const run = (command: string): string => applyBashFilterToStdout(BODY, false, planBashFilter(command));
+  const run = (command: string): string => applyBashFilterToStdout(BODY, false, command);
 
   test.each([
     ["behind a pipe", "cd sub && grep -rn 'a|b' src | grep -v test | sort"],
@@ -247,7 +247,7 @@ describe("only what a search with line numbers prints is grouped", () => {
 describe("grouping and the reads that come back whole", () => {
   const HITS = `${Array.from({ length: 120 }, (_, i) => `src/tools/file${Math.floor(i / 60)}.ts:${i + 1}:match ${i}`).join("\n")}\n`;
   const run = (command: string, stdout: string): string =>
-    applyBashFilterToStdout(stdout, false, planBashFilter(command));
+    applyBashFilterToStdout(stdout, false, command);
 
   test("a search of named files is grouped, with every line of it", () => {
     const out = run("cd sub && grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; echo done", `${HITS}done\n`);
@@ -259,7 +259,7 @@ describe("grouping and the reads that come back whole", () => {
   test("nor one that a search with no line numbers prints", () => {
     const notes = ["# notes", "src/a.ts:1:quoted", "src/a.ts:2:quoted", "src/a.ts:3:quoted", ""].join("\n");
     for (const command of ["grep -v '^$' notes.md | head -50", "grep -h . a.md b.md | head -50", 'cd docs && grep "" notes.md']) {
-      expect(applyBashFilterToStdout(notes, false, planBashFilter(command))).toContain(notes.trimEnd());
+      expect(applyBashFilterToStdout(notes, false, command)).toContain(notes.trimEnd());
     }
   });
 

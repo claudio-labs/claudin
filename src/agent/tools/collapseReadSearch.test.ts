@@ -775,7 +775,6 @@ describe('shell lane — the Git tool', () => {
   const batch = (...pairs: [string, string][]) => ({
     outcomes: pairs.map(([command, output]) => ({
       command,
-      effectiveCommand: command,
       exitCode: 0,
       output,
       interrupted: false,

@@ -15,7 +15,7 @@ import type { AgentId } from 'src/shared/types/ids.js';
 import { exec } from 'src/platform/shell/Shell.js';
 import type { ExecResult } from 'src/shared/proc/ShellCommand.js';
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js';
-import { type FilterPlan, filterBashOutput, planBashFilter } from 'src/tools/shared/outputFilter/Bash/index.js';
+import { filterBashOutput } from 'src/tools/shared/outputFilter/Bash/index.js';
 import { getGlobalConfig } from 'src/platform/config/config.js';
 import { recordBytesSaved } from 'src/agent/context/tokensSaved.js';
 import { resultFileName, writeResultFile } from 'src/agent/tools/toolResultFiles.js';
@@ -58,7 +58,6 @@ export function shouldFilterOutput(
 export async function applyBashOutputFilter(
   result: ExecResult,
   command: string,
-  plan: FilterPlan = planBashFilter(command),
   isError: boolean = result.code !== 0,
   toolUseId = 'bash',
 ): Promise<ExecResult> {
@@ -69,20 +68,19 @@ export async function applyBashOutputFilter(
 
   try {
     const printed = result.stdout ?? ''
-    let filtered = filterBashOutput(printed, isError, plan)
+    let filtered = filterBashOutput(printed, isError, command)
     // A cut says where the whole output is. One too long for the shell to keep
     // in memory has a file of its own, which the result is paged from.
     if (filtered.cut && !result.outputFilePath) {
       const saved = await writeResultFile(resultFileName(toolUseId, printed), printed)
-      if ('path' in saved) filtered = filterBashOutput(printed, isError, plan, saved.path)
+      if ('path' in saved) filtered = filterBashOutput(printed, isError, command, { savedIn: saved.path })
       else logError(new Error('could not save the whole of a cut bash output', { cause: saved.error }))
     }
     result.stdout = filtered.text
     recordBytesSaved(printed.length, filtered.text.length)
   } catch (e) {
-    // Fail-open: planBashFilter and filterBashOutput both wrap internally with
-    // safeApply; this boundary keeps a crash from reaching the user should
-    // either ever stop.
+    // Fail-open: filterBashOutput wraps itself in safeApply; this boundary keeps a
+    // crash from reaching the user should it ever stop.
     logError(new Error('bash output filter failed, returning raw stdout', { cause: e }))
   }
   return result

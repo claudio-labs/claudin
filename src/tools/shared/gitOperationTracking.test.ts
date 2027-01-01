@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   applyBashFilterToStdout,
-  planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 import {
   detectGitOperation,
@@ -213,7 +212,7 @@ describe('parseGitCommitId', () => {
 test('a commit keeps its header through the Bash output filter', () => {
   const command = 'git commit -m "fix: thing"'
   const raw = '[main 1a2b3c4] fix: thing\n 2 files changed, 5 insertions(+), 1 deletion(-)\n'
-  expect(detectGitOperation(command, applyBashFilterToStdout(raw, false, planBashFilter(command))).commit).toEqual({
+  expect(detectGitOperation(command, applyBashFilterToStdout(raw, false, command)).commit).toEqual({
     sha: '1a2b3c',
     kind: 'committed',
   })

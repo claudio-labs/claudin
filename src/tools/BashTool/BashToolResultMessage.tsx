@@ -80,8 +80,9 @@ export default function BashToolResultMessage(t0: Props) {
     noOutputExpected,
     backgroundTaskId
   } = t1;
-  // Display-only: the UI stdout is the model-facing string, which the bash
-  // output filter wraps in <bash-output-filtered>/<bash-output-rewritten> tags.
+  // Display-only: the UI stdout is the model-facing string, which comes in a
+  // <bash-output-filtered> tag when a filter of the user's shortened it, and in
+  // one of three in a transcript from before 2027-01-01.
   // Show the bare output, not the raw XML wrapper (affects the model-initiated
   // Bash tool and the user `!command` path alike — both render here). Memoized
   // on the raw stdout so the regex runs only when the output changes, not on

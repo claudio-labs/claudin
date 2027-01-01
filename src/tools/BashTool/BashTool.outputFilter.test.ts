@@ -151,7 +151,7 @@ describe('bash output filter — guard conditions', () => {
     // call() folds interpretCommandResult.isError into the filter's isError —
     // semantically-failed output must reach the model untouched.
     const result = makeResult({ stdout: INSTALL, code: 0 })
-    await applyBashOutputFilter(result, 'npm install', undefined, true)
+    await applyBashOutputFilter(result, 'npm install', true)
     expect(result.stdout).toBe(INSTALL)
   })
 
@@ -294,7 +294,7 @@ describe('bash output filter — the double-processing guard and the cut', () =>
     const bigLsOutput = ['total 300', ...lines].join('\n') + '\n'
 
     const result = makeResult({ stdout: bigLsOutput })
-    await applyBashOutputFilter(result, 'ls -la', undefined, undefined, 'toolu_cut')
+    await applyBashOutputFilter(result, 'ls -la', undefined, 'toolu_cut')
 
     const [, path] = /^…\d+ lines omitted… \(all 301 in (\/\S+toolu_cut\S*)\)$/m.exec(result.stdout)!
     expect(readFileSync(path!, 'utf8')).toBe(bigLsOutput)
@@ -306,7 +306,7 @@ describe('bash output filter — the double-processing guard and the cut', () =>
 
     const start = Array.from({ length: 600 }, (_, i) => `row ${i} of an output the shell sent to disk`).join('\n')
     const result = makeResult({ stdout: start, outputFilePath: '/tmp/spilled.output' })
-    await applyBashOutputFilter(result, './report.sh', undefined, undefined, 'toolu_spilled')
+    await applyBashOutputFilter(result, './report.sh', undefined, 'toolu_spilled')
 
     expect(result.stdout).toContain('lines omitted…')
     expect(result.stdout).not.toContain('toolu_spilled')
@@ -444,7 +444,7 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
   test('the whole files that fit, the spill dropped, and no preview of a saved file', async () => {
     enableFilter()
     expect(printed.length).toBeGreaterThan(55_000)
-    const plan = on.planBashFilter(LOOP)
+    const plan = LOOP
     const fit = (await fitOverBudgetRead(spilled(), plan, dir, on.overBudgetFileRead))!
     expect(fit).not.toBeNull()
     expect(fit.result.outputFilePath).toBeUndefined()
@@ -477,18 +477,18 @@ describe('a pure read too long to show whole — fitOverBudgetRead', () => {
   test('a read with a listing segment keeps today: nothing fitted', async () => {
     enableFilter()
     const command = `ls dump; ${LOOP}`
-    const plan = on.planBashFilter(command)
+    const plan = command
     expect(await fitOverBudgetRead(spilled(), plan, dir, on.overBudgetFileRead)).toBeNull()
   })
 
   test('with the flag off, nothing fitted', async () => {
     enableFilter()
-    const plan = off.planBashFilter(LOOP)
+    const plan = LOOP
     expect(await fitOverBudgetRead(spilled(), plan, dir, off.overBudgetFileRead)).toBeNull()
   })
 
   test('where the filter does not run, nor an interrupted run: nothing fitted', async () => {
-    const plan = on.planBashFilter(LOOP)
+    const plan = LOOP
     enableFilter()
     expect(
       await fitOverBudgetRead({ ...spilled(), interrupted: true }, plan, dir, on.overBudgetFileRead),

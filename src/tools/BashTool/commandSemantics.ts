@@ -589,15 +589,16 @@ export function hiddenPipeExit(
   if (pipeStatus === undefined || pipeStatus.length < 2) return undefined
   const pipeline = pipelineThatRan(lastStatement(chainedCommands(command)), pipeStatus)?.map(unwrapped)
   if (pipeline === undefined) return undefined
-  let answer: { code: number; answer: boolean; command: string } | undefined
+  let answer: ReturnType<typeof hiddenPipeExit>
   for (const [i, writer] of pipeline.slice(0, -1).entries()) {
     const code = pipeStatus[i]!
     if (code === 0 || code === SIGPIPE_EXIT) continue
     const closedOn = code === PYTHON_CLOSED_PIPE_EXIT || code === CLOSED_PIPE_EXITS.get(writer.name)
     if (closedOn && QUITTING_READER_RE.test(pipeline[i + 1]!.words)) continue
     const verdict = verdictOf(writer, code, stdout, '')
-    if (verdict.isError || !verdict.query) return { code, answer: false, command: shortName(writer) }
-    answer ??= { code, answer: true, command: shortName(writer) }
+    const exit = { code, answer: verdict.query && !verdict.isError, command: shortName(writer) }
+    if (!exit.answer) return exit
+    answer ??= exit
   }
   return answer
 }
