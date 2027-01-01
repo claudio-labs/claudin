@@ -435,14 +435,14 @@ function lastPipeline(statement: readonly ChainedCommand[]): readonly ChainedCom
 }
 
 /**
- * The pipeline of `statement` whose `statuses` the shell recorded: the last one
- * that ran. What stands behind it was skipped, an `||` after a success or an
- * `&&` after a failure. Null when none, or more than one, could be it.
+ * The pipelines of `statement` whose `statuses` the shell may have recorded,
+ * those of the last one that ran. What stands behind it was skipped, an `||`
+ * after a success or an `&&` after a failure.
  */
-function pipelineThatRan(
+function pipelinesThatFit(
   statement: readonly ChainedCommand[],
   statuses: readonly number[],
-): readonly ChainedCommand[] | null {
+): (readonly ChainedCommand[])[] {
   const skipped = statuses.at(-1) === 0 ? '||' : '&&'
   const fitting: (readonly ChainedCommand[])[] = []
   let end = statement.length
@@ -452,7 +452,7 @@ function pipelineThatRan(
     if (pipeline[0]!.joinedBy !== skipped) break
     end -= pipeline.length
   }
-  return fitting.length === 1 ? fitting[0]! : null
+  return fitting
 }
 
 /** A statement without the `&& echo`/`printf`/`true`/`:` that end it and cannot fail. */
@@ -552,10 +552,15 @@ const GROUP_NAMES: ReadonlyMap<string, string> = new Map([
 ])
 const MAX_NAME_CHARS = 80
 
-/** A command without what runs it: `LC_ALL=C grep x` and `timeout 5 grep x` are a `grep`. */
+/**
+ * A command without what runs it: `LC_ALL=C grep x` and `timeout 5 grep x` are a
+ * `grep`. A `test` that a path or a runner leads to is a script, and its 1 a
+ * failure, where the shell's own says "false".
+ */
 function unwrapped(command: ChainedCommand): ChainedCommand {
   const words = parseBashCommand(command.words).command
-  return { ...command, words, name: extractBaseCommand(words) }
+  const name = extractBaseCommand(words)
+  return { ...command, words, name: name === 'test' ? command.name : name }
 }
 
 /** What to call a command: its name and the word after it. `bun test`, `make big`. */
@@ -565,40 +570,58 @@ function shortName({ words }: ChainedCommand): string {
 }
 
 /**
- * The failure of an earlier command of the last pipeline that ran, which the
+ * A non-zero exit behind a pipe. `answer` is a query's (`grep zz f | wc -l`);
+ * `command` names what failed, and a `find` that could not read a directory or a
+ * condition's "no" has neither.
+ */
+type HiddenPipeExit = { code: number; answer: boolean; command?: string }
+
+/**
+ * What the statuses of a pipeline say of the commands before its last, whose
+ * own the verdict already read. A SIGPIPE is the reader having had enough
+ * (`yes | head -1`), and so are the exits above in front of a reader that stops.
+ * A failure wins over the rest, and a query's answer is the least of them.
+ */
+function exitBehind(
+  pipeline: readonly ChainedCommand[],
+  statuses: readonly number[],
+  stdout: string,
+): HiddenPipeExit | undefined {
+  const commands = pipeline.map(unwrapped)
+  let milder: HiddenPipeExit | undefined
+  for (const [i, writer] of commands.slice(0, -1).entries()) {
+    const code = statuses[i]!
+    if (code === 0 || code === SIGPIPE_EXIT) continue
+    const closedOn = code === PYTHON_CLOSED_PIPE_EXIT || code === CLOSED_PIPE_EXITS.get(writer.name)
+    if (closedOn && QUITTING_READER_RE.test(commands[i + 1]!.words)) continue
+    const verdict = verdictOf(writer, code, stdout, '')
+    if (verdict.isError) return { code, answer: false, command: shortName(writer) }
+    if (milder === undefined || (milder.answer && !verdict.query)) milder = { code, answer: verdict.query }
+  }
+  return milder
+}
+
+/**
+ * The exit of an earlier command of the last pipeline that ran, which the
  * line's status lost: nothing sets pipefail, so `bun test 2>&1 | grep -E
  * 'pass|fail'` over a red run exits with grep's 0 (census 12-18: 218 piped
  * test runs printed a failure and came back without an error). `pipeStatus` is
  * what the shell recorded for that pipeline (ExecResult), and it is read only
  * when it has a status for each of the `|`/`|&` commands of one pipeline of
  * the last statement — a trailing `&`, a loop or a group leaves another count,
- * and nothing is guessed.
- *
- * The last command's status is the line's own, which the verdict already
- * read. Of the others a SIGPIPE is the reader having had enough (`yes | head
- * -1`), and so are the exits above in front of a reader that stops. A real
- * failure wins over a query's answer (`grep zz f | wc -l`), which `answer`
- * marks as such, and `command` names the one that exited so; `stdout` is the
- * raw merged output, which the `ls` and `git` rows read.
+ * and nothing is guessed. `stdout` is the raw merged output, which the `ls` and
+ * `git` rows read.
  */
 export function hiddenPipeExit(
   command: string,
   pipeStatus: readonly number[] | undefined,
   stdout = '',
-): { code: number; answer: boolean; command: string } | undefined {
+): HiddenPipeExit | undefined {
   if (pipeStatus === undefined || pipeStatus.length < 2) return undefined
-  const pipeline = pipelineThatRan(lastStatement(chainedCommands(command)), pipeStatus)?.map(unwrapped)
-  if (pipeline === undefined) return undefined
-  let answer: ReturnType<typeof hiddenPipeExit>
-  for (const [i, writer] of pipeline.slice(0, -1).entries()) {
-    const code = pipeStatus[i]!
-    if (code === 0 || code === SIGPIPE_EXIT) continue
-    const closedOn = code === PYTHON_CLOSED_PIPE_EXIT || code === CLOSED_PIPE_EXITS.get(writer.name)
-    if (closedOn && QUITTING_READER_RE.test(pipeline[i + 1]!.words)) continue
-    const verdict = verdictOf(writer, code, stdout, '')
-    const exit = { code, answer: verdict.query && !verdict.isError, command: shortName(writer) }
-    if (!exit.answer) return exit
-    answer ??= exit
-  }
-  return answer
+  const exits = pipelinesThatFit(lastStatement(chainedCommands(command)), pipeStatus)
+    .map(pipeline => exitBehind(pipeline, pipeStatus, stdout))
+  if (exits.length < 2) return exits[0]
+  // Which of them ran is not known, so the worst counts and none is named.
+  const worst = exits.find(exit => exit?.answer === false) ?? exits.find(exit => exit !== undefined)
+  return worst && { code: worst.code, answer: worst.answer }
 }

@@ -183,8 +183,8 @@ The command is likely blocked on an interactive prompt. Kill this task and re-ru
 }
 /** The exit a run is told to have ended with: its own, or that of the failure a pipe hid behind a 0. */
 function exitCodeOf(command: string, result: ExecResult): number {
-  const hidden = result.code === 0 ? hiddenPipeExit(command, result.pipeStatus) : undefined;
-  return hidden?.answer === false ? hidden.code : result.code;
+  const hidden = result.code === 0 ? hiddenPipeExit(command, result.pipeStatus, result.stdout) : undefined;
+  return hidden?.command === undefined ? result.code : hidden.code;
 }
 function enqueueShellNotification(taskId: string, description: string, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, toolUseId?: string, kind: BashTaskKind = 'bash', agentId?: AgentId, note?: string): void {
   // Atomically check and set notified flag to prevent duplicate notifications.

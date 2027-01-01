@@ -2,6 +2,9 @@
 // last command of its pipe: the model wrote `make 2>&1 | tail -30`, it went
 // past its timeout, and a red build would read "completed (exit code 0)".
 import { afterEach, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { getCommandQueue, resetCommandQueue } from 'src/agent/messageQueueManager.js'
 import { isLocalShellTask } from 'src/agent/tasks/LocalShellTask/guards.js'
 import {
@@ -53,7 +56,20 @@ describe('a background run behind a pipe', () => {
     })
   }, T)
 
-  test('control: a search that matched nothing is not', async () => {
-    expect(await ended("sleep 0.3; printf 'a\\n' | grep zz | wc -l", 'past its timeout')).toMatchObject({ status: 'completed', code: 0 })
+  // What the same command is not told of in the foreground.
+  test.each([
+    ['a search that matched nothing', "printf 'a\\n' | grep zz | wc -l"],
+    ['a find that could not read a directory', 'find . -name x 2>/dev/null | head -5'],
+    ['an ls of a name that is not there', 'ls a.txt nope.txt 2>/dev/null | cat'],
+  ])('control: %s is none', async (_what, command) => {
+    const dir = mkdtempSync(join(tmpdir(), 'background-'))
+    try {
+      writeFileSync(join(dir, 'a.txt'), '')
+      mkdirSync(join(dir, 'closed'), { mode: 0o000 })
+      expect(await ended(`cd ${dir} && sleep 0.3 && ${command}`, 'past its timeout')).toMatchObject({ status: 'completed', code: 0 })
+    } finally {
+      chmodSync(join(dir, 'closed'), 0o755)
+      rmSync(dir, { recursive: true, force: true })
+    }
   }, T)
 })

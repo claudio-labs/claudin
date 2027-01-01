@@ -45,6 +45,7 @@ beforeAll(() => {
   bin = `PATH=${join(dir, 'bin')}:$PATH`
   repo = join(dir, 'repo')
   mkdirSync(join(dir, 'bin'))
+  mkdirSync(join(dir, 'closed'), { mode: 0o000 })
   mkdirSync(repo)
   fake(
     'make',
@@ -70,6 +71,7 @@ exit 2`,
 afterAll(() => {
   if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
   else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir
+  chmodSync(join(dir, 'closed'), 0o755)
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -167,6 +169,7 @@ describe('a failure the pipe hid is said', () => {
       expect([search, await received(`${input} | wc -l | tr -d ' '`)]).toEqual([search, '0'])
     }
     expect(await received('yes | head -1')).toBe('y')
+    expect(await received(`find ${join(dir, 'closed')} -name x 2>/dev/null | head -5`)).toBe('')
     expect(await received(`${bin} curl -s http://x | head -3`)).toBe('page')
     expect(await received(`${bin} python3 a.py | grep -m1 line`)).toBe('line')
     expect(await received(`${bin} python3 a.py | sed 1q`)).toBe('line')

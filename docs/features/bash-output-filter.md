@@ -99,7 +99,9 @@ A pipe ends with the status of its last command, so `make test | tail -5` succee
 Exit code 2 from `make test`, behind the pipe.
 ```
 
-A command that ends in the background is told apart the same way: it failed, with exit code 2. A search that found nothing is no failure, and neither is a program cut off by a `head` that had enough. The line is about the last pipeline that ran, so after `make test | tail -5; echo $?` the number is still the one of `tail`.
+A command that ends in the background is judged the same way: it failed, with exit code 2. Nothing is said of a search that found nothing, of a `find` that could not read a directory, or of a program that `head` cut off. A few programs, such as `jq`, then exit with the code they also use for an error, and Claudin cannot tell the two apart.
+
+The line is about the last pipeline that ran: after `make test | tail -5; echo $?`, the number printed is still the one of `tail`.
 
 ## Turn it off
 

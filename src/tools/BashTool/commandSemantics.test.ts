@@ -314,16 +314,29 @@ describe('hiddenPipeExit — an earlier command of the last pipeline that failed
   })
 
   test("a query's exit is its answer, read by the query's own row", () => {
-    expect(hiddenPipeExit("printf 'a\\n' | grep zz | wc -l", [0, 1, 0])).toEqual({ code: 1, answer: true, command: 'grep zz' })
-    expect(hiddenPipeExit('diff <(sort a) <(sort b) | head', [1, 0])).toEqual({ code: 1, answer: true, command: 'diff' })
-    expect(hiddenPipeExit('git grep nope | wc -l', [1, 0])).toEqual({ code: 1, answer: true, command: 'git grep' })
-    expect(hiddenPipeExit('for f in a b; do cat $f; done | grep x | wc -l', [0, 1, 0])).toEqual({ code: 1, answer: true, command: 'grep x' })
+    expect(hiddenPipeExit("printf 'a\\n' | grep zz | wc -l", [0, 1, 0])).toEqual({ code: 1, answer: true })
+    expect(hiddenPipeExit('diff <(sort a) <(sort b) | head', [1, 0])).toEqual({ code: 1, answer: true })
+    expect(hiddenPipeExit('git grep nope | wc -l', [1, 0])).toEqual({ code: 1, answer: true })
+    expect(hiddenPipeExit('for f in a b; do cat $f; done | grep x | wc -l', [0, 1, 0])).toEqual({ code: 1, answer: true })
   })
 
   // merge-base --is-ancestor exit 1 is no error, but not a query either: the
   // writes queued behind its "no" must not run.
-  test("a condition's no behind a pipe is a failure, not an answer", () => {
-    expect(hiddenPipeExit('git merge-base --is-ancestor A B | cat', [1, 0])).toEqual({ code: 1, answer: false, command: 'git merge-base' })
+  test("a condition's no behind a pipe is no answer, and no failure to name either", () => {
+    expect(hiddenPipeExit('git merge-base --is-ancestor A B | cat', [1, 0])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('find / -name x 2>/dev/null | head -5', [1, 0])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('find / -name x | bun test | cat', [1, 2, 0])).toEqual({ code: 2, answer: false, command: 'bun test' })
+    expect(hiddenPipeExit('grep zz f | find / -name x | cat', [1, 1, 0])).toEqual({ code: 1, answer: false })
+  })
+
+  // The shell's own `test` exits 1 to say "false". A script of that name has failed.
+  test.each(['./scripts/test', 'script/test', 'hatch run test', 'pdm run test', 'pipenv run test'])('a `test` that is a script: %s', script => {
+    expect(hiddenPipeExit(`${script} 2>&1 | tail -5`, [1, 0])).toEqual({ code: 1, answer: false, command: 'test' })
+  })
+
+  test('where two pipelines could be the one that ran, the worst of them and no name', () => {
+    expect(hiddenPipeExit("ls | head -2 && ./check 2>&1 | grep '^error'", [1, 1])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('grep a f | grep b && grep c f | grep d', [1, 1])).toEqual({ code: 1, answer: true })
   })
 
   test('a failure wins over an answer before it', () => {

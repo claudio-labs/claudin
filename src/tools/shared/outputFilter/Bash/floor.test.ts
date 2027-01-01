@@ -990,7 +990,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
     expect(run(on, command)).toBe(BODY);
   });
 
-  // GitTool budgets its own result and keeps a delta lane over what it sent.
+  // GitTool budgets its own result.
   test("a caller that budgets the result itself gets no lane", () => {
     expect(on.applyBashFilterToStdout("same\n".repeat(9), false, MIXED_READS_2026_10_09[0]!, { callerBudgets: true })).toBe("same (×9)\n");
   });

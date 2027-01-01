@@ -125,8 +125,8 @@ function runAndRecordCwd(quotedCommand: string, shellCwdFilePath: string): strin
     : `eval ${quotedCommand}; { __cs=$?; trap - ERR; [ $__cs -eq 0 ] && ${recordCwd} || :; } 2>/dev/null; (exit $__cs)`
 }
 
-/** A `CLAUDIN_SHELL_PREFIX` that names bash or zsh: `/bin/bash -c`, `docker exec box bash -c`. */
-const BASH_OR_ZSH_RE = /(?:^|[\s/\\])(?:ba|z)sh(?:\.exe)?(?:\s|$)/
+/** A `CLAUDIN_SHELL_PREFIX` that is bash or zsh: `/bin/bash -c`. */
+const BASH_OR_ZSH_RE = /(?:^|[/\\])(?:ba|z)sh(?:\.exe)?(?:\s|$)/
 
 export async function createBashShellProvider(
   shellPath: string,

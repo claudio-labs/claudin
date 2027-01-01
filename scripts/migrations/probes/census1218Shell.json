@@ -280,7 +280,7 @@
     },
     {
       "name": "hiddenPipeExit: 120 is forgiven only before head",
-      "find": "if (closedOn && QUITTING_READER_RE.test(pipeline[i + 1]!.words)) continue",
+      "find": "if (closedOn && QUITTING_READER_RE.test(commands[i + 1]!.words)) continue",
       "replace": "if (closedOn) continue"
     },
     {
@@ -290,13 +290,13 @@
     },
     {
       "name": "hiddenPipeExit: a non-query no-error verdict (a condition) is a failure, not an answer",
-      "find": "answer: verdict.query && !verdict.isError,",
-      "replace": "answer: !verdict.isError,"
+      "find": "milder = { code, answer: verdict.query }",
+      "replace": "milder = { code, answer: true }"
     },
     {
       "name": "hiddenPipeExit: a later failure wins over an earlier answer",
-      "find": "    if (!exit.answer) return exit\n",
-      "replace": "    return exit\n"
+      "find": "    if (milder === undefined || (milder.answer && !verdict.query)) milder = { code, answer: verdict.query }\n",
+      "replace": "    return { code, answer: verdict.query }\n"
     },
     {
       "name": "hiddenPipeExit: |& joins a pipeline",

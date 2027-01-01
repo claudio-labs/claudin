@@ -56,7 +56,7 @@ export type ShellToolResultData = {
   readNote?: string | null
   /**
    * A non-zero exit the verdict did not report as an error (bashSchemas.ts).
-   * The model is told of a failure behind a pipe, which `command` names.
+   * The model is told of a failure behind a pipe, the one `command` names.
    */
   hiddenExit?: { code: number; answer: boolean; command?: string } | null
   /**
@@ -98,7 +98,7 @@ export function buildShellErrorMessage(
  * gave the model nothing that said so.
  */
 function pipedFailureNote({ hiddenExit }: ShellToolResultData): string {
-  if (!hiddenExit?.command || hiddenExit.answer) return ''
+  if (!hiddenExit?.command) return ''
   return `Exit code ${hiddenExit.code} from \`${hiddenExit.command}\`, behind the pipe.`
 }
 

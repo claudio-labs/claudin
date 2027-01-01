@@ -102,8 +102,8 @@ describe("structural (Phase 1)", () => {
     expect(result).toBe(raw);
   });
 
-  // `callerBudgets` exists so GitTool's own budget and delta lane are not fed
-  // text this filter already reshaped. Every lossy stage has to answer to it,
+  // `callerBudgets` exists so GitTool's own budget is not fed text this filter
+  // already reshaped. Every lossy stage has to answer to it,
   // and each is asserted separately — an audit found all three mutations of this
   // flag passing, because nothing anywhere pinned it.
   describe("callerBudgets suppresses every lossy stage", () => {

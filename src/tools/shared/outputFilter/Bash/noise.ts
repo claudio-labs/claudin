@@ -111,13 +111,22 @@ const PASSED_CHECK_RE =
 const DIFF_HEADER_RE =
   /^(diff --git a\/(.+) b\/\2)\nindex [0-9a-f]+\.\.[0-9a-f]+(?: \d+)?\n--- a\/\2\t?\n\+\+\+ b\/\2\t?\n/gm;
 
-/** The header of a diff git was told to color, as `color.ui=always` does. */
 const COLORED_DIFF_RE = /^\x1b\[[\d;]*mdiff --git /m;
+/** Color the command asks for may be all that tells what changed, as in `--color-words`. */
+const COLOR_ASKED_RE = /\s--(?:color|word-diff=color)/;
 
-/** A diff with each file named once. Alone among these it is safe on a diff the model reads: a hunk's lines are never at the margin. */
-export function nameDiffFilesOnce(text: string): string {
-  const diff = COLORED_DIFF_RE.test(text) ? stripAnsi(text) : text;
-  return diff.replace(DIFF_HEADER_RE, "$1\n");
+/**
+ * A diff the model reads, with each file named once. Alone among these rules it
+ * is safe there: a hunk's lines are never at the margin. One that only git's
+ * config colored (`color.ui=always`) comes plain.
+ */
+export function plainDiff(text: string, command: string): string {
+  const colored = COLORED_DIFF_RE.test(text) && !COLOR_ASKED_RE.test(command);
+  return nameDiffFilesOnce(colored ? stripAnsi(text) : text);
+}
+
+function nameDiffFilesOnce(text: string): string {
+  return text.replace(DIFF_HEADER_RE, "$1\n");
 }
 
 export function dropNoise(text: string): string {

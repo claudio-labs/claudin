@@ -33,8 +33,8 @@ describe('isRedirectableGitCommand', () => {
 
   it('redirects the gh reads the tool renders better', () => {
     // Each of these has a renderer on the other side: the CI-log parser for
-    // `run view`, the diff budget (plus the delta lane) for `pr diff`, the
-    // body budget for `issue view`.
+    // `run view`, the diff budget for `pr diff`, the body budget for
+    // `issue view`.
     for (const cmd of [
       'gh run view 18492',
       'gh run view --job 92198424809 --repo claudio-labs/claudin --log',

@@ -66,7 +66,7 @@ const CANONICAL_ROOT = (() => {
 const PROJECT_SLUG = CANONICAL_ROOT.replace(/[^a-zA-Z0-9]/g, '-')
 
 // The Scratchpad section (on by default, CLAUDIN_SCRATCHPAD=0 to drop it) names
-// `/tmp/claude-<uid>/<project>-<hash>/<start of the session id>` —
+// `/tmp/claude-<uid>/<project>-<hash>/<hash of the session id>` —
 // src/platform/tmpdir.ts, with /tmp realpath-resolved (macOS: /private/tmp).
 // The uid and the realpath are this machine's own values, substituted like the
 // paths above; the project's name and hash are the checkout's and the session

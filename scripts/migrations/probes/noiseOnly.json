@@ -77,19 +77,19 @@
     {
       "name": "diff: it takes the cut",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "      if (read === \"diff\") return whole(nameDiffFilesOnce(rawStdout));\n",
+      "find": "      if (read === \"diff\") return whole(plainDiff(rawStdout, command));\n",
       "replace": ""
     },
     {
       "name": "diff: its headers stay whole",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "      if (read === \"diff\") return whole(nameDiffFilesOnce(rawStdout));\n",
+      "find": "      if (read === \"diff\") return whole(plainDiff(rawStdout, command));\n",
       "replace": "      if (read === \"diff\") return whole(rawStdout);\n"
     },
     {
       "name": "diff: every noise rule runs on its lines",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "whole(nameDiffFilesOnce(rawStdout))",
+      "find": "whole(plainDiff(rawStdout, command))",
       "replace": "whole(dropNoise(rawStdout))"
     },
     {
@@ -207,16 +207,10 @@
       "replace": "[data.readNote,"
     },
     {
-      "name": "pipe: a search with no match is a failure",
-      "source": "src/tools/shellToolResultMappers.ts",
-      "find": "if (!hiddenExit?.command || hiddenExit.answer)",
-      "replace": "if (!hiddenExit?.command)"
-    },
-    {
       "name": "pipe: an exit the line itself has is said too",
       "source": "src/tools/shellToolResultMappers.ts",
-      "find": "if (!hiddenExit?.command || hiddenExit.answer)",
-      "replace": "if (!hiddenExit || hiddenExit.answer)"
+      "find": "  if (!hiddenExit?.command) return ''\n",
+      "replace": "  if (!hiddenExit) return ''\n"
     },
     {
       "name": "pipe: a group goes by its bracket",
@@ -311,13 +305,13 @@
     {
       "name": "diff: a colored one keeps its escapes",
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": "COLORED_DIFF_RE.test(text) ? stripAnsi(text) : text",
+      "find": "colored ? stripAnsi(text) : text",
       "replace": "text"
     },
     {
       "name": "diff: the escapes of a file in one go",
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": "COLORED_DIFF_RE.test(text) ? stripAnsi(text) : text",
+      "find": "colored ? stripAnsi(text) : text",
       "replace": "stripAnsi(text)"
     },
     {
@@ -335,8 +329,8 @@
     {
       "name": "pipe: two that could be it are one",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "  return fitting.length === 1 ? fitting[0]! : null\n",
-      "replace": "  return fitting[0] ?? null\n"
+      "find": "  if (exits.length < 2) return exits[0]\n",
+      "replace": "  return exits[0]\n"
     },
     {
       "name": "pipe: xargs of a search that matched nothing failed",
@@ -353,14 +347,14 @@
     {
       "name": "background: a run is judged by the last command of its pipe",
       "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
-      "find": "  return hidden?.answer === false ? hidden.code : result.code;\n",
+      "find": "  return hidden?.command === undefined ? result.code : hidden.code;\n",
       "replace": "  return result.code;\n"
     },
     {
       "name": "background: a search with no match failed",
       "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
-      "find": "hidden?.answer === false ? hidden.code",
-      "replace": "hidden ? hidden.code"
+      "find": "hidden?.command === undefined ? result.code : hidden.code",
+      "replace": "hidden ? hidden.code : result.code"
     },
     {
       "name": "prefix: one that is bash records no status",
@@ -373,6 +367,42 @@
       "source": "src/platform/tmpdir.ts",
       "find": "shortHash(getSessionId(), 8)",
       "replace": "getSessionId().slice(0, 8)"
+    },
+    {
+      "name": "pipe: a script called test says no more than false",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "name: name === 'test' ? command.name : name",
+      "replace": "name"
+    },
+    {
+      "name": "pipe: a find that could not read a directory failed",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "    if (verdict.isError) return { code, answer: false, command: shortName(writer) }\n",
+      "replace": "    if (verdict.isError || !verdict.query) return { code, answer: false, command: shortName(writer) }\n"
+    },
+    {
+      "name": "pipe: a search with no match is a failure",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "    if (verdict.isError) return { code, answer: false, command: shortName(writer) }\n",
+      "replace": "    return { code, answer: false, command: shortName(writer) }\n"
+    },
+    {
+      "name": "pipe: of two that could be it the milder counts",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "exits.find(exit => exit?.answer === false) ?? ",
+      "replace": ""
+    },
+    {
+      "name": "background: an ls that listed something failed",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "result.pipeStatus, result.stdout)",
+      "replace": "result.pipeStatus)"
+    },
+    {
+      "name": "diff: color the model asked for goes",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": " && !COLOR_ASKED_RE.test(command)",
+      "replace": ""
     }
   ]
 }

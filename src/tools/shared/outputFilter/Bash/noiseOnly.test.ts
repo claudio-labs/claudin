@@ -131,6 +131,12 @@ describe("an answer reaches the model", () => {
     expect(received("git diff", escapes)).toBe(escapes);
   });
 
+  // `price` became `cost`, and only the colors say so.
+  test("a diff the model asked to color keeps its colors", () => {
+    const words = "\u001b[1mdiff --git a/a.ts b/a.ts\u001b[m\n\u001b[36m@@ -1 +1 @@\u001b[m\nconst total = \u001b[31mprice\u001b[m\u001b[32mcost\u001b[m * 2\n";
+    for (const flag of ["--color-words", "--word-diff=color", "--color=always"]) expect(received(`git diff ${flag}`, words)).toBe(words);
+  });
+
   describe("a cut names the file with the whole output", () => {
     const shownOf = (printed: string): string => filterBashOutput(printed.trimEnd(), false, "./report.sh", { savedIn: "/saved/all.txt" }).text;
     const row = (i: number): string => `row ${i} of an output nobody asked to cut`;
