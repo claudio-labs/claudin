@@ -61,7 +61,7 @@ import {
  *  - `isReadOnly` is computed per command and fails closed, which is what lets
  *    `git diff` run inside plan mode while `git commit` does not.
  *
- * The rest of the subsystem, and the two killswitches that do not live here:
+ * The rest of the subsystem, and the killswitch that does not live here:
  *
  *  - `grammar.ts`  — what is accepted, and read vs mutate for the git/gh
  *                    command (fails closed).
@@ -69,9 +69,8 @@ import {
  *                    read-only check on every filter piped after it.
  *  - `permissions.ts` — delegation to `bashToolHasPermission`.
  *  - `run.ts`      — sequential execution; its error/success branch is what
- *                    guarantees a failure is never budgeted or elided.
+ *                    guarantees a failure is never budgeted.
  *  - `budget.ts` + `parsers/` — the summarizers, ≤70% no-win guard.
- *  - `delta.ts`    — re-run elision, on by default; `CLAUDIN_DISABLE_GIT_DELTA=1`.
  *  - `redirect.ts` — the Bash refusal that points here;
  *                    `CLAUDIN_DISABLE_GIT_REDIRECT=1`.
  *  - `errors.ts`   — one-line diagnosis prepended to a failure's raw text.
@@ -343,9 +342,6 @@ export const GitTool = buildTool({
       // a watch needs minutes and everything else does not.
       timeoutMs: input.timeout,
       full: input.full,
-      // Rule 1 of the delta lane: without this id it cannot tell whether the
-      // body it would elide is still visible to the model, and it declines.
-      toolUseId: context.toolUseId,
       // Only the session's own checkout carries the map the sync heals; a
       // batch pointed elsewhere never has it set aside.
       ruleMapRoot: input.cwd === undefined ? getProjectRoot() : undefined,

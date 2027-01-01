@@ -17,7 +17,6 @@ import { trackGitOperations } from 'src/tools/shared/gitOperationTracking.js'
 import { setAsideHealerOnlyRuleMap } from 'src/memory/instructions/ruleMapAutoSync.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { summarizeGitOutput } from 'src/tools/GitTool/budget.js'
-import { applyGitDelta } from 'src/tools/GitTool/delta.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 import {
   blockedByUncommittedChanges,
@@ -120,18 +119,9 @@ export type RunGitBatchOptions = {
   timeoutMs?: number
   /**
    * `full: true` on the tool input means the whole body: it opts out of the
-   * delta lane, out of the summarizers, AND out of the Bash filter's command
-   * rewrites, so the command runs as written. Without that last part
-   * `full: true` on `git log` would still return the `--oneline` rewrite
-   * capped at 50 lines, which is not what the flag says.
+   * summarizers and of the Bash filter.
    */
   full?: boolean
-  /**
-   * The `tool_use_id` this batch's result will be delivered under. The delta
-   * lane needs it to ask whether the body it wants to elide is still visible
-   * to the model; absent, the lane declines and returns everything.
-   */
-  toolUseId?: string
   /** TUI-only; see `GitProgress`. */
   onProgress?: (progress: GitProgress) => void
   /**
@@ -407,11 +397,8 @@ export async function runGitBatch(
     // parse — so it comes back as printed, like `full: true`.
     const raw = parsed.ok && parsed.raw
     // Tier B: the Bash filter, for what git prints that says nothing.
-    // `callerBudgets`: everything below this line is GitTool budgeting the same
-    // text — `budgetFilteredOutput` strips our marker and applies the diff/log
-    // budget, and `applyGitDelta` elides against what a previous read produced.
-    // The Bash filter's job here is noise removal only; a destructive cut would
-    // be spent twice and would leave the delta lane diffing text it never made.
+    // `callerBudgets`: GitTool budgets the same text below
+    // (`budgetFilteredOutput`), and a cut before it would be spent twice.
     const plan = planBashFilter(command, { callerBudgets: true })
     const effectiveCommand = opts.cwd === undefined ? command : `cd ${quote([opts.cwd])} && ${command}`
 
@@ -480,23 +467,13 @@ export async function runGitBatch(
       const filtered = full
         ? rawStdout
         : applyBashFilterToStdout(rawStdout, isError, plan)
-      // This branch IS the guarantee that errors are never budgeted and never
-      // delta'd — both lanes are unreachable from a non-zero exit, an answer's
-      // included.
-      // `full` skips the summarizer but still goes THROUGH the delta lane,
-      // which returns the body unchanged for a full run and is also where a
-      // history-touching command drops the remembered baselines. Skipping it
-      // would leave a stale diff baseline alive across a `full: true` commit.
-      // A `raw` pipeline takes the same path.
+      // This branch IS the guarantee that errors are never budgeted: the
+      // summarizer is unreachable from a non-zero exit, an answer's included.
       const rendered = isError
         ? diagnoseGitFailure(command, run.code, filtered)
-        : answer !== null
+        : answer !== null || full || raw
           ? filtered
-          : applyGitDelta(
-              command,
-              full || raw ? filtered : budgetFilteredOutput(command, filtered),
-              { full: full || raw, toolUseId: opts.toolUseId, cwd: opts.cwd },
-            )
+          : budgetFilteredOutput(command, filtered)
       outcome = {
         command,
         effectiveCommand,

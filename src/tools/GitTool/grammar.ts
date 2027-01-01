@@ -1131,7 +1131,7 @@ export function ghCommandPair(raw: string): string | null {
  * which is the part a hand-written pattern gets wrong. It also keeps those
  * callers off a pattern like `(?:-\S+\s+|--\S+\s+)*`, whose two branches match
  * the same text and so backtrack exponentially when the subcommand does not
- * match (CodeQL flagged exactly that in `delta.ts`).
+ * match (CodeQL flagged exactly that here once).
  */
 export function gitSubcommandOf(raw: string): string | null {
   const tokens = raw.trim().split(WHITESPACE_RE)

@@ -11,7 +11,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { cleanupAllRepos, git, repoWithCommits, writeRepoFile } from 'src/tools/GitTool/__fixtures__/repo.js'
-import { resetGitDelta } from 'src/tools/GitTool/delta.js'
 import { batchFailed, formatGitBatchResult, runGitBatch } from 'src/tools/GitTool/run.js'
 
 afterAll(() => cleanupAllRepos())
@@ -19,9 +18,9 @@ afterAll(() => cleanupAllRepos())
 /** A first `diff --git` line, whatever prefix the user's `diff.mnemonicPrefix` picks. */
 const BIG_DIFF_HEADER_RE = /^diff --git \S+\/big\.txt \S+\/big\.txt$/
 
-function runIn(root: string, commands: string[], toolUseId?: string) {
+function runIn(root: string, commands: string[]) {
   return runWithCwdOverride(root, () =>
-    runGitBatch({ commands, abortSignal: new AbortController().signal, timeoutMs: 30_000, toolUseId }),
+    runGitBatch({ commands, abortSignal: new AbortController().signal, timeoutMs: 30_000 }),
   )
 }
 
@@ -116,18 +115,13 @@ describe('census 12-18: a filtered read comes back as the pipeline printed it', 
       expect(formatGitBatchResult(result)).toMatch(BIG_DIFF_HEADER_RE)
     }, 60_000)
 
-    test('a raw pipeline is never delta-elided: the same `git diff | grep -v` twice returns the same body', async () => {
-      resetGitDelta()
-      try {
-        const root = bigDiffRepo()
-        const command = `git diff | grep -v '^ '`
-        const first = (await runIn(root, [command], 'toolu_raw_first')).outcomes[0]?.output ?? ''
-        const second = (await runIn(root, [command], 'toolu_raw_second')).outcomes[0]?.output ?? ''
-        expect(first).toContain('+changed line 150 with some padding text')
-        expect(second).toBe(first)
-      } finally {
-        resetGitDelta()
-      }
+    // The second may be for a sub-agent, or for a model whose first was compacted away.
+    test.each(['git diff', "git diff | grep -v '^ '"])('sent again it gives the whole answer again: %s', async command => {
+      const root = bigDiffRepo(20)
+      const said = async (): Promise<string> => (await runIn(root, [command])).outcomes[0]?.output ?? ''
+      const first = await said()
+      expect(first).toContain('+changed line 15 with some padding text')
+      expect(await said()).toBe(first)
     }, 60_000)
 
     test('a write that succeeded in front of a grep that found nothing is not a failure either', async () => {
