@@ -527,8 +527,8 @@
     {
       "name": "collapse: a grouped call keeps only its first use",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "calls: uses.map(use =>",
-      "replace": "calls: uses.slice(0, 1).map(use =>"
+      "find": "return uses.map(use =>",
+      "replace": "return uses.slice(0, 1).map(use =>"
     },
     {
       "name": "bridge: a batch drops its count",

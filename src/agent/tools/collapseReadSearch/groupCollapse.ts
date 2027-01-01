@@ -165,15 +165,14 @@ export function collapseReadSearchGroups(
   }
 
   for (const msg of messages) {
-    const folding = collapsibleCalls(msg, tools, foldedTools)
-    if (folding && !folding.calls.some(call => keepsRow(folding.lane, call.id))) {
-      const { lane, calls } = folding
-      if (lane.silent) {
-        for (const call of calls) silentCalls.add(call.id)
+    const calls = collapsibleCalls(msg, tools, foldedTools)
+    if (calls && !calls.some(({ lane, call }) => keepsRow(lane, call.id))) {
+      if (calls[0]!.lane.silent) {
+        for (const { call } of calls) silentCalls.add(call.id)
         passSilent(msg)
         continue
       }
-      for (const call of calls) currentGroup.calls.set(call.id, { lane, call })
+      for (const folded of calls) currentGroup.calls.set(folded.call.id, folded)
       currentGroup.messages.push(msg as CollapsibleMessage)
     } else if (silentCalls.size > 0 && isCollapsibleToolResult(msg, silentCalls)) {
       passSilent(msg)
