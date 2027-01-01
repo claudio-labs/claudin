@@ -10,7 +10,8 @@
     "src/agent/ui/messages/liveCall.test.ts",
     "src/agent/tools/toolExecution.permissionRecord.test.ts",
     "src/agent/query.loop.test.ts",
-    "src/agent/ui/messages/LiveCallBlock.test.tsx"
+    "src/agent/ui/messages/LiveCallBlock.test.tsx",
+    "src/tools/GitTool/GitTool.checks.test.ts"
   ],
   "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
   "probes": [
@@ -63,9 +64,9 @@
       "replace": ") return 'stopped'"
     },
     {
-      "name": "a call aborted while it streamed in is no failure",
+      "name": "a call that got no result of its own is no failure",
       "source": "src/agent/query/yieldMissingToolResultBlocks.ts",
-      "find": "        interrupted,\n",
+      "find": "        interrupted: true,\n",
       "replace": ""
     },
     {
@@ -277,6 +278,24 @@
       "source": "src/tools/WaitForTool/UI.tsx",
       "find": "        <ThenRuns runs={then} verbose={verbose} />\n",
       "replace": ""
+    },
+    {
+      "name": "a batch Read keeps the rule that refused one of its paths",
+      "source": "src/tools/FileReadTool/batchRead.ts",
+      "find": "    deniedBy: failures.find(f => f.deniedBy)?.deniedBy,\n",
+      "replace": ""
+    },
+    {
+      "name": "a Git call says its checks were not let run",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "cannot run: ${skip}.`, true)",
+      "replace": "cannot run: ${skip}.`)"
+    },
+    {
+      "name": "and that leaves a refusal",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "permissionDecision: resolution.denied && recordFromVerdict({",
+      "replace": "permissionDecision: undefined && recordFromVerdict({"
     }
   ]
 }

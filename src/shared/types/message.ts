@@ -188,7 +188,7 @@ export type UserMessage = MessageBase & {
   sourceToolAssistantUUID?: UUID
   /** For tool_result messages: the permission decision that let the call run or stopped it. Never sent to the model. */
   permissionDecision?: ToolPermissionRecord
-  /** For tool_result messages: the turn was stopped with the call under way. Never sent to the model. */
+  /** For tool_result messages: the call was cut short, by the user or by a response that broke off. Never sent to the model. */
   interrupted?: true
   /**
    * For tool_result messages: absolute paths of the read files the call

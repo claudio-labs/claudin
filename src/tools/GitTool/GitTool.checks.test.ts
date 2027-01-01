@@ -137,6 +137,7 @@ describe('resolveInput — the gate', () => {
     const resolved = await resolve({ commands: COMMIT, checks: ['bun run e2e'] })
     expect(resolved).toEqual({
       ok: false,
+      denied: true,
       message:
         '`checks` cannot run: `bun run e2e` would need a permission prompt. Nothing in this call ran: run the checks as their own Bash call, or send the git commands without them.',
     })
@@ -147,6 +148,8 @@ describe('resolveInput — the gate', () => {
     expect(denied.ok === false && denied.message).toContain('`rm -rf dist` is denied by a permission rule')
     const many = await resolve({ commands: COMMIT, checks: ['bun test', 'bun test a', 'bun test b', 'bun test c'] })
     expect(many.ok === false && many.message).toStartWith('`checks` takes at most 3 commands.')
+    // A mistake of the call, where the others were not let run.
+    expect([denied, many].map(r => r.ok === false && r.denied)).toEqual([true, undefined])
     const elsewhere = await resolve({ commands: COMMIT, checks: ['bun test'], cwd: '/tmp' })
     expect(elsewhere.ok === false && elsewhere.message).toStartWith('`checks` run in the working directory')
   })

@@ -65,8 +65,10 @@ rules for it.
   as failures, one red test before two commits read as three.
 - **What stopped a call is recorded on its result message.** The text does not tell: each
   tool puts an abort in words of its own (an MCP call says `user-cancel`), so `runToolUse`
-  sets `interrupted` for all of them. A tool that checks its deny rules in `validateInput`
-  returns the rule as `deniedBy`, or its refusal counts as a failure.
+  sets `interrupted` for all of them. A tool that refuses a call itself, before the
+  permission step, has to say it was a rule, or the refusal counts as a failure:
+  `deniedBy` from `validateInput` (Read, Edit, Write), `denied` from `resolveInput` (Git's
+  `checks`).
 - **And not every failure is an `is_error`** (`quietFailure.ts`): a command whose exit code
   a pipe hid, an edit whose `then` did not pass, a patch that landed in part. They count as
   `failed` too. In those 30 days a pipe hid 316 failures of Bash, next to the 340 that

@@ -1097,6 +1097,8 @@ describe('query loop: FallbackTriggeredError', () => {
         sourceToolAssistantUUID: firstAttempt[0]!.uuid,
       } as never,
     ])
+    // It never ran, so it is no failed call either.
+    expect(run.events).toContainEqual(expect.objectContaining({ type: 'user', interrupted: true }))
     // Order: the filler result, then the warning, then the retry's reply.
     const order = run.events
       .filter(e => e.type === 'user' || e.type === 'system' || e.type === 'assistant')

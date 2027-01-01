@@ -91,20 +91,20 @@
     {
       "name": "git-checks: a check that cannot run does not refuse the call",
       "source": "src/tools/GitTool/GitTool.ts",
-      "find": "      if (refusal !== null) return { ok: false, message: refusal }",
-      "replace": "      if (false) return { ok: false, message: refusal }"
+      "find": "skip === null ? null : refuse(",
+      "replace": "true ? null : refuse("
     },
     {
       "name": "git-checks: more than three are let through",
       "source": "src/tools/GitTool/GitTool.ts",
-      "find": "    checks.length > MAX_THEN_COMMANDS\n",
-      "replace": "    false\n"
+      "find": "  if (checks.length > MAX_THEN_COMMANDS) return refuse(",
+      "replace": "  if (false) return refuse("
     },
     {
       "name": "git-checks: a cwd is let through",
       "source": "src/tools/GitTool/GitTool.ts",
-      "find": "      : cwd !== undefined\n",
-      "replace": "      : false\n"
+      "find": "  if (cwd !== undefined) return refuse(",
+      "replace": "  if (false) return refuse("
     },
     {
       "name": "git-checks: blanks and null are kept",

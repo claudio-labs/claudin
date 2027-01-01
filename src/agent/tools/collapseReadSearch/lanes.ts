@@ -382,9 +382,12 @@ function findLane(name: string, input: unknown, tools: Tools): FoundLane | null 
 
 /** The last file a call wrote, with what that call alone did to it. */
 export function fileWrittenBy(lane: CollapseLane, call: LaneCall, outcome: ToolOutcome): WriteFileStat | undefined {
+  if (!isWriteLane(lane)) return undefined
   const own = createEmptyGroup()
-  lane.add(own, call, outcome.ending === 'failed')
-  lane.result?.(own, call, outcome)
+  // The input names what was asked for, and a patch can land in part: it is read
+  // only where there is no result, in a sub-agent's messages.
+  if (outcome.result === undefined) lane.add(own, call, outcome.ending === 'failed')
+  else lane.result?.(own, call, outcome)
   const last = [...own.writeFiles].at(-1)
   return last && { path: last[0], ...last[1] }
 }

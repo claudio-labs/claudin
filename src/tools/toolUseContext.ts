@@ -69,7 +69,10 @@ export type ValidationResult =
  * there is none. `note` tells the model what the resolution changed (a Read of
  * a missing X.tsx that read X.ts); it is appended to the call's result.
  */
-export type ResolvedInput<T> = { ok: true; input: T; note?: string } | { ok: false; message: string }
+export type ResolvedInput<T> =
+  | { ok: true; input: T; note?: string }
+  /** `denied` when the permissions refused it, and not for a mistake in the input. */
+  | { ok: false; message: string; denied?: true }
 
 /** What `Tool.advise` hands back: a note about this call, and the tool it points at. */
 export type ToolAdvice = {

@@ -238,6 +238,11 @@ export async function prepareToolCall(
           ],
           toolUseResult: `Error: ${resolution.message}`,
           sourceToolAssistantUUID: assistantMessage.uuid,
+          permissionDecision: resolution.denied && recordFromVerdict({
+            behavior: 'deny',
+            message: resolution.message,
+            decisionReason: { type: 'other', reason: resolution.message },
+          }),
         }),
       },
     ]

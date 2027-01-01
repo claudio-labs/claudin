@@ -167,7 +167,14 @@ describe('liveCall — how it ended', () => {
     ]
     expect(written('Patch', { patchText: '' }, { files })).toEqual({ path: '/r/y.ts', kind: 'D', additions: 0, deletions: 3 })
 
+    // Only what landed of it, where the input names both.
+    const patchText = ['*** Begin Patch', ...['/r/a.ts', '/r/b.ts'].flatMap(path => [`*** Update File: ${path}`, '@@', '-a', '+b']), '*** End Patch'].join('\n')
+    const landed = [{ absPath: '/r/a.ts', type: 'update', additions: 1, deletions: 1 }]
+    expect(written('Patch', { patchText }, { files: landed, notApplied: [{ path: '/r/b.ts' }] })).toEqual({ path: '/r/a.ts', kind: 'M', additions: 1, deletions: 1 })
+    expect(written('Patch', { patchText }, { files: [], alreadyApplied: 2 })).toBeUndefined()
+
     expect(written('Edit', edit, 'Error: no', true)).toBeUndefined()
+    expect(written('Edit', edit, undefined, true)).toBeUndefined()
     expect(written('Read', edit, { file: {} })).toBeUndefined()
   })
 

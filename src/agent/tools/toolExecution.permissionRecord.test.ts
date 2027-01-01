@@ -7,9 +7,11 @@ import { z } from 'zod/v4'
 import { runToolUse } from 'src/agent/tools/toolExecution.js'
 import { logPermissionDecision } from 'src/permissions/toolPermission/permissionLogging.js'
 import { userMessageToMessageParam } from 'src/providers/shims/claude/messageConverters.js'
+import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import { FileWriteTool } from 'src/tools/FileWriteTool/FileWriteTool.js'
+import { GitTool } from 'src/tools/GitTool/GitTool.js'
 import { buildTool, getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
 import type { Message, UserMessage } from 'src/shared/types/message.js'
@@ -52,7 +54,7 @@ function context(deny: string[] = []): ToolUseContext {
     abortController: new AbortController(),
     readFileState: createFileStateCacheWithSizeLimit(10),
     messages: [],
-    options: { tools: [probe, FileReadTool, FileEditTool, FileWriteTool], mcpClients: [], isNonInteractiveSession: true, mainLoopModel: 'claude-opus-5-5' },
+    options: { tools: [probe, BashTool, FileReadTool, FileEditTool, FileWriteTool, GitTool], mcpClients: [], isNonInteractiveSession: true, mainLoopModel: 'claude-opus-5-5' },
     getAppState: () => ({ toolPermissionContext, sessionHooks: new Map() }),
     setAppState: () => {},
     setInProgressToolUseIDs: () => {},
@@ -157,11 +159,19 @@ const allowing = (async (_t: unknown, input: unknown) => ({ behavior: 'allow', u
 // These three check their deny rules before anyone is asked, as part of reading their input.
 test.each([
   ['Read', { file_path: '/denied/a.ts' }],
+  // The other one does not exist, which alone would be a failure.
+  ['Read', { file_paths: ['/gone/a.ts', '/denied/a.ts'] }],
   ['Edit', { file_path: '/denied/a.ts', old_string: 'a', new_string: 'b' }],
   ['Write', { file_path: '/denied/a.ts', content: 'a' }],
-])('%s: a path a deny rule covers leaves the refusal, and its rule', async (name, input) => {
+])('%s(%j): a path a deny rule covers leaves the refusal, and its rule', async (name, input) => {
   const message = await resultOf(name, input, allowing, context(['Read(//denied/**)', 'Edit(//denied/**)']))
   expect(message.permissionDecision).toMatchObject({ decision: 'reject', reason: 'rule', detail: expect.stringContaining('//denied/**') })
+})
+
+test('a Git call whose checks were not let run leaves a refusal, one with too many does not', async () => {
+  const git = (checks: string[]) => resultOf('Git', { commands: ['git status'], checks }, allowing, context(['Bash(npm test)']))
+  expect((await git(['npm test'])).permissionDecision).toMatchObject({ decision: 'reject', detail: expect.stringContaining('denied by a permission rule') })
+  expect((await git(['a', 'b', 'c', 'd'])).permissionDecision).toBeUndefined()
 })
 
 describe('a call under way when the turn is stopped', () => {
