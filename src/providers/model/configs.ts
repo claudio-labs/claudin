@@ -394,9 +394,10 @@ export const CLAUDE_SONNET_5_CONFIG = {
 // Claude Sonnet 5.5 (2026-09-28) — the default Sonnet tier, replacing Sonnet 5.
 // Carries Sonnet 5's request shape and price: 1M context as both the default
 // and the maximum, same tokenizer, adaptive thinking always on, sampling params
-// rejected, effort ladder low→max, $2/$10 (COST_TIER_2_10). What it does NOT
-// share: max output is 128K by default rather than 64K, the knowledge cutoff is
-// June 2026, and it enforces preserved thinking (see
+// rejected, effort ladder low→max, $2/$10. What it does NOT share: a cache read
+// costs half as much (COST_TIER_2_10_CACHE_READ_0_10), max output is 128K by
+// default rather than 64K, the knowledge cutoff is June 2026, and it enforces
+// preserved thinking (see
 // modelSupportsThinkingBlockBinding in src/providers/transport/betas.ts). Claude
 // Code 2.1.284's wire, captured in
 // src/providers/model/__fixtures__/claude-code-wire/, is the reference.
@@ -420,10 +421,11 @@ export const CLAUDE_SONNET_5_5_CONFIG = {
 
 // Claude Sonnet 5.6 (2026-12-21) — the default Sonnet tier, replacing Sonnet
 // 5.5, and launched the same day as Opus 5.6. Same request shape and the same
-// $2/$10 price (COST_TIER_2_10): 1M context as default and maximum, 128K max
-// output, adaptive thinking always on, sampling params rejected, effort ladder
-// low→max with a `medium` default. Like Opus 5.6 it was registered from the
-// public docs rather than a Claude Code capture — no wire fixture.
+// price (COST_TIER_2_10_CACHE_READ_0_10): 1M context as default and maximum,
+// 128K max output, adaptive thinking always on, sampling params rejected,
+// effort ladder low→max with a `medium` default. Like Opus 5.6 it was
+// registered from the public docs rather than a Claude Code capture — no wire
+// fixture.
 //
 // Same containment trap: the ID contains 'claude-sonnet-5', so capability gates
 // match it for free and every version-resolving site needs a 5.6 branch first.

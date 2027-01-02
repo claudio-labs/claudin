@@ -22,6 +22,7 @@ type LooseMessage = {
 
 type LooseBlock = {
   type?: string
+  text?: unknown
   content?: unknown
   source?: unknown
 }
@@ -49,18 +50,23 @@ function contentHasImage(content: unknown): boolean {
   return content.some(block => blockIsImage(block as LooseBlock))
 }
 
-function contentIsAllToolResults(content: unknown): boolean {
-  if (!Array.isArray(content) || content.length === 0) return false
-  return content.every(block => {
-    const b = block as LooseBlock
-    return b && typeof b === 'object' && b.type === 'tool_result'
-  })
+const isToolResult = (block: LooseBlock): boolean => block?.type === 'tool_result'
+
+/** What the app notes beside the results, a message typed meanwhile included. */
+const isReminder = (block: LooseBlock): boolean =>
+  block?.type === 'text' && typeof block.text === 'string' && block.text.startsWith('<system-reminder>')
+
+function contentContinuesToolUse(content: unknown): boolean {
+  if (!Array.isArray(content)) return false
+  const blocks = content as LooseBlock[]
+  return blocks.some(isToolResult) && blocks.every(block => isToolResult(block) || isReminder(block))
 }
 
 /**
  * `user` only when the last message is a genuine human turn. Tool-result
- * continuations arrive with role "user" but all-tool_result content — those
- * are agent-initiated follow-ups, as is any assistant-last replay.
+ * continuations arrive with role "user" but hold only tool_results and the
+ * `<system-reminder>`s beside them — those are agent-initiated follow-ups, as
+ * is any assistant-last replay.
  */
 export function detectCopilotInitiator(
   messages: ReadonlyArray<unknown>,
@@ -68,7 +74,7 @@ export function detectCopilotInitiator(
   const last = messages[messages.length - 1] as LooseMessage | undefined
   if (!last || typeof last !== 'object') return 'user'
   if (roleOf(last) !== 'user') return 'agent'
-  if (contentIsAllToolResults(contentOf(last))) return 'agent'
+  if (contentContinuesToolUse(contentOf(last))) return 'agent'
   return 'user'
 }
 
