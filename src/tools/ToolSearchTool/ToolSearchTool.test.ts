@@ -89,6 +89,15 @@ describe('ToolSearchTool', () => {
     expect(await select('select:mcp__mail__find_teams')).toEqual(['mcp__mail__find_teams'])
   })
 
+  test('control: a tool of that very name comes before the MCP tool it is short for', async () => {
+    clearToolSearchDescriptionCache()
+    const mcp = makeTool({ name: 'mcp__tracker__Read', isMcp: true })
+    for (const own of [makeTool({ name: 'Read' }), makeTool({ name: 'Read', shouldDefer: false })]) {
+      const { data } = await ToolSearchTool.call({ query: 'select:Read', max_results: 5 } as never, makeCtx([mcp, own]))
+      expect(data.matches).toEqual(['Read'])
+    }
+  })
+
   test('keyword search filters to deferred tools and respects max_results', async () => {
     clearToolSearchDescriptionCache()
     const ctx = makeCtx([

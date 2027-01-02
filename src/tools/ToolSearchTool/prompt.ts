@@ -206,7 +206,7 @@ export function formatDeferredToolLines(tools: readonly Tool[]): string[] {
     ...(servers.length > 0
       ? [`MCP tools by server, prefix first. Write the full name, prefix and tool joined (${example}), in "select:" and in a call.`, ...servers]
       : []),
-    ...(signIn.length > 0 ? [`Servers not signed in to, one tool each, mcp__<server>__${SIGN_IN_TOOL}: ${signIn.join(' ')}`] : []),
+    ...(signIn.length > 0 ? [`Servers that offer only a sign-in, mcp__<server>__${SIGN_IN_TOOL}: ${signIn.join(' ')}`] : []),
   ]
   return grouped.join('\n').length < plain.join('\n').length ? grouped : plain
 }

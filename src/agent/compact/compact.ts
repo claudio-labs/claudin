@@ -357,7 +357,7 @@ export async function compactConversation(
       context.options.tools,
       context.options.mainLoopModel,
       [],
-      { subagent: context.agentId !== undefined },
+      { subagent: context.agentId !== undefined, usedIn: messages },
     )) {
       postCompactFileAttachments.push(createAttachmentMessage(att))
     }
@@ -671,7 +671,7 @@ export async function partialCompactConversation(
       context.options.tools,
       context.options.mainLoopModel,
       messagesToKeep,
-      { subagent: context.agentId !== undefined },
+      { subagent: context.agentId !== undefined, usedIn: allMessages },
     )) {
       postCompactFileAttachments.push(createAttachmentMessage(att))
     }

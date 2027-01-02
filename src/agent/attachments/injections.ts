@@ -14,7 +14,7 @@ import { AGENT_TOOL_NAME } from 'src/tools/AgentTool/constants.js'
 import { formatAgentLine } from 'src/tools/AgentTool/prompt.js'
 import { filterAgentsByMcpRequirements } from 'src/tools/AgentTool/loadAgentsDir.js'
 import { filterDeniedAgents } from 'src/permissions/permissions.js'
-import { mcpInfoFromString } from 'src/mcp/mcpStringUtils.js'
+import { getMcpPrefix, mcpInfoFromString } from 'src/mcp/mcpStringUtils.js'
 import { getInitialSettings } from 'src/platform/settings/settings.js'
 import { getLocalISODate } from 'src/shared/constants/common.js'
 import {
@@ -34,6 +34,7 @@ import {
 import {
   extractDiscoveredToolNames,
   getDeferredToolsDelta,
+  getToolSearchMode,
   isDeferredToolsDeltaActive,
   maybeLatchLegacyDeferredAnnouncement,
   isToolSearchEnabledOptimistic,
@@ -261,56 +262,74 @@ export function getAgentListingDeltaAttachment(
  */
 const toldOnce = (subagent: boolean | undefined): { outlivesClip?: true } => (subagent ? {} : { outlivesClip: true })
 
-// Exported for compact.ts / reactiveCompact.ts.
+/**
+ * Exported for compact.ts / reactiveCompact.ts, which give in `usedIn` the
+ * history they summarize: the servers it was using are announced again.
+ */
 export function getMcpInstructionsDeltaAttachment(
   mcpClients: MCPServerConnection[],
   tools: Tools,
   model: string,
   messages: Message[] | undefined,
-  options: { subagent?: boolean } = {},
+  options: { subagent?: boolean; usedIn?: readonly Message[] } = {},
 ): Attachment[] {
-  const onFirstUse = toolsWaitForSearch(tools, model)
+  // In tst-auto the tools may all be in the prompt, with no load to wait for.
+  const onFirstUse = toolsWaitForSearch(tools, model) && getToolSearchMode() === 'tst'
   const delta = getMcpInstructionsDelta(
     mcpClients,
     messages ?? [],
     [],
     onFirstUse
-      ? serversInUse(tools, messages ?? [])
+      ? serversInUse(tools, options.usedIn ?? messages ?? [])
       : options.subagent
         ? serversReachableThrough(tools)
         : undefined,
   )
   if (!delta) return []
-  // A sub-agent gets its announcements behind its first result: marked, each
-  // would have a text beside a tool_result, which is to stay rare
-  // (mergeUserContentBlocks).
-  return [{ type: 'mcp_instructions_delta', ...delta, ...(onFirstUse && !options.subagent && { outlivesClip: true as const }) }]
+  return [{ type: 'mcp_instructions_delta', ...delta, ...toldOnce(options.subagent) }]
 }
+
+/** A run of an MCP server's prompt, as processSlashCommand.tsx writes it to the history. */
+const MCP_PROMPT_RUN_RE = /<command-name>\/?(mcp__[^<]+)<\/command-name>/
 
 /**
  * The MCP servers a thread is using, where tools wait for ToolSearch: one with
- * a tool in the prompt from the start (`alwaysLoad`), or whose tool was loaded
- * or called. Until then a server's name and tools are in the listing, and up
- * to 2,048 characters of how to use them help nobody: 33 of the 49 servers in
- * two weeks of sessions were never used. The instructions come on the request
- * after the load, next to the tool's schema. A server with no tool in the pool
- * counts when its resources can be read, as in {@link serversReachableThrough}.
+ * a tool in the prompt from the start (`alwaysLoad`), whose tool was loaded or
+ * called, whose resource was read or mentioned, or whose prompt was run. Until
+ * then a server's name and tools are in the listing, and up to 2,048 characters
+ * of how to use them help nobody: 33 of the 49 servers in two weeks of sessions
+ * were never used. The instructions come on the request after the load, next to
+ * the tool's schema. A server with no tool in the pool counts from the start
+ * when its resources can be read, as in {@link serversReachableThrough}.
  */
 function serversInUse(tools: Tools, messages: readonly Message[]): (server: ConnectedMCPServer) => boolean {
   const used = extractDiscoveredToolNames(messages as Message[])
+  const inUse = new Set<unknown>()
+  const promptsRun = new Set<string>()
   for (const message of messages) {
+    if (message.type === 'attachment' && message.attachment.type === 'mcp_resource') inUse.add(message.attachment.server)
+    if (message.type === 'user' && typeof message.message.content === 'string') {
+      const prompt = MCP_PROMPT_RUN_RE.exec(message.message.content)?.[1]
+      if (prompt) promptsRun.add(prompt)
+    }
     if (message.type !== 'assistant') continue
-    for (const block of message.message.content) if (block.type === 'tool_use') used.add(block.name)
+    for (const block of message.message.content) {
+      if (block.type !== 'tool_use') continue
+      used.add(block.name)
+      if (MCP_RESOURCE_TOOL_NAMES.has(block.name)) inUse.add((block.input as { server?: unknown }).server)
+    }
   }
   const withTools = new Set<string>()
-  const inUse = new Set<string>()
   for (const tool of tools) {
     if (!tool.mcpInfo) continue
     withTools.add(tool.mcpInfo.serverName)
     if (!isDeferredTool(tool) || used.has(tool.name)) inUse.add(tool.mcpInfo.serverName)
   }
   const reachable = serversReachableThrough(tools)
-  return server => inUse.has(server.name) || (!withTools.has(server.name) && reachable(server))
+  return server =>
+    inUse.has(server.name) ||
+    [...promptsRun].some(prompt => prompt.startsWith(getMcpPrefix(server.name))) ||
+    (!withTools.has(server.name) && reachable(server))
 }
 
 /** The resource tools a pool reaches a resources-only server through (tools.ts). */

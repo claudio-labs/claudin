@@ -561,17 +561,25 @@ describe('getDeferredToolsDelta writes the prefix of an MCP server once', () => 
       .flatMap(line => {
         const server = /^(mcp__.+__): (.+)$/.exec(line)
         if (server) return server[2]!.split(' ').map(t => server[1]! + t)
-        const signIn = /^Servers not signed in to.*: (.+)$/.exec(line)
+        const signIn = /^Servers that offer only a sign-in, mcp__<server>__authenticate: (.+)$/.exec(line)
         if (signIn) return signIn[1]!.split(' ').map(s => `mcp__${s}__authenticate`)
         return line.startsWith('MCP tools by server') ? [] : [line]
       })
       .sort()
 
-  test('no name is lost, and the servers not signed in to share a line', () => {
+  test('no name is lost, and the servers with only a sign-in share a line', () => {
     const delta = getDeferredToolsDelta(pool(...used, ...notSignedIn), [])!
     expect(delta.addedNames).toEqual(['Later', ...used, ...notSignedIn].sort())
     expect(namesIn(delta.addedLines)).toEqual(delta.addedNames)
     expect(delta.addedLines).toContain(`mcp__mail__: ${MAIL.join(' ')}`)
+    expect(delta.addedLines.at(-1)).toEndWith(': claude_ai_Board claude_ai_Notes')
+  })
+
+  test('control: a server with a sign-in beside its other tools is listed with them', () => {
+    const files = ['mcp__files__authenticate', 'mcp__files__list', 'mcp__files__read']
+    const delta = getDeferredToolsDelta(pool(...used, ...notSignedIn, ...files), [])!
+    expect(namesIn(delta.addedLines)).toEqual(delta.addedNames)
+    expect(delta.addedLines).toContain('mcp__files__: authenticate list read')
     expect(delta.addedLines.at(-1)).toEndWith(': claude_ai_Board claude_ai_Notes')
   })
 
