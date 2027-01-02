@@ -16,9 +16,10 @@ export const WAYS = ['asked for', 'past its timeout', 'ctrl+b'] as const
 export type Way = (typeof WAYS)[number]
 
 type Ended = { status: string; code: number | undefined; notice: string }
+type Options = { kind?: BashTaskKind; stop?: boolean; onStart?: (taskId: string) => void }
 
 /** Runs `command` in the background, one of the ways there, until it ends or is stopped. */
-export async function ended(command: string, way: Way, { kind, stop = false }: { kind?: BashTaskKind; stop?: boolean } = {}): Promise<Ended> {
+export async function ended(command: string, way: Way, { kind, stop = false, onStart }: Options = {}): Promise<Ended> {
   let state = getDefaultAppState()
   const setAppState = (f: (prev: AppState) => AppState): void => {
     state = f(state)
@@ -34,6 +35,7 @@ export async function ended(command: string, way: Way, { kind, stop = false }: {
     else backgroundExistingForegroundTask(taskId, shellCommand, 'the build', setAppState)
   }
   if (stop) await LocalShellTask.kill(taskId, setAppState)
+  onStart?.(taskId)
   await shellCommand.result
   const notice = (): string => getCommandQueue().map(each => String(each.value)).find(value => value.includes(taskId)) ?? ''
   for (let i = 0; i < (stop ? 15 : 100) && notice() === ''; i++) await Bun.sleep(20)

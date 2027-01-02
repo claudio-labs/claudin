@@ -2,8 +2,10 @@
 // short. Told only the exit code and a path, the model went for the output
 // after 234 of 869 notices (12-07..01-01), and 169 calls did nothing else.
 import { afterEach, describe, expect, test } from 'bun:test'
+import { unlinkSync } from 'fs'
 import { resetCommandQueue } from 'src/agent/messageQueueManager.js'
 import { extractTag } from 'src/agent/messages/messages.js'
+import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
 import { ended, WAYS } from 'src/agent/tasks/LocalShellTask/__testutils__/backgroundRun.js'
 
 const T = 20_000
@@ -11,6 +13,9 @@ const END = '</task-notification>'
 
 /** What comes under the notice's own fields. */
 const under = (notice: string): string => notice.slice(notice.indexOf(END) + END.length).trim()
+
+/** What git redraws while it counts to `total`: noise once the last count is there. */
+const redraws = (total: number): string => `for i in $(seq 1 ${total - 1}); do printf 'Updating files: (%s/${total})\\r' $i; done; echo 'Updating files: (${total}/${total}), done.'`
 
 describe('the notice that a background run ended', () => {
   afterEach(() => resetCommandQueue())
@@ -20,10 +25,10 @@ describe('the notice that a background run ended', () => {
     expect(under(notice)).toBe('Output:\n12 passed\ndone')
   }, T)
 
-  test('and what a failed run printed', async () => {
-    const { status, notice } = await ended("sleep 0.3; echo 'no such table: users'; exit 3", 'asked for')
+  test('and what a failed run printed, as it printed it', async () => {
+    const { status, notice } = await ended(`sleep 0.3; ${redraws(2)}; echo 'no such table: users'; exit 3`, 'asked for')
     expect(status).toBe('failed')
-    expect(under(notice)).toBe('Output:\nno such table: users')
+    expect(under(notice)).toBe('Output:\nUpdating files: (1/2)\rUpdating files: (2/2), done.\nno such table: users')
   }, T)
 
   test('a long output is told by its size, with no part of it standing for the whole', async () => {
@@ -33,14 +38,24 @@ describe('the notice that a background run ended', () => {
   }, T)
 
   test('what says nothing of the run leaves before the output is measured', async () => {
-    const redraws = "for i in $(seq 1 299); do printf 'Updating files: %s (%s/300)\\r' '' $i; done"
-    const { notice } = await ended(`sleep 0.3; ${redraws}; echo 'Updating files: (300/300), done.'`, 'asked for')
+    const { notice } = await ended(`sleep 0.3; ${redraws(300)}`, 'asked for')
     expect(under(notice)).toBe('Output:\nUpdating files: (300/300), done.')
+  }, T)
+
+  test('an end that is short once its noise is gone does not pass for the whole', async () => {
+    const { notice } = await ended(`sleep 0.3; echo 'the answer'; ${redraws(4000)}`, 'asked for')
+    expect(under(notice)).toMatch(/^Output: 1\d\dKB, in the file above\.$|^Output: 1\d\d\.\dKB, in the file above\.$/)
   }, T)
 
   test('a run that printed nothing says so', async () => {
     const { notice } = await ended('sleep 0.3', 'asked for')
     expect(under(notice)).toBe('No output.')
+  }, T)
+
+  test('a run whose output file is gone is still told of', async () => {
+    const { notice } = await ended('sleep 0.3; echo done', 'asked for', { onStart: taskId => unlinkSync(getTaskOutputPath(taskId)) })
+    expect(extractTag(notice, 'summary')).toBe('Background command "the build" completed (exit code 0)')
+    expect(notice).toEndWith(END)
   }, T)
 
   // The notice reaches the model inside a <system-reminder>, and `-p` reads its fields by their tags.

@@ -331,7 +331,7 @@ function tellWhenEnded(taskId: string, shellCommand: ShellCommand, run: Backgrou
     cleanupFn?.();
     const note = await beforeNotice?.(result, wasKilled);
     // A monitor's lines went out while it ran, or belong in its file.
-    const output = wasKilled || run.kind === 'monitor' ? '' : await describeOutput(taskId, run.command, code);
+    const output = run.kind === 'monitor' ? '' : await describeOutput(taskId, run.command, code);
     enqueueShellNotification(taskId, run, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, note, output);
     void evictTaskOutput(taskId);
   });
