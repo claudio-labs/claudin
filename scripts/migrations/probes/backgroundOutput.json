@@ -62,6 +62,11 @@
       "replace": ""
     },
     {
+      "name": "the task has ended before its notice is queued",
+      "find": "    const note = await beforeNotice?.(result, wasKilled);\n",
+      "replace": "    const note = await beforeNotice?.(result, wasKilled);\n    await stat(getTaskOutputPath(taskId)).catch(() => {});\n"
+    },
+    {
       "name": "the note after a sleep gives the command back",
       "source": "src/tools/BashTool/redirectLanes.ts",
       "find": "advise ? renderWaitForAdvice() : renderWaitForRedirect(poll)",

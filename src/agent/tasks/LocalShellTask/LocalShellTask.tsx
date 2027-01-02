@@ -304,6 +304,10 @@ function tellWhenEnded(taskId: string, shellCommand: ShellCommand, run: Backgrou
     stopWatching();
     await flushAndCleanup(shellCommand);
     const code = exitCodeOf(run.command, result);
+    // Read while the task still counts as running: `-p` leaves once nothing
+    // runs and no notice is queued. A monitor's lines went out while it ran,
+    // or belong in its file.
+    const output = run.kind === 'monitor' ? '' : await describeOutput(taskId, run.command, code);
     let wasKilled = false;
     let cleanupFn: (() => void) | undefined;
     updateTaskState<LocalShellTaskState>(taskId, setAppState, task => {
@@ -330,8 +334,6 @@ function tellWhenEnded(taskId: string, shellCommand: ShellCommand, run: Backgrou
     // Call cleanup outside of the state updater (avoid side effects in updater)
     cleanupFn?.();
     const note = await beforeNotice?.(result, wasKilled);
-    // A monitor's lines went out while it ran, or belong in its file.
-    const output = run.kind === 'monitor' ? '' : await describeOutput(taskId, run.command, code);
     enqueueShellNotification(taskId, run, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, note, output);
     void evictTaskOutput(taskId);
   });

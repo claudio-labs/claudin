@@ -18,7 +18,11 @@ export type Way = (typeof WAYS)[number]
 type Ended = { status: string; code: number | undefined; notice: string }
 type Options = { kind?: BashTaskKind; stop?: boolean; onStart?: (taskId: string) => void }
 
-/** Runs `command` in the background, one of the ways there, until it ends or is stopped. */
+/**
+ * Runs `command` in the background, one of the ways there, until it ends or is
+ * stopped. The notice is the one queued by then: `-p` leaves once nothing runs
+ * and nothing is queued, so one that came any later would be lost.
+ */
 export async function ended(command: string, way: Way, { kind, stop = false, onStart }: Options = {}): Promise<Ended> {
   let state = getDefaultAppState()
   const setAppState = (f: (prev: AppState) => AppState): void => {
@@ -36,10 +40,14 @@ export async function ended(command: string, way: Way, { kind, stop = false, onS
   }
   if (stop) await LocalShellTask.kill(taskId, setAppState)
   onStart?.(taskId)
-  await shellCommand.result
-  const notice = (): string => getCommandQueue().map(each => String(each.value)).find(value => value.includes(taskId)) ?? ''
-  for (let i = 0; i < (stop ? 15 : 100) && notice() === ''; i++) await Bun.sleep(20)
-  const task = state.tasks[taskId]
-  if (!isLocalShellTask(task)) throw new Error('the task is gone')
-  return { status: task.status, code: task.result?.code, notice: notice() }
+  const task = () => {
+    const it = state.tasks[taskId]
+    if (!isLocalShellTask(it)) throw new Error('the task is gone')
+    return it
+  }
+  while (task().status === 'running') await new Promise(resolve => setImmediate(resolve))
+  // Nothing is to come for a stopped run, so this one is given the time to.
+  if (stop) await shellCommand.result.then(() => Bun.sleep(200))
+  const notice = getCommandQueue().map(each => String(each.value)).find(value => value.includes(taskId)) ?? ''
+  return { status: task().status, code: task().result?.code, notice }
 }
