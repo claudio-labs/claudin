@@ -44,12 +44,17 @@ export function getLastClassifierRequests(): unknown[] | null {
   return STATE.lastClassifierRequests
 }
 
-export function setCachedClaudeMdContent(content: string | null): void {
+export function setCachedClaudeMdContent(content: string | null, byPlace: string | null = null): void {
   STATE.cachedClaudeMdContent = content
+  STATE.cachedClaudeMdByPlace = byPlace
 }
 
 export function getCachedClaudeMdContent(): string | null {
   return STATE.cachedClaudeMdContent
+}
+
+export function getCachedClaudeMdByPlace(): string | null {
+  return STATE.cachedClaudeMdByPlace
 }
 
 export function addToInMemoryErrorLog(errorInfo: {

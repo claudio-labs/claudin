@@ -172,12 +172,36 @@ test('a move to a worktree says nothing and leaves the judge its text, until a f
     rerootSession(worktree)
     expect(await delta([first])).toBeUndefined()
     expect(getCachedClaudeMdContent()).toBe(judged)
+    // A sub-agent that starts there is told everything, under the paths of the worktree.
+    expect(await delta([], { subagent: true })).toBeDefined()
+    expect(getCachedClaudeMdContent()).toBe(judged)
 
     writeFileSync(join(worktree, 'AGENTS.md'), body('AGENTS-OF-THE-BRANCH'))
     const text = render((await delta([first]))!)
     expect(markersIn(text, ['AGENTS-OF-THE-BRANCH', 'AGENTS-MARK', 'ALPHA-MARK'])).toEqual(['AGENTS-OF-THE-BRANCH'])
     expect(text).toContain(join(repo.main, 'AGENTS.md'))
     expect(markersIn(getCachedClaudeMdContent()!, ['AGENTS-OF-THE-BRANCH', 'AGENTS-MARK', 'ALPHA-MARK'])).toEqual(['AGENTS-OF-THE-BRANCH', 'ALPHA-MARK'])
+  } finally {
+    rerootSession(project)
+    repo.remove()
+  }
+})
+
+// The main thread has nothing to say on its next request, and the judge had the text of a place the session has left.
+test('the judge has the text in force although a sub-agent was told another one in between', async () => {
+  const repo = makeCheckouts({ 'AGENTS.md': body('AGENTS-MARK') })
+  try {
+    const [same, other] = [repo.addWorktree('same'), repo.addWorktree('other')]
+    writeFileSync(join(other, 'AGENTS.md'), body('AGENTS-OF-THE-BRANCH'))
+    rerootSession(repo.main)
+    const first = (await delta([]))!
+    rerootSession(other)
+    await delta([], { subagent: true })
+    expect(getCachedClaudeMdContent()).toContain('AGENTS-OF-THE-BRANCH')
+
+    rerootSession(same)
+    expect(await delta([first])).toBeUndefined()
+    expect(markersIn(getCachedClaudeMdContent()!, ['AGENTS-OF-THE-BRANCH', 'AGENTS-MARK'])).toEqual(['AGENTS-MARK'])
   } finally {
     rerootSession(project)
     repo.remove()

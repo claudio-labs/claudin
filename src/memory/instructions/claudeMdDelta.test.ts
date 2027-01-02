@@ -211,6 +211,24 @@ describe('getClaudeMdDelta — one file at a time', () => {
     })
   })
 
+  // A nested worktree loads the main checkout's CLAUDE.local.md and its own. With one taken for the other, a text that
+  // was withdrawn stayed in force.
+  test('two copies of a file in the family each speak for themselves', () => {
+    const main = block('/repo/CLAUDE.local.md', 'NEVER-PUSH')
+    const own = block('/repo/wt/CLAUDE.local.md', 'NEVER-PUSH')
+    const edited = block('/repo/CLAUDE.local.md', 'PUSH-IS-FINE')
+    const history: FakeMsg[] = [asMsg(deltaFor([main], [])!)]
+    const told = (...blocks: Block[]) => {
+      const delta = deltaIn(blocks, history)
+      if (delta) history.push(asMsg(delta))
+      return delta && { text: delta.addedContent, gone: delta.removedPaths }
+    }
+    expect(told(main, own)).toEqual({ text: own.text, gone: undefined })
+    expect(told(edited, own)).toEqual({ text: edited.text, gone: undefined })
+    expect(told(main, own)).toEqual({ text: main.text, gone: undefined })
+    expect(told(main)).toEqual({ text: '', gone: [own.path] })
+  })
+
   test('control: the same text in another repository is another file', () => {
     const first = deltaFor(FAMILY, [])!
     const other = { path: '/other/AGENTS.md', text: FAMILY[0]!.text.replace('/repo/AGENTS.md', '/other/AGENTS.md') }

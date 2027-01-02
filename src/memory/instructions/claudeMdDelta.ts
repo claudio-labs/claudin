@@ -86,22 +86,6 @@ type Block = Pick<ClaudeMdBlock, 'path' | 'text'>
 const hashOf = (text: string): string => djb2Hash(text).toString(36)
 
 /**
- * The path `block` was announced under, while its text is the one announced:
- * its own, or that of the same file in another checkout of the repository. A
- * block names its path once, in its heading, so with the announced path put
- * back it must hash to what the announcement kept.
- */
-function announcedPath(
-  block: Block,
-  announced: Record<string, string>,
-  placeOf: (path: string) => string,
-): string | undefined {
-  const path =
-    block.path in announced ? block.path : Object.keys(announced).find(path => placeOf(path) === placeOf(block.path))
-  return path !== undefined && announced[path] === hashOf(block.text.replace(block.path, () => path)) ? path : undefined
-}
-
-/**
  * Diff the current CLAUDE.md content against the last announced hash in
  * the conversation. Returns `null` if the content is unchanged (or if
  * there is no CLAUDE.md at all AND nothing was previously announced —
@@ -174,17 +158,22 @@ export function getClaudeMdDelta(
   }
 
   const previous = lastBlockHashes
+  // What left the family, by its place: a file under a new path may be one of
+  // these in another checkout. A file still in the family speaks for itself: a
+  // nested worktree loads the main checkout's CLAUDE.local.md and its own.
+  const left = new Map(Object.keys(previous).filter(path => !(path in blockHashes)).map(path => [placeOf(path), path]))
   const changed: Block[] = []
   // The files the conversation holds from here on, each under the path it was
-  // announced with.
+  // announced with. A block names its path once, in its heading, so with that
+  // path put back it must hash to what the announcement kept.
   const held: Record<string, string> = {}
   for (const block of blocks) {
-    const path = announcedPath(block, previous, placeOf)
-    if (path === undefined) {
+    const path = block.path in previous ? block.path : left.get(placeOf(block.path))
+    if (path !== undefined && previous[path] === hashOf(block.text.replace(block.path, () => path))) {
+      held[path] = previous[path]
+    } else {
       changed.push(block)
       held[block.path] = blockHashes[block.path]!
-    } else {
-      held[path] = previous[path]!
     }
   }
   const removedPaths = Object.keys(previous).filter(path => !(path in held))

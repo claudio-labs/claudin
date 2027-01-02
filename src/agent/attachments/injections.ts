@@ -23,6 +23,7 @@ import {
   getCurrentTurnTokenBudget,
   getTotalOutputTokens,
   getTurnOutputTokens,
+  getCachedClaudeMdByPlace,
   getOriginalCwd,
   setCachedClaudeMdContent,
 } from 'src/platform/bootstrap/state.js'
@@ -49,6 +50,7 @@ import { LIST_MCP_RESOURCES_TOOL_NAME } from 'src/tools/ListMcpResourcesTool/pro
 import { isDeferredTool } from 'src/tools/ToolSearchTool/prompt.js'
 import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 import {
+  type ClaudeMdBlock,
   getMemoryFiles,
   joinClaudeMdBlocks,
   type MemoryFileInfo,
@@ -364,8 +366,7 @@ function serversReachableThrough(tools: Tools): (server: ConnectedMCPServer) => 
  * `getUserContext()` memoized when the session started: /cd, /memory, a
  * worktree and a restore clear the file cache and nothing cleared that memo,
  * so a session that moved kept the old directory's instructions until a
- * compaction. The classifier's copy follows the announcement, and stays while
- * there is none: it stands in front of the transcript the classifier caches.
+ * compaction.
  *
  * `omitMemoryIndexes` (a slim sub-agent, see AgentDefinition) announces the
  * family WITHOUT the auto-memory index files. `getMemoryFiles()` is
@@ -381,6 +382,7 @@ export async function getClaudeMdDeltaAttachment(
   const blocks =
     (await loadClaudeMdBlocks(options.omitMemoryIndexes ? notMemoryIndex : undefined)) ?? []
   const current = joinClaudeMdBlocks(blocks)
+  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)
   const delta = getClaudeMdDelta(
     current,
     (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],
@@ -388,10 +390,21 @@ export async function getClaudeMdDeltaAttachment(
     inMainCheckout,
   )
   if (!delta) return []
-  if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)
   return [{ type: 'claude_md_delta', ...delta, ...toldOnce(options.subagent) }]
 }
 
+/**
+ * Gives the auto-mode classifier the family in force, whatever each thread was
+ * told, unless its copy differs only in the checkout the files are in: the copy
+ * stands in front of the transcript the classifier caches, and new paths alone
+ * wrote all of that again.
+ */
+function updateClassifierCopy(current: string, blocks: readonly ClaudeMdBlock[]): void {
+  const byPlace = joinClaudeMdBlocks(
+    blocks.map(block => ({ ...block, text: block.text.replace(block.path, () => inMainCheckout(block.path)) })),
+  )
+  if (byPlace !== getCachedClaudeMdByPlace()) setCachedClaudeMdContent(current || null, byPlace)
+}
 
 /** Exported for tests: pure, so it needs no module mock. */
 export function toMemoryIndexSummary(file: MemoryFileInfo): MemoryIndexSummary {

@@ -208,6 +208,7 @@ export {
   addToInMemoryErrorLog,
   clearRegisteredHooks,
   clearRegisteredPluginHooks,
+  getCachedClaudeMdByPlace,
   getCachedClaudeMdContent,
   getInitJsonSchema,
   getLastAPIRequest,
