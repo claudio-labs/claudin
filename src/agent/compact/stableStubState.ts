@@ -23,7 +23,6 @@
  * Codex shim.
  */
 export type { AnyMessage } from 'src/agent/compact/stableStubState/types.js'
-export { isAnswerOfModel } from 'src/agent/compact/stableStubState/types.js'
 export type { ClippedStateSnapshot } from 'src/agent/compact/stableStubState/clippedIdRegistry.js'
 export {
   _getClippedIdsMapSizeForTesting,

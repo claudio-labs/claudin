@@ -38,12 +38,12 @@ import {
   collectClearableCandidates,
   getClippedInputFields,
   getClippedIds,
-  isAnswerOfModel,
   isStubbableResult,
   pinShieldsBlock,
   pruneOrphanClippedIds,
   resetClippedIds,
 } from 'src/agent/compact/stableStubState.js'
+import { isAnswerOfModel } from 'src/agent/compact/stableStubState/types.js'
 import { saveClipState } from 'src/sessions/sessionStorage.js'
 import { getCacheProfile } from 'src/agent/cache/cacheProfile.js'
 import {
