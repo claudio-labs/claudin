@@ -53,7 +53,11 @@ what the user typed meanwhile.
 
 **Amended 2026-10-19:** "the last two turns" protects RESULTS only. A call's
 INPUT (patchText, content, new_string) stays whole while its result is among
-the 10 newest turns (`KEEP_RECENT_INPUT_RESULTS`, `clipFrontier.ts`; since #459 a batch of parallel calls is one),
+the 10 newest tool results (`KEEP_RECENT_INPUT_RESULTS`, `clipFrontier.ts`),
 after a clip left the model copying a `[clipped: …]` placeholder into a new
 Patch (#312).
 The simulator puts the cost at under 1.3% of net savings.
+
+**Amended 2027-01-02 (#459):** both windows also hold all that follows the newest response. Counting a whole batch of parallel
+calls as one turn was tried first and taken back in review: two large batches in a row left relief nothing to take, and the
+session compacted where `main` clips.

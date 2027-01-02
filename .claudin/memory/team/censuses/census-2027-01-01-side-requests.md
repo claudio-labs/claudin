@@ -10,9 +10,9 @@ two codebases, list prices, Sonnet cache reads at $0.10). No note had split them
 
 **How to apply:** one agent estimated every figure here on recorded sessions. Only the levers marked *measured* were done
 again against `main`, and the first two of them came out lower. The levers of
-[[census-2027-01-01-context-blocks-and-levers]] that were measured twice all came out lower the second time, so measure one of
-these with the app's own code before building it. With Sonnet as the judge of Opus sessions, the other levers on the judge are
-worth about half there.
+[[census-2027-01-01-context-blocks-and-levers]] were all measured twice, and seven of the eight came out lower the second time,
+so measure one of these with the app's own code before building it. Sonnet as the judge was rejected, so the other levers on the judge
+keep their full price.
 
 | Source | Calls | $ | Share |
 |---|---|---|---|
@@ -24,9 +24,13 @@ worth about half there.
 | compaction, suggestions, away summaries, WebFetch, titles | 414 | 7 | 0.2% |
 
 **Levers, in two weeks:**
-- **Sonnet 5.6 judging Opus sessions** (*measured*): $176 of the $430 the judge costs on `main`, where #449 already settles
+- **Sonnet 5.6 judging Opus sessions** (*measured*, rejected on quality): $176 of the $430 the judge costs on `main`, where #449 already settles
   1,273 of 13,828 recorded questions. First estimate: $199. Its quality is in [[classifier-small-model-rejected]].
-- **The judge's two cache leaks** (*measured*, built in #459): $56 of leaks, $33.5 saved, and no verdict changes.
+- **The judge's two cache leaks** (*measured*): $56 of leaks. #459 takes the $10.9 that changes nothing the judge reads: a
+  move between checkouts with the same CLAUDE.md. The rest was built and taken back in review, $22.6 more, since each half made
+  the judge laxer: a change of CLAUDE.md told inside the transcript leaves a withdrawn permission standing in front, and a
+  hand-back with the sub-agent's prompt shows what the main agent asked for as the user's words. A paid replay of dangerous
+  cases comes before either.
 - **The judge sees less of the transcript:** about $44 with a cap of 250k characters that keeps all user text (6.3% of what is
   read). That variant was not simulated, and an old call that explains a later one would be gone.
 - **One judgment per response instead of one per call:** about $41, 17% fewer requests (25% on Opus 5.6). It never sees tool
@@ -47,4 +51,4 @@ stage. The user never overrode one.
 
 **Not worth it:** compaction already skips its cache write, and away summaries, WebFetch and titles are on Haiku for $0.56.
 
-**Kit**, until a reboot: `side/` in the scratchpad that the other census names. `uses.jsonl` there holds private commands.
+**Kit:** `side/` in the directory the other census names. `uses.jsonl` there holds private commands.

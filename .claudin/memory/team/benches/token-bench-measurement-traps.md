@@ -40,8 +40,8 @@ The cases, with their numbers and setups, are in [[token-bench-traps-history]].
 - **A null counts only when the arms were shown to be different.**
 - **Replaying `delegation-steer-ab.ts`** merges by rep number, and prices and paths had faults: read the history first.
 
-**Before believing a replay over transcripts** (2027-01-01: seven first estimates were measured again with the app's own code,
-and every one came out lower, two by 6x or more; [[census-2027-01-01-context-blocks-and-levers]]):
+**Before believing a replay over transcripts** (2027-01-01: eight first estimates were measured again with the app's own code,
+and seven came out lower, two by 6x or more; [[census-2027-01-01-context-blocks-and-levers]]):
 - **Let the app decide again.** A policy replayed at the recorded events misses that the smaller context clips later and compacts
   less: $178 became $28.
 - **The same output twice proves the run, not the reading.** Count the key figure by a route of your own: "120 messages of the
