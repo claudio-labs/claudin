@@ -11,7 +11,8 @@
     "src/agent/attachments/mcpInstructions.perThread.test.ts",
     "src/agent/attachments/injections.claudeMdDelta.test.ts",
     "src/providers/shims/openaiShim/messageShaping.test.ts",
-    "src/providers/oauth/copilotHeaders.test.ts"
+    "src/providers/oauth/copilotHeaders.test.ts",
+    "src/agent/attachments/attachments.orchestrator.test.ts"
   ],
   "source": "src/agent/messages/normalize.ts",
   "probes": [
@@ -162,14 +163,14 @@
     {
       "name": "a file another checkout has with another text is not told",
       "source": "src/memory/instructions/claudeMdDelta.ts",
-      "find": "  return path !== undefined && announced[path] === hashOf(block.text.replace(block.path, () => path)) ? path : undefined\n",
-      "replace": "  return path\n"
+      "find": "    if (path !== undefined && previous[path] === hashOf(block.text.replace(block.path, () => path))) {\n",
+      "replace": "    if (path !== undefined) {\n"
     },
     {
       "name": "the same text in another repository is not told",
       "source": "src/memory/instructions/claudeMdDelta.ts",
-      "find": "placeOf(path) === placeOf(block.path)",
-      "replace": "announced[path] === hashOf(block.text.replace(block.path, () => path))"
+      "find": "left.get(placeOf(block.path))",
+      "replace": "Object.keys(previous).find(p => previous[p] === hashOf(block.text.replace(block.path, () => p)))"
     },
     {
       "name": "a file that only moved is named as gone",
@@ -186,8 +187,8 @@
     {
       "name": "the judge gets its text again with the paths of the new checkout",
       "source": "src/agent/attachments/injections.ts",
-      "find": "  if (!delta) return []\n  if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)\n",
-      "replace": "  if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)\n  if (!delta) return []\n"
+      "find": "  if (byPlace !== getCachedClaudeMdByPlace()) setCachedClaudeMdContent(current || null, byPlace)\n",
+      "replace": "  setCachedClaudeMdContent(current || null, byPlace)\n"
     },
     {
       "name": "a server with a sign-in and other tools loses the others",
@@ -204,19 +205,19 @@
     {
       "name": "a server whose resource was read or listed does not instruct",
       "source": "src/agent/attachments/injections.ts",
-      "find": "      if (MCP_RESOURCE_TOOL_NAMES.has(block.name)) inUse.add((block.input as { server?: unknown }).server)\n",
+      "find": "      if (MCP_RESOURCE_TOOL_NAMES.has(block.name)) inUse.add(input?.server)\n",
       "replace": ""
     },
     {
       "name": "a server whose resource was mentioned does not instruct",
       "source": "src/agent/attachments/injections.ts",
-      "find": "    if (message.type === 'attachment' && message.attachment.type === 'mcp_resource') inUse.add(message.attachment.server)\n",
+      "find": "      if (attachment.type === 'mcp_resource') inUse.add(attachment.server)\n",
       "replace": ""
     },
     {
       "name": "a server whose prompt was run does not instruct",
       "source": "src/agent/attachments/injections.ts",
-      "find": "    [...promptsRun].some(prompt => prompt.startsWith(getMcpPrefix(server.name))) ||\n",
+      "find": "      if (command) commandsRun.add(command)\n",
       "replace": ""
     },
     {
@@ -248,6 +249,60 @@
       "source": "src/providers/oauth/copilotHeaders.ts",
       "find": "blocks.some(isToolResult) && ",
       "replace": ""
+    },
+    {
+      "name": "two copies of a file in the family are taken for one",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": ".filter(path => !(path in blockHashes)).map(path => [placeOf(path), path])",
+      "replace": ".map(path => [placeOf(path), path])"
+    },
+    {
+      "name": "the judge keeps the text of a place the session left",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)\n  const delta = getClaudeMdDelta(\n    current,\n    (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],\n    blocks,\n    inMainCheckout,\n  )\n  if (!delta) return []\n",
+      "replace": "  const delta = getClaudeMdDelta(\n    current,\n    (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],\n    blocks,\n    inMainCheckout,\n  )\n  if (!delta) return []\n  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)\n"
+    },
+    {
+      "name": "a failed request counts as an answer of the model",
+      "source": "src/agent/compact/stableStubState/types.ts",
+      "find": " || msg.isApiErrorMessage",
+      "replace": ""
+    },
+    {
+      "name": "what a resume appends counts as an answer of the model",
+      "source": "src/agent/compact/stableStubState/types.ts",
+      "find": "  return first?.type !== 'text' || first.text !== NO_RESPONSE_REQUESTED\n",
+      "replace": "  return first !== null\n"
+    },
+    {
+      "name": "a server whose skill the model ran does not instruct",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      if (block.name === SKILL_TOOL_NAME && typeof input?.skill === 'string') commandsRun.add(input.skill.replace(/^\\//, ''))\n",
+      "replace": ""
+    },
+    {
+      "name": "a second compaction forgets what an earlier use brought",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      if (attachment.type === 'mcp_instructions_delta') for (const name of attachment.addedNames) inUse.add(name)\n",
+      "replace": ""
+    },
+    {
+      "name": "the whole compaction does not hand over its history",
+      "source": "src/agent/compact/compact.ts",
+      "find": ", usedIn: messages }",
+      "replace": " }"
+    },
+    {
+      "name": "the partial compaction does not hand over its history",
+      "source": "src/agent/compact/compact.ts",
+      "find": ", usedIn: allMessages }",
+      "replace": " }"
+    },
+    {
+      "name": "the pipeline does not say that a thread is a sub-agent",
+      "source": "src/agent/attachments/pipeline.ts",
+      "find": "{ omitMemoryIndexes, subagent: !isMainThread }",
+      "replace": "{ omitMemoryIndexes }"
     }
   ]
 }

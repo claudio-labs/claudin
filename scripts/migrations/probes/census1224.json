@@ -42,21 +42,21 @@
     },
     {
       "name": "an API error counts as the last answer",
-      "source": "src/agent/compact/microCompact.ts",
-      "find": "m.type !== 'assistant' || m.isApiErrorMessage",
-      "replace": "m.type !== 'assistant'"
+      "source": "src/agent/compact/stableStubState/types.ts",
+      "find": "!== 'assistant' || msg.isApiErrorMessage",
+      "replace": "!== 'assistant'"
     },
     {
       "name": "so does the sentinel a resume appends",
-      "source": "src/agent/compact/microCompact.ts",
+      "source": "src/agent/compact/stableStubState/types.ts",
       "find": "first?.type !== 'text' || first.text !== NO_RESPONSE_REQUESTED",
       "replace": "first !== null"
     },
     {
       "name": "the answer Esc cut short does not",
-      "source": "src/agent/compact/microCompact.ts",
-      "find": "m.type !== 'assistant' || m.isApiErrorMessage",
-      "replace": "m.type !== 'assistant' || m.message.model === '<synthetic>'"
+      "source": "src/agent/compact/stableStubState/types.ts",
+      "find": "!== 'assistant' || msg.isApiErrorMessage",
+      "replace": "!== 'assistant' || msg.isApiErrorMessage || (inner as { model?: string }).model === '<synthetic>'"
     },
     {
       "name": "the counters' reset drops the causes",

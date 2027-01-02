@@ -99,14 +99,14 @@
     {
       "name": "context: the classifier keeps the old directory's instructions",
       "source": "src/agent/attachments/injections.ts",
-      "find": "  if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)\n",
-      "replace": "\n"
+      "find": "  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)\n",
+      "replace": ""
     },
     {
       "name": "context: a slim sub-agent's filtered body becomes the classifier's",
       "source": "src/agent/attachments/injections.ts",
-      "find": "  if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)\n",
-      "replace": "  setCachedClaudeMdContent(current || null)\n"
+      "find": "  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)\n",
+      "replace": "  updateClassifierCopy(current, blocks)\n"
     },
     {
       "name": "reroot: the git status snapshot survives /cd",

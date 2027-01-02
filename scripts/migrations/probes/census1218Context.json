@@ -11,8 +11,8 @@
   "probes": [
     {
       "name": "a mid-session delta sends every file",
-      "find": "    if (path === undefined) {\n      changed.push(block)\n",
-      "replace": "    changed.push(block)\n    if (path === undefined) {\n",
+      "find": "      held[path] = previous[path]\n    } else {\n",
+      "replace": "      held[path] = previous[path]\n    }\n    {\n",
       "comment": "The 12-18 census fixes, context group."
     },
     {
