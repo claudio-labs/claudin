@@ -14,7 +14,7 @@ import { AGENT_TOOL_NAME } from 'src/tools/AgentTool/constants.js'
 import { formatAgentLine } from 'src/tools/AgentTool/prompt.js'
 import { filterAgentsByMcpRequirements } from 'src/tools/AgentTool/loadAgentsDir.js'
 import { filterDeniedAgents } from 'src/permissions/permissions.js'
-import { getMcpPrefix, mcpInfoFromString } from 'src/mcp/mcpStringUtils.js'
+import { mcpInfoFromString } from 'src/mcp/mcpStringUtils.js'
 import { getInitialSettings } from 'src/platform/settings/settings.js'
 import { getLocalISODate } from 'src/shared/constants/common.js'
 import {
@@ -44,9 +44,11 @@ import {
   type DeferredToolsDeltaScanContext,
 } from 'src/agent/tools/toolSearch.js'
 import { getMcpInstructionsDelta } from 'src/mcp/mcpInstructionsDelta.js'
+import { commandBelongsToServer } from 'src/mcp/serverLookup.js'
 import type { ConnectedMCPServer, MCPServerConnection } from 'src/mcp/types.js'
 // prompt.ts is import-free: naming the tool costs nothing at load time.
 import { LIST_MCP_RESOURCES_TOOL_NAME } from 'src/tools/ListMcpResourcesTool/prompt.js'
+import { SKILL_TOOL_NAME } from 'src/tools/SkillTool/constants.js'
 import { isDeferredTool } from 'src/tools/ToolSearchTool/prompt.js'
 import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 import {
@@ -291,34 +293,41 @@ export function getMcpInstructionsDeltaAttachment(
   return [{ type: 'mcp_instructions_delta', ...delta, ...toldOnce(options.subagent) }]
 }
 
-/** A run of an MCP server's prompt, as processSlashCommand.tsx writes it to the history. */
-const MCP_PROMPT_RUN_RE = /<command-name>\/?(mcp__[^<]+)<\/command-name>/
+/** A command the user ran, as processSlashCommand.tsx writes it to the history. */
+const COMMAND_RUN_RE = /<command-name>\/?([^<]+)<\/command-name>/
 
 /**
  * The MCP servers a thread is using, where tools wait for ToolSearch: one with
  * a tool in the prompt from the start (`alwaysLoad`), whose tool was loaded or
- * called, whose resource was read or mentioned, or whose prompt was run. Until
- * then a server's name and tools are in the listing, and up to 2,048 characters
- * of how to use them help nobody: 33 of the 49 servers in two weeks of sessions
- * were never used. The instructions come on the request after the load, next to
- * the tool's schema. A server with no tool in the pool counts from the start
- * when its resources can be read, as in {@link serversReachableThrough}.
+ * called, whose resource was read or mentioned, or whose prompt or skill was
+ * run. Until then a server's name and tools are in the listing, and up to 2,048
+ * characters of how to use them help nobody: 33 of the 49 servers in two weeks
+ * of sessions were never used. The instructions come on the request after the
+ * load, next to the tool's schema. A server with no tool in the pool counts from
+ * the start when its resources can be read, as in {@link serversReachableThrough}.
  */
 function serversInUse(tools: Tools, messages: readonly Message[]): (server: ConnectedMCPServer) => boolean {
   const used = extractDiscoveredToolNames(messages as Message[])
   const inUse = new Set<unknown>()
-  const promptsRun = new Set<string>()
+  const commandsRun = new Set<string>()
   for (const message of messages) {
-    if (message.type === 'attachment' && message.attachment.type === 'mcp_resource') inUse.add(message.attachment.server)
+    if (message.type === 'attachment') {
+      const { attachment } = message
+      if (attachment.type === 'mcp_resource') inUse.add(attachment.server)
+      // The use that brought these may be behind an earlier compaction.
+      if (attachment.type === 'mcp_instructions_delta') for (const name of attachment.addedNames) inUse.add(name)
+    }
     if (message.type === 'user' && typeof message.message.content === 'string') {
-      const prompt = MCP_PROMPT_RUN_RE.exec(message.message.content)?.[1]
-      if (prompt) promptsRun.add(prompt)
+      const command = COMMAND_RUN_RE.exec(message.message.content)?.[1]
+      if (command) commandsRun.add(command)
     }
     if (message.type !== 'assistant') continue
     for (const block of message.message.content) {
       if (block.type !== 'tool_use') continue
       used.add(block.name)
-      if (MCP_RESOURCE_TOOL_NAMES.has(block.name)) inUse.add((block.input as { server?: unknown }).server)
+      const input = block.input as { server?: unknown; skill?: unknown } | undefined
+      if (MCP_RESOURCE_TOOL_NAMES.has(block.name)) inUse.add(input?.server)
+      if (block.name === SKILL_TOOL_NAME && typeof input?.skill === 'string') commandsRun.add(input.skill.replace(/^\//, ''))
     }
   }
   const withTools = new Set<string>()
@@ -330,7 +339,7 @@ function serversInUse(tools: Tools, messages: readonly Message[]): (server: Conn
   const reachable = serversReachableThrough(tools)
   return server =>
     inUse.has(server.name) ||
-    [...promptsRun].some(prompt => prompt.startsWith(getMcpPrefix(server.name))) ||
+    [...commandsRun].some(name => commandBelongsToServer({ name }, server.name)) ||
     (!withTools.has(server.name) && reachable(server))
 }
 

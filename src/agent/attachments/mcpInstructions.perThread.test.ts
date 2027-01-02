@@ -10,10 +10,12 @@
  * Seam: getAttachments, the whole producer pipeline, over a ToolUseContext
  * (mcpResourceChanged.pipeline.test.ts's idiom).
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test'
 
 import { getAttachments } from 'src/agent/attachments/attachments.js'
 import { getMcpInstructionsDeltaAttachment } from 'src/agent/attachments/injections.js'
+import { compactConversation, partialCompactConversation } from 'src/agent/compact/compact.js'
+import { createAssistantMessage, createUserMessage } from 'src/agent/messages/messages.js'
 import type { Message } from 'src/shared/types/message.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 
@@ -141,14 +143,17 @@ describe('mcp_instructions_delta waits for the first use of a server', () => {
   })
 
   // None of these loads a tool, and a server used only through them never instructed.
-  test('reading or listing its resources, mentioning one and running its prompt are a first use too', async () => {
+  test('reading or listing its resources, mentioning one and running its prompt or skill are a first use too', async () => {
     const mention = { type: 'attachment', attachment: { type: 'mcp_resource', server: 'crypto', uri: 'coin://btc', name: 'btc', content: { contents: [] } } }
-    const prompt = '<command-message>mcp__claude_ai_Docs__write</command-message>\n<command-name>/mcp__claude_ai_Docs__write</command-name>'
+    const typed = (name: string) =>
+      ({ type: 'user', message: { role: 'user', content: `<command-message>${name}</command-message>\n<command-name>/${name}</command-name>` } }) as unknown as Message
     const uses: Array<[Message, string]> = [
       [called('ReadMcpResourceTool', { server: 'crypto', uri: 'coin://btc' }), 'crypto'],
       [called('ListMcpResourcesTool', { server: 'claude.ai Docs' }), 'claude.ai Docs'],
       [mention as unknown as Message, 'crypto'],
-      [{ type: 'user', message: { role: 'user', content: prompt } } as unknown as Message, 'claude.ai Docs'],
+      [typed('mcp__claude_ai_Docs__write'), 'claude.ai Docs'],
+      [typed('claude_ai_Docs:outline'), 'claude.ai Docs'],
+      [called('Skill', { skill: 'crypto:audit' }), 'crypto'],
     ]
     for (const [use, name] of uses) expect(await instructing(POOL, [use])).toEqual([name])
     // Listing every server's resources is the use of none.
@@ -182,7 +187,32 @@ describe('mcp_instructions_delta waits for the first use of a server', () => {
       getMcpInstructionsDeltaAttachment([DOCS, CRYPTO] as never, POOL as never, 'test-model', [], { usedIn }).flatMap(a => (a as Delta).addedNames)
     expect(announce([loaded(CRYPTO_PRICE.name)])).toEqual(['crypto'])
     expect(announce([called('ReadMcpResourceTool', { server: 'crypto' })])).toEqual(['crypto'])
+    // At the next one the use itself is long summarized, and what it brought is not.
+    expect(announce([announced(['crypto'], [`## crypto\n${CRYPTO_TEXT}`])])).toEqual(['crypto'])
     expect(announce([])).toEqual([])
+  })
+
+  test('both compactions hand over the history they summarize', async () => {
+    const real = { ...(await import('src/agent/coordinator/forkedAgent.js')) }
+    const runForkedAgent = async () => ({ messages: [createAssistantMessage({ content: 'SUMMARY' })], totalUsage: {} })
+    mock.module('src/agent/coordinator/forkedAgent.js', () => ({ ...real, runForkedAgent }))
+    try {
+      const context = {
+        ...thread({ tools: POOL, clients: [DOCS, CRYPTO] }),
+        getAppState: () => ({ toolPermissionContext: {}, mcp: { commands: [] }, tasks: {} }),
+        abortController: new AbortController(),
+      } as unknown as ToolUseContext
+      const history = [createUserMessage({ content: 'go' }), createAssistantMessage({ content: 'ok' }), called(CRYPTO_PRICE.name)]
+      const params = { forkContextMessages: history } as never
+      const whole = await compactConversation(history, context, params, true)
+      const fromTheAnswer = await partialCompactConversation(history, 1, context, params)
+      for (const { attachments } of [whole, fromTheAnswer]) {
+        const deltas = attachments.map(m => m.attachment).filter(a => a.type === 'mcp_instructions_delta')
+        expect(deltas.flatMap(a => a.addedNames)).toEqual(['crypto'])
+      }
+    } finally {
+      mock.module('src/agent/coordinator/forkedAgent.js', () => real)
+    }
   })
 
   test('control: a server with resources and no tool instructs at the start, where they can be read', async () => {
