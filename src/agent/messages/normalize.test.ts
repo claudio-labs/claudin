@@ -196,6 +196,42 @@ describe('a message typed while the agent works', () => {
   })
 })
 
+// The next scan of the history finds these and does not say them again, so a clip that takes them takes them for good:
+// 29 of 69 changes of CLAUDE.md in two weeks of sessions.
+describe('what a conversation is told once', () => {
+  const RULE = 'THE-RULE-OF-THIS-WORKTREE'
+  const told = (attachment: object) =>
+    normalizeMessagesForAPI([
+      userText('go'),
+      assistantBlocks([toolUseBlock('t1', 'Bash', { command: 'cd wt' })]),
+      userWithToolResult('t1', 'row\n'.repeat(900)),
+      { type: 'attachment', uuid: 'd1', timestamp: '2026-12-30T00:00:00.000Z', attachment } as never,
+      assistantText('ok'),
+    ])
+
+  afterEach(() => {
+    resetClippedIds()
+  })
+
+  test.each([
+    ['a change of CLAUDE.md', { type: 'claude_md_delta', addedContent: RULE, contentHash: 'h', isInitial: false, partial: true }],
+    ['the instructions of an MCP server', { type: 'mcp_instructions_delta', addedNames: ['s'], addedBlocks: [RULE], removedNames: [] }],
+  ])('%s outlives a clip of the result it came behind', (_what, attachment) => {
+    const sent = told({ ...attachment, outlivesClip: true })
+    addClippedIds(['t1'])
+    const clipped = JSON.stringify(applyStableStubs(sent as never))
+    expect(clipped).toContain('[clipped: ')
+    expect(clipped).toContain(RULE)
+  })
+
+  test('control: one an older transcript holds keeps its bytes, inside the result', () => {
+    const sent = told({ type: 'claude_md_delta', addedContent: RULE, contentHash: 'h', isInitial: false, partial: true })
+    const content = sent[2]!.message.content as Array<{ type: string; content?: string }>
+    expect(content.map(block => block.type)).toEqual(['tool_result'])
+    expect(content[0]!.content).toContain(RULE)
+  })
+})
+
 describe('normalizeMessagesForAPI', () => {
   test('5-turn fixture with tool use/result roundtrip', () => {
     const msgs = [

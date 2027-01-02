@@ -957,8 +957,9 @@ export function normalizeMessagesForAPI(
           // If the last message is also a user message, merge them
           const lastMessage = last(result)
           if (lastMessage?.type === 'user') {
+            const beside = ('outlivesClip' in message.attachment && message.attachment.outlivesClip) || undefined
             result[result.length - 1] = attachmentMessage.reduce(
-              (p, c) => mergeUserMessagesAndToolResults(p, c),
+              (p, c) => mergeUserMessagesAndToolResults(p, c, beside),
               lastMessage,
             )
             return
@@ -999,9 +1000,16 @@ export function normalizeMessagesForAPI(
   return sanitizeImagesForAPI(sanitized)
 }
 
+/**
+ * Only what the app wrote goes inside the tool_result before it, and with it
+ * when a clip takes that. What the user typed meanwhile stays `beside` it,
+ * theirs, as a prompt after an interrupted call is, and so does an attachment
+ * that `outlivesClip`.
+ */
 export function mergeUserMessagesAndToolResults(
   a: UserMessage,
   b: UserMessage,
+  beside = !b.isMeta,
 ): UserMessage {
   const lastContent = normalizeUserTextContent(a.message.content)
   const currentContent = normalizeUserTextContent(b.message.content)
@@ -1010,12 +1018,9 @@ export function mergeUserMessagesAndToolResults(
     message: {
       ...a.message,
       content: hoistToolResults(
-        // Only what the app wrote goes inside the tool_result before it, and
-        // with it when a clip takes that. What the user typed meanwhile stays
-        // theirs, a sibling, as a prompt after an interrupted call is.
-        b.isMeta
-          ? mergeUserContentBlocks(lastContent, currentContent)
-          : [...lastContent, ...currentContent],
+        beside
+          ? [...lastContent, ...currentContent]
+          : mergeUserContentBlocks(lastContent, currentContent),
       ),
     },
   }

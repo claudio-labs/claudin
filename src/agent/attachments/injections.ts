@@ -319,7 +319,7 @@ export async function getClaudeMdDeltaAttachment(
   )
   if (!delta) return []
   if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)
-  return [{ type: 'claude_md_delta', ...delta }]
+  return [{ type: 'claude_md_delta', ...delta, ...(delta.partial && { outlivesClip: true as const }) }]
 }
 
 

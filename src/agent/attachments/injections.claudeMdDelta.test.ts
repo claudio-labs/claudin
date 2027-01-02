@@ -111,10 +111,13 @@ describe('getClaudeMdDeltaAttachment over a project on disk', () => {
     writeFamily()
     const first = (await delta([]))!
     writeFileSync(rule('beta'), body('BETA-MARK-V2'))
-    const text = render((await delta([first]))!)
+    const second = (await delta([first]))!
+    const text = render(second)
     expect(text).toContain('BETA-MARK-V2')
     expect(markersIn(text, ['AGENTS-MARK', 'ALPHA-MARK', 'GAMMA-MARK'])).toEqual([])
     expect(text.length).toBeLessThan(render(first).length / 2)
+    // Said once, so a clip must not take it with the result it comes behind.
+    expect('outlivesClip' in second).toBe(true)
   })
 
   test('a second edit after that sends only the second file', async () => {

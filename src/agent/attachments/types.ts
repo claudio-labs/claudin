@@ -519,6 +519,7 @@ export type Attachment =
       addedNames: string[]
       addedBlocks: string[]
       removedNames: string[]
+      outlivesClip?: true
     }
   | {
       // Phase 2 static-dedup: emit CLAUDE.md body once (or when changed)
@@ -533,6 +534,14 @@ export type Attachment =
       blockHashes?: Record<string, string>
       partial?: boolean
       removedPaths?: string[]
+      /**
+       * Told once: the next scan of the history counts it as told and does not
+       * say it again. Inside the tool_result it came behind it went for good
+       * when a clip took that, 29 of 69 changes of CLAUDE.md over
+       * 2026-12-18..01-01, so it stays beside the result (normalize.ts). Set
+       * where it is announced, which leaves older transcripts their bytes.
+       */
+      outlivesClip?: true
     }
   | {
       // Render-only counterpart of `claude_md_delta`: the two MEMORY.md
