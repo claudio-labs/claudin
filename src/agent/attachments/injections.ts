@@ -32,6 +32,7 @@ import {
   isUltrathinkEnabled,
 } from 'src/agent/context/thinking.js'
 import {
+  extractDiscoveredToolNames,
   getDeferredToolsDelta,
   isDeferredToolsDeltaActive,
   maybeLatchLegacyDeferredAnnouncement,
@@ -44,6 +45,7 @@ import { getMcpInstructionsDelta } from 'src/mcp/mcpInstructionsDelta.js'
 import type { ConnectedMCPServer, MCPServerConnection } from 'src/mcp/types.js'
 // prompt.ts is import-free: naming the tool costs nothing at load time.
 import { LIST_MCP_RESOURCES_TOOL_NAME } from 'src/tools/ListMcpResourcesTool/prompt.js'
+import { isDeferredTool } from 'src/tools/ToolSearchTool/prompt.js'
 import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 import {
   getMemoryFiles,
@@ -154,19 +156,23 @@ export function getDeferredToolsDeltaAttachment(
   // format (resumed with a warm pre-flip cache) must not also receive
   // delta attachments — the two announcement mechanisms are exclusive.
   if (!isDeferredToolsDeltaActive()) return []
-  // These three checks mirror the sync parts of isToolSearchEnabled —
-  // the attachment text says "available via ToolSearch", so ToolSearch
-  // has to actually be in the request. The async auto-threshold check
-  // is not replicated (this path is synchronous);
-  // in tst-auto below-threshold the attachment can fire while ToolSearch
-  // is filtered out, but that's a narrow case and the tools announced
-  // are directly callable anyway.
-  if (!isToolSearchEnabledOptimistic()) return []
-  if (!modelSupportsToolReference(model)) return []
-  if (!isToolSearchToolAvailable(tools)) return []
+  if (!toolsWaitForSearch(tools, model)) return []
   const delta = getDeferredToolsDelta(tools, messages ?? [])
   if (!delta) return []
   return [{ type: 'deferred_tools_delta', ...delta }]
+}
+
+/**
+ * Whether this thread loads its deferred tools through ToolSearch. The checks
+ * mirror the sync parts of isToolSearchEnabled — the listing says "available
+ * via ToolSearch", so ToolSearch has to actually be in the request. The async
+ * auto-threshold check is not replicated (this path is synchronous); in
+ * tst-auto below-threshold the listing can fire while ToolSearch is filtered
+ * out, but that's a narrow case and the tools announced are directly callable
+ * anyway.
+ */
+function toolsWaitForSearch(tools: Tools, model: string): boolean {
+  return isToolSearchEnabledOptimistic() && modelSupportsToolReference(model) && isToolSearchToolAvailable(tools)
 }
 
 /**
@@ -255,14 +261,48 @@ export function getMcpInstructionsDeltaAttachment(
   messages: Message[] | undefined,
   options: { subagent?: boolean } = {},
 ): Attachment[] {
+  const onFirstUse = toolsWaitForSearch(tools, model)
   const delta = getMcpInstructionsDelta(
     mcpClients,
     messages ?? [],
     [],
-    options.subagent ? serversReachableThrough(tools) : undefined,
+    onFirstUse
+      ? serversInUse(tools, messages ?? [])
+      : options.subagent
+        ? serversReachableThrough(tools)
+        : undefined,
   )
   if (!delta) return []
-  return [{ type: 'mcp_instructions_delta', ...delta }]
+  // A sub-agent gets its announcements behind its first result: marked, each
+  // would have a text beside a tool_result, which is to stay rare
+  // (mergeUserContentBlocks).
+  return [{ type: 'mcp_instructions_delta', ...delta, ...(onFirstUse && !options.subagent && { outlivesClip: true as const }) }]
+}
+
+/**
+ * The MCP servers a thread is using, where tools wait for ToolSearch: one with
+ * a tool in the prompt from the start (`alwaysLoad`), or whose tool was loaded
+ * or called. Until then a server's name and tools are in the listing, and up
+ * to 2,048 characters of how to use them help nobody: 33 of the 49 servers in
+ * two weeks of sessions were never used. The instructions come on the request
+ * after the load, next to the tool's schema. A server with no tool in the pool
+ * counts when its resources can be read, as in {@link serversReachableThrough}.
+ */
+function serversInUse(tools: Tools, messages: readonly Message[]): (server: ConnectedMCPServer) => boolean {
+  const used = extractDiscoveredToolNames(messages as Message[])
+  for (const message of messages) {
+    if (message.type !== 'assistant') continue
+    for (const block of message.message.content) if (block.type === 'tool_use') used.add(block.name)
+  }
+  const withTools = new Set<string>()
+  const inUse = new Set<string>()
+  for (const tool of tools) {
+    if (!tool.mcpInfo) continue
+    withTools.add(tool.mcpInfo.serverName)
+    if (!isDeferredTool(tool) || used.has(tool.name)) inUse.add(tool.mcpInfo.serverName)
+  }
+  const reachable = serversReachableThrough(tools)
+  return server => inUse.has(server.name) || (!withTools.has(server.name) && reachable(server))
 }
 
 /** The resource tools a pool reaches a resources-only server through (tools.ts). */
@@ -274,8 +314,9 @@ const MCP_RESOURCE_TOOL_NAMES = new Set([LIST_MCP_RESOURCES_TOOL_NAME, 'ReadMcpR
  * when the pool holds the resource tools. A sub-agent got every connected
  * server's instructions whatever its pool: Explore, with no MCP tool at all,
  * took 170k (Linux) and 172k (Mac) chars of them in the 12-13..18 census.
- * The main thread is not filtered — its tools arrive after the servers
- * connect, a deny rule may hide them, and a resources-only server has none.
+ * Where tools do not wait for ToolSearch the main thread is not filtered — its
+ * tools arrive after the servers connect, a deny rule may hide them, and a
+ * resources-only server has none.
  */
 function serversReachableThrough(tools: Tools): (server: ConnectedMCPServer) => boolean {
   const withTools = new Set<string>()

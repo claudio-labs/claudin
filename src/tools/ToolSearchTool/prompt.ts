@@ -1,6 +1,7 @@
 import { feature } from 'bun:bundle'
 import { getDeferredDeltaLegacySession } from 'src/platform/bootstrap/state.js'
 import type { Tool } from 'src/tools/Tool.js'
+import { mcpInfoFromString } from 'src/mcp/mcpStringUtils.js'
 import { AGENT_TOOL_NAME } from 'src/tools/AgentTool/constants.js'
 import { BUILD_TOOL_NAME } from 'src/tools/BuildTool/prompt.js'
 import { MONITOR_TOOL_NAME } from 'src/tools/MonitorTool/toolName.js'
@@ -164,6 +165,50 @@ export function formatDeferredToolLine(tool: Tool): string {
   if (!hasListedCallForm(tool)) return tool.name
   const forms = typeof tool.callForm === 'string' ? tool.callForm : tool.callForm!.join(CALL_FORMS_JOINER)
   return `${tool.name}${CALL_FORM_SEPARATOR}${forms}`
+}
+
+/** The one tool of a server the user has not signed in to (McpAuthTool). */
+const SIGN_IN_TOOL = 'authenticate'
+
+/**
+ * The lines of a listing (the deferred_tools_delta attachment): a built-in
+ * tool has its own, the MCP tools share one per server with the prefix written
+ * once. A few connectors bring some 200 names, and each had the whole prefix:
+ * $12 over 2026-12-18..01-01. No name is left out — a search finds only what
+ * the model thinks to look for, and that lost money in the same replay.
+ *
+ * One tool a line stays where the prefix apart would be longer, as for a
+ * server with a tool or two.
+ */
+export function formatDeferredToolLines(tools: readonly Tool[]): string[] {
+  const plain = tools.map(formatDeferredToolLine).sort()
+  const own: string[] = []
+  const byServer = new Map<string, string[]>()
+  for (const tool of tools) {
+    const mcp = tool.isMcp === true ? mcpInfoFromString(tool.name) : null
+    if (mcp?.toolName === undefined) own.push(formatDeferredToolLine(tool))
+    else byServer.set(mcp.serverName, [...(byServer.get(mcp.serverName) ?? []), mcp.toolName])
+  }
+  const signIn: string[] = []
+  const servers: string[] = []
+  let example = ''
+  for (const [server, names] of [...byServer].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    names.sort()
+    if (names.length === 1 && names[0] === SIGN_IN_TOOL) {
+      signIn.push(server)
+      continue
+    }
+    example ||= `mcp__${server}__${names[0]}`
+    servers.push(`mcp__${server}__: ${names.join(' ')}`)
+  }
+  const grouped = [
+    ...own.sort(),
+    ...(servers.length > 0
+      ? [`MCP tools by server, prefix first. Write the full name, prefix and tool joined (${example}), in "select:" and in a call.`, ...servers]
+      : []),
+    ...(signIn.length > 0 ? [`Servers not signed in to, one tool each, mcp__<server>__${SIGN_IN_TOOL}: ${signIn.join(' ')}`] : []),
+  ]
+  return grouped.join('\n').length < plain.join('\n').length ? grouped : plain
 }
 
 const DEFERRED_HEADER =

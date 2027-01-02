@@ -144,6 +144,29 @@ describe('mcp_instructions_delta waits for the first use of a server', () => {
     expect(await instructing([...EXPLORE_POOL, TOOL_SEARCH, inPrompt])).toContain('claude.ai Docs')
   })
 
+  test('they outlive a clip on the main thread, and ride the first result of a sub-agent as before', async () => {
+    const marks = async (agentId?: string) =>
+      (await mcpDeltas(thread({ agentId, tools: POOL, clients: [DOCS] }), [loaded(DOCS_READ.name)])).map(d => 'outlivesClip' in d)
+    expect(await marks()).toEqual([true])
+    expect(await marks('agent-code')).toEqual([false])
+  })
+
+  test('after a compaction the server whose tool had been loaded instructs again', async () => {
+    const boundary = {
+      type: 'system',
+      subtype: 'compact_boundary',
+      compactMetadata: { preCompactDiscoveredTools: [CRYPTO_PRICE.name] },
+    } as unknown as Message
+    expect(await instructing(POOL, [boundary])).toEqual(['crypto'])
+  })
+
+  test('control: a server with resources and no tool instructs at the start, where they can be read', async () => {
+    const clients = [DOCS, CRYPTO, RESONLY]
+    const names = async (tools: unknown[]) => (await mcpDeltas(thread({ tools, clients }))).flatMap(d => d.addedNames)
+    expect(await names([...POOL, builtin('ListMcpResourcesTool')])).toEqual(['resonly'])
+    expect(await names(POOL)).toEqual([])
+  })
+
   test('control: with no ToolSearch in the pool nothing waits', async () => {
     expect(await instructing([...EXPLORE_POOL, CRYPTO_PRICE, DOCS_READ])).toEqual(['claude.ai Docs', 'crypto'])
   })
@@ -161,16 +184,10 @@ describe('mcp_instructions_delta follows the thread’s tool pool', () => {
   })
 
   test('a sub-agent that holds one server’s tools gets that server’s instructions only', async () => {
-    const tools = [...EXPLORE_POOL, TOOL_SEARCH, CRYPTO_PRICE]
+    const tools = [...EXPLORE_POOL, CRYPTO_PRICE]
     const deltas = await mcpDeltas(thread({ agentId: 'agent-crypto', tools, clients: [DOCS, CRYPTO] }))
     expect(deltas.flatMap(d => d.addedNames)).toEqual(['crypto'])
     expect(deltas.flatMap(d => d.addedBlocks)).toEqual([`## crypto\n${CRYPTO_TEXT}`])
-  })
-
-  test('a sub-agent that can ToolSearch a server’s deferred tools still gets its instructions', async () => {
-    const tools = [...EXPLORE_POOL, TOOL_SEARCH, CRYPTO_PRICE, DOCS_READ]
-    const deltas = await mcpDeltas(thread({ agentId: 'agent-code', tools, clients: [DOCS, CRYPTO] }))
-    expect(deltas).toEqual([BOTH] as never)
   })
 
   test('a sub-agent that holds a server’s tool loaded (alwaysLoad) still gets its instructions', async () => {
@@ -181,7 +198,7 @@ describe('mcp_instructions_delta follows the thread’s tool pool', () => {
     ] as never)
   })
 
-  test('the main thread is unchanged byte for byte — every connected server, whatever its pool holds', async () => {
+  test('with no ToolSearch the main thread is unchanged byte for byte — every connected server, whatever its pool holds', async () => {
     // Tools may not have arrived yet (servers connect asynchronously), a deny
     // rule may have removed them, and a resources-only server never has any.
     const expected = {
@@ -190,7 +207,7 @@ describe('mcp_instructions_delta follows the thread’s tool pool', () => {
       addedBlocks: [`## claude.ai Docs\n${DOCS_TEXT}`, `## crypto\n${CRYPTO_TEXT}`, `## resonly\n${RESONLY_TEXT}`],
       removedNames: [],
     }
-    for (const tools of [[], EXPLORE_POOL, [...EXPLORE_POOL, TOOL_SEARCH, CRYPTO_PRICE, DOCS_READ]]) {
+    for (const tools of [[], EXPLORE_POOL, [...EXPLORE_POOL, CRYPTO_PRICE, DOCS_READ]]) {
       const deltas = await mcpDeltas(thread({ tools, clients: [DOCS, CRYPTO, RESONLY] }))
       expect(JSON.stringify(deltas)).toBe(JSON.stringify([expected]))
     }
@@ -210,7 +227,13 @@ describe('mcp_instructions_delta follows the thread’s tool pool', () => {
       const tools = [...EXPLORE_POOL, TOOL_SEARCH, DOCS_READ]
       const deltas = await mcpDeltas(thread({ agentId, tools, clients: [DOCS] }), history)
       expect(deltas).toEqual([
-        { type: 'mcp_instructions_delta', addedNames: [], addedBlocks: [], removedNames: ['crypto'] },
+        {
+          type: 'mcp_instructions_delta',
+          addedNames: [],
+          addedBlocks: [],
+          removedNames: ['crypto'],
+          ...(agentId === undefined && { outlivesClip: true }),
+        },
       ] as never)
     }
   })
