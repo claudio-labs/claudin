@@ -64,6 +64,7 @@ import { getGitStatusDelta } from 'src/vcs/git/gitStatusDelta.js'
 import { getEnvDelta, getPromptEnv } from 'src/agent/prompts/envDelta.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { getBranch } from 'src/vcs/git/git.js'
+import { inMainCheckout } from 'src/vcs/git/checkouts.js'
 import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
 import { getKnownStack } from 'src/vcs/stack/prStack.js'
 import { getStackDelta } from 'src/vcs/stack/stackDelta.js'
@@ -253,6 +254,13 @@ export function getAgentListingDeltaAttachment(
   ]
 }
 
+/**
+ * The mark of what the main thread is told once (`outlivesClip`). A sub-agent
+ * is told behind its first result: marked, each one would have a text beside a
+ * tool_result, which is to stay rare (mergeUserContentBlocks).
+ */
+const toldOnce = (subagent: boolean | undefined): { outlivesClip?: true } => (subagent ? {} : { outlivesClip: true })
+
 // Exported for compact.ts / reactiveCompact.ts.
 export function getMcpInstructionsDeltaAttachment(
   mcpClients: MCPServerConnection[],
@@ -337,7 +345,8 @@ function serversReachableThrough(tools: Tools): (server: ConnectedMCPServer) => 
  * `getUserContext()` memoized when the session started: /cd, /memory, a
  * worktree and a restore clear the file cache and nothing cleared that memo,
  * so a session that moved kept the old directory's instructions until a
- * compaction. The classifier's copy follows the announcement.
+ * compaction. The classifier's copy follows the announcement, and stays while
+ * there is none: it stands in front of the transcript the classifier caches.
  *
  * `omitMemoryIndexes` (a slim sub-agent, see AgentDefinition) announces the
  * family WITHOUT the auto-memory index files. `getMemoryFiles()` is
@@ -348,7 +357,7 @@ const notMemoryIndex = (type: MemoryType): boolean =>
 
 export async function getClaudeMdDeltaAttachment(
   messages: Message[] | undefined,
-  options: { omitMemoryIndexes?: boolean } = {},
+  options: { omitMemoryIndexes?: boolean; subagent?: boolean } = {},
 ): Promise<Attachment[]> {
   const blocks =
     (await loadClaudeMdBlocks(options.omitMemoryIndexes ? notMemoryIndex : undefined)) ?? []
@@ -357,10 +366,11 @@ export async function getClaudeMdDeltaAttachment(
     current,
     (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],
     blocks,
+    inMainCheckout,
   )
   if (!delta) return []
   if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)
-  return [{ type: 'claude_md_delta', ...delta, ...(delta.partial && { outlivesClip: true as const }) }]
+  return [{ type: 'claude_md_delta', ...delta, ...toldOnce(options.subagent) }]
 }
 
 

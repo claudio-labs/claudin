@@ -85,21 +85,20 @@ type Block = Pick<ClaudeMdBlock, 'path' | 'text'>
 // detection). toString(36) gives a compact short string.
 const hashOf = (text: string): string => djb2Hash(text).toString(36)
 
-/** The `contentHash` an announcement of `content` carries; '' for none. */
-export const claudeMdHash = (content: string): string => (content.length === 0 ? '' : hashOf(content))
-
 /**
- * The path under which the last whole announcement gave the text `block` has
- * now, its own or another one: a worktree has every file of the checkout under
- * another path. A block names its path once, in its heading, so its text with
- * the announced path put back must hash to what that announcement kept.
- *
- * Only the whole announcement counts. It opens the conversation, where a later
- * one rides on a tool_result and goes with it when a clip takes that (29 of 69
- * in 2026-12-18..01-01), and "given above" would then point at nothing.
+ * The path `block` was announced under, while its text is the one announced:
+ * its own, or that of the same file in another checkout of the repository. A
+ * block names its path once, in its heading, so with the announced path put
+ * back it must hash to what the announcement kept.
  */
-function givenAbove(block: Block, whole: Record<string, string>): string | undefined {
-  return Object.keys(whole).find(path => whole[path] === hashOf(block.text.replace(block.path, () => path)))
+function announcedPath(
+  block: Block,
+  announced: Record<string, string>,
+  placeOf: (path: string) => string,
+): string | undefined {
+  const path =
+    block.path in announced ? block.path : Object.keys(announced).find(path => placeOf(path) === placeOf(block.path))
+  return path !== undefined && announced[path] === hashOf(block.text.replace(block.path, () => path)) ? path : undefined
 }
 
 /**
@@ -110,15 +109,17 @@ function givenAbove(block: Block, whole: Record<string, string>): string | undef
  *
  * With `blocks` (the same content one file at a time) and a last
  * announcement that kept its per-file hashes, a change sends only the files
- * that changed or appeared, and names the ones that went away. A file whose
- * text the whole announcement gave, under this path or another, is one line
- * that says so (`givenAbove`): a move to a worktree sent AGENTS.md and the
- * rules again each time, $5 over 2026-12-18..01-01. The whole
+ * that changed or appeared, and names the ones that went away. The whole
  * family went out on every change before: 225,892 chars over 9 mid-session
  * updates whose line diff was +5,115 / −6,913 (12-13..18 census). The first
  * announcement, one after a compaction that left no whole delta in the
  * history, one after the family went empty and one after a delta with no
  * per-file hashes still send it all.
+ *
+ * `placeOf` says where a path is in the main checkout (`inMainCheckout`). Each
+ * checkout has its own copy of AGENTS.md and the rules, so a move to a worktree
+ * and back told the same texts again: a file with the text its place had is
+ * not told, as on-demand rules are not (`dropCopiesInContext`).
  *
  * Pure function: all state — current content, prior transcript — is
  * passed in. No reads from globals or memoized caches.
@@ -127,10 +128,10 @@ export function getClaudeMdDelta(
   currentContent: string | null | undefined,
   messages: readonly ScannableMessage[],
   blocks?: readonly Block[],
+  placeOf: (path: string) => string = path => path,
 ): ClaudeMdDelta | null {
   let lastAnnouncedHash: string | null = null
   let lastBlockHashes: Record<string, string> | null = null
-  let wholeBlockHashes: Record<string, string> = {}
   // A partial delta builds on the whole one before it. A compaction that
   // summarizes that one away and keeps a later partial ('up_to') leaves the
   // unchanged files out of context, and so does a family that went empty:
@@ -141,14 +142,11 @@ export function getClaudeMdDelta(
     if (msg.attachment?.type !== 'claude_md_delta') continue
     lastAnnouncedHash = msg.attachment.contentHash ?? null
     lastBlockHashes = msg.attachment.blockHashes ?? null
-    if (msg.attachment.partial !== true) {
-      wholeInHistory = lastAnnouncedHash !== null && lastAnnouncedHash !== ''
-      wholeBlockHashes = lastBlockHashes ?? {}
-    }
+    if (msg.attachment.partial !== true) wholeInHistory = lastAnnouncedHash !== null && lastAnnouncedHash !== ''
   }
 
   const normalized = currentContent ?? ''
-  const currentHash = claudeMdHash(normalized)
+  const currentHash = normalized.length === 0 ? '' : hashOf(normalized)
 
   // True no-op: nothing to announce, nothing was ever announced.
   if (lastAnnouncedHash === null && currentHash === '') return null
@@ -176,23 +174,26 @@ export function getClaudeMdDelta(
   }
 
   const previous = lastBlockHashes
-  const current = blockHashes
-  // An old path that a line names is not reported as gone beside it.
-  const named = new Set<string>()
-  const changed = blocks
-    .filter(block => previous[block.path] !== current[block.path])
-    .map(block => {
-      const from = givenAbove(block, wholeBlockHashes)
-      if (from === undefined) return block.text
-      named.add(from)
-      return `Contents of ${block.path}: the same text as first given above${from === block.path ? '' : ` for ${from}`}.`
-    })
-  const removedPaths = Object.keys(previous).filter(path => !(path in current) && !named.has(path))
+  const changed: Block[] = []
+  // The files the conversation holds from here on, each under the path it was
+  // announced with.
+  const held: Record<string, string> = {}
+  for (const block of blocks) {
+    const path = announcedPath(block, previous, placeOf)
+    if (path === undefined) {
+      changed.push(block)
+      held[block.path] = blockHashes[block.path]!
+    } else {
+      held[path] = previous[path]!
+    }
+  }
+  const removedPaths = Object.keys(previous).filter(path => !(path in held))
+  if (changed.length === 0 && removedPaths.length === 0) return null
   return {
-    addedContent: changed.join('\n\n'),
+    addedContent: changed.map(block => block.text).join('\n\n'),
     contentHash: currentHash,
     isInitial: false,
-    blockHashes,
+    blockHashes: held,
     partial: true,
     ...(removedPaths.length > 0 && { removedPaths }),
   }

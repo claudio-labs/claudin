@@ -177,50 +177,46 @@ describe('getClaudeMdDelta — one file at a time', () => {
     const path = b.path.replace('/repo', '/repo/wt')
     return { path, text: b.text.replace(b.path, path) }
   }
+  /** `inMainCheckout` of a repository at /repo with a worktree at /repo/wt. */
+  const placeOf = (path: string) => path.replace('/repo/wt/', '/repo/')
+  const deltaIn = (blocks: Block[], history: FakeMsg[]) => getClaudeMdDelta(join(blocks), history, blocks, placeOf)
 
-  // Every file of a worktree has another path, so a move there sent the same text again: $5 in two weeks.
-  test('a file that only moved is a line that says where its text stands, there and back', () => {
+  // Every file has another path in a worktree, so each move there and back told the same texts again.
+  test('a family that only changed its checkout says nothing, there and back', () => {
     const first = deltaFor(FAMILY, [])!
-    const moved = FAMILY.map(inWorktree)
-    const there = deltaFor(moved, [asMsg(first)])!
-    expect(there.addedContent.split('\n\n')).toEqual(
-      moved.map((b, i) => `Contents of ${b.path}: the same text as first given above for ${FAMILY[i]!.path}.`),
-    )
-    // The line names the old path, so it is not reported as gone as well.
-    expect(there.removedPaths).toBeUndefined()
-    expect(Object.keys(there.blockHashes!)).toEqual(moved.map(b => b.path))
-
-    const back = deltaFor(FAMILY, [asMsg(first), asMsg(there)])!
-    expect(back.addedContent.split('\n\n')).toEqual(FAMILY.map(b => `Contents of ${b.path}: the same text as first given above.`))
-    expect(back.removedPaths).toEqual(moved.map(b => b.path))
+    expect(deltaIn(FAMILY.map(inWorktree), [asMsg(first)])).toBeNull()
+    expect(deltaIn(FAMILY, [asMsg(first)])).toBeNull()
   })
 
-  // Two texts of the file stand above by then, so the line has to say which.
-  test('a file put back to what it was points at the first text', () => {
+  test('a file with another text there goes whole, its text from before is named as gone, and the rest says nothing', () => {
+    const first = deltaFor(FAMILY, [])!
+    const there = [block('/repo/wt/AGENTS.md', 'AGENTS-OF-THE-BRANCH'), ...FAMILY.slice(1).map(inWorktree)]
+    const second = deltaIn(there, [asMsg(first)])!
+    expect(second).toMatchObject({ partial: true, addedContent: there[0]!.text, removedPaths: ['/repo/AGENTS.md'] })
+    // The files that only moved are still the ones announced, under the names the conversation has for them.
+    expect(Object.keys(second.blockHashes!)).toEqual(['/repo/wt/AGENTS.md', '/repo/.claudin/rules/git.md', '/repo/CLAUDE.local.md'])
+    expect(deltaIn(there, [asMsg(first), asMsg(second)])).toBeNull()
+
+    const back = deltaIn(FAMILY, [asMsg(first), asMsg(second)])!
+    expect(back).toMatchObject({ addedContent: FAMILY[0]!.text, removedPaths: ['/repo/wt/AGENTS.md'] })
+  })
+
+  test('a file edited here, in a checkout without the edit: the edited text is named as gone', () => {
     const first = deltaFor(FAMILY, [])!
     const second = deltaFor(swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2'), [asMsg(first)])!
-    expect(deltaFor(FAMILY, [asMsg(first), asMsg(second)])!.addedContent).toBe(
-      'Contents of /repo/.claudin/rules/git.md: the same text as first given above.',
-    )
+    const there = FAMILY.map(inWorktree)
+    expect(deltaIn(there, [asMsg(first), asMsg(second)])).toMatchObject({
+      addedContent: there[1]!.text,
+      removedPaths: ['/repo/.claudin/rules/git.md'],
+    })
   })
 
-  // A later announcement rides on a tool_result, and a clip may have taken it since.
-  test('a text that only a later announcement gave goes whole when its file moves', () => {
+  test('control: the same text in another repository is another file', () => {
     const first = deltaFor(FAMILY, [])!
-    const edited = swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2')
-    const second = deltaFor(edited, [asMsg(first)])!
-    const moved = edited.map(inWorktree)
-    const delta = deltaFor(moved, [asMsg(first), asMsg(second)])!
-    expect(delta.addedContent).toContain(moved[1]!.text)
-    expect(delta.addedContent).toContain('Contents of /repo/wt/AGENTS.md: the same text as first given above for /repo/AGENTS.md.')
-    expect(delta.addedContent).not.toContain('AGENTS-MARK')
-  })
-
-  test('control: a file that moved and changed goes whole, and the old path is named as gone', () => {
-    const first = deltaFor(FAMILY, [])!
-    const other = inWorktree(block('/repo/AGENTS.md', 'AGENTS-OF-THE-BRANCH'))
-    const delta = deltaFor([other, FAMILY[1]!, FAMILY[2]!], [asMsg(first)])!
-    expect(delta.addedContent).toBe(other.text)
-    expect(delta.removedPaths).toEqual(['/repo/AGENTS.md'])
+    const other = { path: '/other/AGENTS.md', text: FAMILY[0]!.text.replace('/repo/AGENTS.md', '/other/AGENTS.md') }
+    expect(deltaIn([other, ...FAMILY.slice(1)], [asMsg(first)])).toMatchObject({
+      addedContent: other.text,
+      removedPaths: ['/repo/AGENTS.md'],
+    })
   })
 })
