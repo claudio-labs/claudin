@@ -129,7 +129,7 @@ export function pickBashRedirect(
     const poll = detectSleepPoll(command)
     if (poll !== null && shouldRedirectSleepPoll(command)) {
       return {
-        message: advise ? renderWaitForAdvice(poll) : renderWaitForRedirect(poll),
+        message: advise ? renderWaitForAdvice() : renderWaitForRedirect(poll),
         errorCode: 16,
         suggests: WAITFOR_TOOL_NAME,
       }

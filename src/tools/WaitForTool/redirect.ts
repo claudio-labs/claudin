@@ -15,7 +15,7 @@ import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
  *
  * As a refusal (`CLAUDIN_BASH_REDIRECT=refuse`) the lane is OFF unless
  * `CLAUDIN_ENABLE_WAITFOR_REDIRECT=1`. As advice — the default since
- * 2026-09-24, where the sleep runs and its result names the WaitFor call — it
+ * 2026-09-24, where the sleep runs and its result names WaitFor in one line — it
  * is on, since a pointer after the fact walls nothing off;
  * `CLAUDIN_DISABLE_WAITFOR_REDIRECT=1` turns it off (BashTool/redirectLanes.ts).
  * Why the refusal stayed opt-in: the
@@ -135,10 +135,10 @@ export function renderWaitForRedirect(poll: SleepPoll): string {
 
 /**
  * The advise-mode note (BashTool/redirectLanes.ts): the sleep and the check
- * have already run, so this only names the tool and the call that polls.
+ * have already run, and the tool list has the call, so this only names the tool.
  */
-export function renderWaitForAdvice(poll: SleepPoll): string {
-  return `sleep ${poll.secs} followed by a check has a dedicated tool: ${WAITFOR_TOOL_NAME} polls the check until its output matches and returns once, instead of a round-trip per poll: ${WAITFOR_TOOL_NAME}(${waitForCall(poll)}).`
+export function renderWaitForAdvice(): string {
+  return `A sleep before a check has a dedicated tool: ${WAITFOR_TOOL_NAME} polls until the output matches, in one call.`
 }
 
 function waitForCall(poll: SleepPoll): string {
