@@ -9,6 +9,7 @@ import {
   estimateToolResultTokens,
   getInner,
   indexToolUses,
+  isAnswerOfModel,
 } from 'src/agent/compact/stableStubState/types.js'
 import {
   getClippedIds,
@@ -237,7 +238,7 @@ function findTurnCutoffIndex(
   for (let i = messages.length - 1; i >= 0; i--) {
     const inner = getInner(messages[i]!)
     const role = inner.role ?? (messages[i] as AnyMessage).role
-    if (role === 'assistant' && afterResponse === -1) afterResponse = i + 1
+    if (afterResponse === -1 && isAnswerOfModel(messages[i]!)) afterResponse = i + 1
     if (role === 'user' && cutoff === -1) {
       turnsFound++
       if (turnsFound >= keepTurns) cutoff = i

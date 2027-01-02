@@ -29,6 +29,8 @@ import {
 } from 'src/platform/bootstrap/state.js'
 import type { SessionId } from 'src/shared/types/ids.js'
 import { _resetCacheProfileForTesting } from 'src/agent/cache/cacheProfile.js'
+import { NO_RESPONSE_REQUESTED } from 'src/agent/messages/constants.js'
+import { createAssistantAPIErrorMessage, createAssistantMessage } from 'src/agent/messages/factories.js'
 import { decideRelief, selectReliefIds } from 'src/agent/compact/reliefPolicy.js'
 
 type Block = Record<string, unknown>
@@ -1442,6 +1444,15 @@ describe('collectClearableCandidates — results no request has carried yet', ()
     const results = batch('a', 'b', 'c')
     expect(offered(...batch('old'), ...results.slice(0, 3), userText('wait'), ...results.slice(3))).toEqual(['old'])
     expect(offered(...batch('old'), ...results, userText('wait'), userText('and this'))).toEqual(['old'])
+  })
+
+  // The client writes both as the model's: a request that failed, and what a resume appends to a turn cut short.
+  test('nor when the request with them failed, or the session was resumed before one went out', () => {
+    const failed = createAssistantAPIErrorMessage({ content: 'API Error: 529 overloaded' })
+    const resumed = createAssistantMessage({ content: NO_RESPONSE_REQUESTED })
+    for (const written of [failed, resumed]) {
+      expect(offered(...batch('old'), ...batch('a', 'b', 'c'), written, userText('go on'))).toEqual(['old'])
+    }
   })
 
   // Protected whole, two large batches in a row left relief nothing to take, and the session compacted.
