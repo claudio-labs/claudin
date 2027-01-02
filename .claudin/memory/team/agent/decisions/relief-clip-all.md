@@ -27,7 +27,12 @@ of its "tuning the band buys almost nothing": the rewrite size `R` is not fixed.
 The guards are the break-probe specs `reliefSelection.json` and
 `reliefClipAll.json`.
 
-**Rejected:** none recorded.
+**Rejected:** none recorded. Clipping deeper at the same events (a head of 500, old Bash commands, Git reads) was measured on
+2027-01-01 and not built: −$7 / $28 / $102 in two weeks (low / middle / high), since a smaller context clips later and compacts
+less ([[census-2027-01-01-context-blocks-and-levers]]). The head does not prevent repeats: results that lost everything were
+asked for again 27% of the time, those that kept 2,000 characters 30%.
+Two bugs of the clip had to go before anything that clips more, and did in #459: it took results no request had carried, and
+what the user typed meanwhile.
 
 **Evidence:** (pre-registered gate, all five met):
 - context-relief-ab, Sonnet 5.5, `--window=140000`, N=5, parallel arms, one
@@ -48,7 +53,7 @@ The guards are the break-probe specs `reliefSelection.json` and
 
 **Amended 2026-10-19:** "the last two turns" protects RESULTS only. A call's
 INPUT (patchText, content, new_string) stays whole while its result is among
-the 10 newest tool results (`KEEP_RECENT_INPUT_RESULTS`, `clipFrontier.ts`),
+the 10 newest turns (`KEEP_RECENT_INPUT_RESULTS`, `clipFrontier.ts`; since #459 a batch of parallel calls is one),
 after a clip left the model copying a `[clipped: …]` placeholder into a new
 Patch (#312).
 The simulator puts the cost at under 1.3% of net savings.

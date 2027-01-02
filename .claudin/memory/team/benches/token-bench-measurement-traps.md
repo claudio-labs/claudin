@@ -39,3 +39,17 @@ The cases, with their numbers and setups, are in [[token-bench-traps-history]].
 - **With N=3 a median is no finding if the ranges overlap.** Report the separation metric by metric, and pair by pair.
 - **A null counts only when the arms were shown to be different.**
 - **Replaying `delegation-steer-ab.ts`** merges by rep number, and prices and paths had faults: read the history first.
+
+**Before believing a replay over transcripts** (2027-01-01: seven first estimates were measured again with the app's own code,
+and every one came out lower, two by 6x or more; [[census-2027-01-01-context-blocks-and-levers]]):
+- **Let the app decide again.** A policy replayed at the recorded events misses that the smaller context clips later and compacts
+  less: $178 became $28.
+- **The same output twice proves the run, not the reading.** Count the key figure by a route of your own: "120 messages of the
+  user" lost to a clip were 3, and the other 116 were notices of the app.
+- **Count the requests that would vanish, not the calls that hold the act.** Of 142 calls said to do nothing but open a finished
+  output, 71 did, and their cache writes stay: $12 became $1.6.
+- **A cost per line needs bare text in the same fit.** Numbered bodies alone charged the newline and the indent to the number:
+  3.3-5.1 tokens a line became 2.16.
+- **A fork's file mirrors its parent.** Dedupe by `message.id` across main and sub-agent files: $769 of sub-agents was $441.
+- **After a compaction, read the second request.** AGENTS.md and the rules come back there: 44k was about 90k.
+- **Two savings on the same tokens do not add.** Replay the pair: $585 was $408.

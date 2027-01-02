@@ -43,6 +43,16 @@ re-read count that skips the script's own repeats, compaction counts and `--gate
   (`postCompactAttachments.ts`), and the fixture edits 18 files of 30-70 KB. If this is reopened,
   the candidate is a wider restore of the files still to be edited, not a lower trigger.
 
+**New since, 2027-01-01 (the decision stands; measured at the user's request):** Claude Code 2.1.334 (12-01) and opencode
+2.6.0 (12-17) compact 1M Claude models near 367k by default, and Claude Code also compacts over 200k after an idle hour,
+before the cache expires. Replayed with `main`'s code over 12-18..01-01 ($2,245 of main threads):
+- **500k is the candidate, not 367k:** $280 / $373 / $424 saved (low / middle / high) for 8.7% more calls, against $219 / $392 /
+  $474 for 16.5%. The idle trigger adds nothing on top of 367k and is worth $27 alone.
+- **Twelve real compactions, all near 735k:** 9 to 19 extra calls each, far from the bench's 9×. Failed edits did not change,
+  finished work was redone in 3, and no decision of the user was broken. The context is about 90k from the second request on.
+- **Open:** quality below 735k, which no recorded session shows. A graded A/B is ready and not run ($36 on Sonnet 5.6, then $72
+  on Opus 5.6). See [[census-2027-01-01-context-blocks-and-levers]].
+
 **Rejected:**
 - Clipping earlier (calibrated replay: clip at 600k +6%, 500k +1%, 400k −6%,
   300k −14% of main reads — small at best, negative below 400k).

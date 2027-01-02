@@ -25,6 +25,8 @@ tool twice and 400ing on a resumed bad image, while the branch did neither.
   the control run.
 - **Old-build control:** the same command with the released `claudin` (e.g. v1.2.5) and the same fixture or
   server, restarted so its counts reset. `CLAUDIN_MAX_RETRIES=0` keeps a 400 from being retried.
+- **On macOS a scratch `HOME` and `CLAUDIN_CONFIG_DIR` do not cover the Keychain:** the built CLI still calls the real
+  `security` tool (two mock runs on 2027-01-01 did). Put a fake `security` first on `PATH` before the first run.
 - **Reading `--output-format stream-json --verbose`:** the file mixes non-JSON lines in, so run
   `grep '^{' file | jq …` before `jq`. Dedupe tool results with `awk '!seen[$0]++'`, because events repeat
   ([[stream-json-duplicate-assistant-events]]).
