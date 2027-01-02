@@ -1,7 +1,7 @@
 # Bash output filter: the design
 
 **Status:** current since 2027-01-01. What a user sees is in [`docs/features/bash-output-filter.md`](../../features/bash-output-filter.md).
-**Scope:** `src/tools/shared/outputFilter/Bash/`, called by the Bash, Git and Container tools and by TaskOutput.
+**Scope:** `src/tools/shared/outputFilter/Bash/`, called by the Bash, Git and Container tools, by TaskOutput, and by the notice that a background run ended.
 
 The model reads the output of the command it wrote, less what says nothing about the run. Nothing here may change a command, reword an output or answer in its place, and the one thing that removes an answer, the cut, says so and names the file that has it all.
 
@@ -38,7 +38,7 @@ the command, as written
 | `floor.ts`, `cutShape.ts`, `pipeline.ts` | What is safe on output nobody has looked at, and where the cut falls. |
 | `registry.ts`, `userFilters.ts`, `markers.ts` | The filters of the user's own, and the tag their result comes in. |
 
-Three things around it belong to the Bash tool: `runShellCommand.tsx` saves the output that was cut, `commandSemantics.ts` (`hiddenPipeExit`) finds the failure a pipe hid, and `shellToolResultMappers.ts` says it. For a run that ended in the background `LocalShellTask.tsx` asks the same.
+Three things around it belong to the Bash tool: `runShellCommand.tsx` saves the output that was cut, `commandSemantics.ts` (`hiddenPipeExit`) finds the failure a pipe hid, and `shellToolResultMappers.ts` says it. For a run that ended in the background `LocalShellTask.tsx` asks the same, and puts the output in the notice when it is short (`describeOutput`). What a program prints goes there escaped: the notice reaches the model inside a system reminder, and `-p` reads its fields by their tags.
 
 ## Adding a row to the table
 

@@ -1,0 +1,76 @@
+{
+  "test": [
+    "src/agent/tasks/LocalShellTask/LocalShellTask.endedOutput.test.ts",
+    "src/tools/BashTool/redirectLanes.test.ts"
+  ],
+  "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+  "probes": [
+    {
+      "name": "the notice leaves the output out",
+      "find": "    value: output ? `${message}\\n${output}` : message,\n",
+      "replace": "    value: message,\n"
+    },
+    {
+      "name": "a notice with no output ends in a blank line",
+      "find": "    value: output ? `${message}\\n${output}` : message,\n",
+      "replace": "    value: `${message}\\n${output}`,\n"
+    },
+    {
+      "name": "a long output comes whole",
+      "find": " || output.length > NOTICE_OUTPUT_CHARS",
+      "replace": ""
+    },
+    {
+      "name": "the end of a long output passes for the whole",
+      "find": "bytesRead < bytesTotal || ",
+      "replace": ""
+    },
+    {
+      "name": "what a program prints can close the notice",
+      "find": "`Output:\\n${escapeXml(output)}`",
+      "replace": "`Output:\\n${output}`"
+    },
+    {
+      "name": "noise is measured with the output",
+      "find": "filterBashTaskOutput(content, command, code).trimEnd()",
+      "replace": "content.trimEnd()"
+    },
+    {
+      "name": "a failed run loses what looks like noise",
+      "find": "filterBashTaskOutput(content, command, code)",
+      "replace": "filterBashTaskOutput(content, command, 0)"
+    },
+    {
+      "name": "a silent run is not told of as one",
+      "find": "'No output.'",
+      "replace": "''"
+    },
+    {
+      "name": "an output file that is gone takes the notice with it",
+      "find": "    if (!isENOENT(error)) logError(error);\n    return '';\n",
+      "replace": "    throw error;\n"
+    },
+    {
+      "name": "a monitor ends with its lines again",
+      "find": "run.kind === 'monitor' ? '' : await describeOutput(",
+      "replace": "await describeOutput("
+    },
+    {
+      "name": "a stopped run is told of",
+      "source": "src/agent/tasks/LocalShellTask/killShellTasks.ts",
+      "find": "      notified: true,\n",
+      "replace": ""
+    },
+    {
+      "name": "the task has ended before its notice is queued",
+      "find": "    const note = await beforeNotice?.(result, wasKilled);\n",
+      "replace": "    const note = await beforeNotice?.(result, wasKilled);\n    await stat(getTaskOutputPath(taskId)).catch(() => {});\n"
+    },
+    {
+      "name": "the note after a sleep gives the command back",
+      "source": "src/tools/BashTool/redirectLanes.ts",
+      "find": "advise ? renderWaitForAdvice() : renderWaitForRedirect(poll)",
+      "replace": "renderWaitForRedirect(poll)"
+    }
+  ]
+}

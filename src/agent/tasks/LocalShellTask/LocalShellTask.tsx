@@ -9,11 +9,12 @@ import type { AgentId } from 'src/shared/types/ids.js';
 import { registerCleanup } from 'src/shared/cleanupRegistry.js';
 import { parseWholeNumberEnvVar } from 'src/shared/envValidation.js';
 import { tailFile } from 'src/shared/fs/fsOperations.js';
+import { isENOENT } from 'src/shared/errors.js';
 import { logError } from 'src/shared/log.js';
 import { enqueuePendingNotification } from 'src/agent/messageQueueManager.js';
 import { createIdleTracker, sampleCadenceFor } from 'src/shared/proc/idleTracker.js';
 import type { ExecResult, ShellCommand } from 'src/shared/proc/ShellCommand.js';
-import { formatDuration } from 'src/shared/text/format.js';
+import { formatDuration, formatFileSize } from 'src/shared/text/format.js';
 import { evictTaskOutput, getTaskOutputPath } from 'src/agent/tasks/diskOutput.js';
 import { registerTask, updateTaskState } from 'src/agent/tasks/framework.js';
 import { escapeXml } from 'src/shared/data/xml.js';
@@ -25,12 +26,20 @@ import { adoptLeftoversNote } from 'src/agent/tasks/LocalShellTask/leftovers.js'
 import { type MonitorStreamDeps, startMonitorStream } from 'src/agent/tasks/LocalShellTask/monitorStream.js';
 import { readOutputBytes } from 'src/agent/tasks/LocalShellTask/readOutputBytes.js';
 import { hiddenPipeExit } from 'src/tools/BashTool/commandSemantics.js';
+import { filterBashTaskOutput } from 'src/tools/TaskOutputTool/filterBashTaskOutput.js';
 
 /** Prefix that identifies a LocalShellTask summary to the UI collapse transform. */
 export const BACKGROUND_BASH_SUMMARY_PREFIX = 'Background command ';
 const STALL_CHECK_INTERVAL_MS = 5_000;
 const STALL_THRESHOLD_MS = 45_000;
 const STALL_TAIL_BYTES = 1024;
+/**
+ * Up to here a run's output comes with the notice of its end: 82% of the
+ * outputs the model went for after a notice, in 12-07..01-01, were no longer.
+ */
+const NOTICE_OUTPUT_CHARS = 2_000;
+/** What is read to tell: noise leaves before the output is measured. */
+const NOTICE_READ_BYTES = 64 * 1024;
 
 /**
  * `CLAUDIN_BASH_IDLE_NOTIFY_MS` (default 180000, `0` turns it off, read when
@@ -186,7 +195,35 @@ function exitCodeOf(command: string, result: ExecResult): number {
   const hidden = result.code === 0 ? hiddenPipeExit(command, result.pipeStatus, result.stdout) : undefined;
   return hidden?.command === undefined ? result.code : hidden.code;
 }
-function enqueueShellNotification(taskId: string, description: string, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, toolUseId?: string, kind: BashTaskKind = 'bash', agentId?: AgentId, note?: string): void {
+type BackgroundRun = Omit<LocalShellSpawnInput, 'monitorStream'>;
+
+/**
+ * What a run printed, as the notice of its end tells it: whole when short, else
+ * its size, for the file above it to be read or searched. Escaped like a
+ * monitor's lines: the notice reaches the model inside a system reminder, and
+ * nothing a program prints may close that or pass for a field of the notice.
+ */
+async function describeOutput(taskId: string, command: string, code: number): Promise<string> {
+  try {
+    const {
+      content,
+      bytesRead,
+      bytesTotal
+    } = await tailFile(getTaskOutputPath(taskId), NOTICE_READ_BYTES);
+    const output = filterBashTaskOutput(content, command, code).trimEnd();
+    if (bytesRead < bytesTotal || output.length > NOTICE_OUTPUT_CHARS) return `Output: ${formatFileSize(bytesTotal)}, in the file above.`;
+    return output === '' ? 'No output.' : `Output:\n${escapeXml(output)}`;
+  } catch (error) {
+    if (!isENOENT(error)) logError(error);
+    return '';
+  }
+}
+function enqueueShellNotification(taskId: string, {
+  description,
+  toolUseId,
+  kind,
+  agentId
+}: BackgroundRun, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, note: string | undefined, output: string): void {
   // Atomically check and set notified flag to prevent duplicate notifications.
   // If the task was already marked as notified (e.g., by TaskStopTool), skip
   // enqueueing to avoid sending redundant messages to the model.
@@ -250,10 +287,55 @@ function enqueueShellNotification(taskId: string, description: string, status: '
 <${SUMMARY_TAG}>${escapeXml(summary)}</${SUMMARY_TAG}>
 </${TASK_NOTIFICATION_TAG}>`;
   enqueuePendingNotification({
-    value: message,
+    value: output ? `${message}\n${output}` : message,
     mode: 'task-notification',
     priority: feature('MONITOR_TOOL') ? 'next' : 'later',
     agentId
+  });
+}
+
+/**
+ * Follows a run in the background to its end, whichever way it went there: its
+ * task takes the verdict and the model is told once. `beforeNotice` is for what
+ * has to come before the notice, and may add a line to it.
+ */
+function tellWhenEnded(taskId: string, shellCommand: ShellCommand, run: BackgroundRun, stopWatching: () => void, setAppState: SetAppState, beforeNotice?: (result: ExecResult, wasKilled: boolean) => Promise<string | undefined>): void {
+  void shellCommand.result.then(async result => {
+    stopWatching();
+    await flushAndCleanup(shellCommand);
+    const code = exitCodeOf(run.command, result);
+    // Read while the task still counts as running: `-p` leaves once nothing
+    // runs and no notice is queued. A monitor's lines went out while it ran,
+    // or belong in its file.
+    const output = run.kind === 'monitor' ? '' : await describeOutput(taskId, run.command, code);
+    let wasKilled = false;
+    let cleanupFn: (() => void) | undefined;
+    updateTaskState<LocalShellTaskState>(taskId, setAppState, task => {
+      if (task.status === 'killed') {
+        wasKilled = true;
+        return task;
+      }
+
+      // Capture cleanup function to call outside of updater
+      cleanupFn = task.unregisterCleanup;
+      return {
+        ...task,
+        status: code === 0 ? 'completed' : 'failed',
+        result: {
+          code,
+          interrupted: result.interrupted
+        },
+        shellCommand: null,
+        unregisterCleanup: undefined,
+        endTime: Date.now()
+      };
+    });
+
+    // Call cleanup outside of the state updater (avoid side effects in updater)
+    cleanupFn?.();
+    const note = await beforeNotice?.(result, wasKilled);
+    enqueueShellNotification(taskId, run, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, note, output);
+    void evictTaskOutput(taskId);
   });
 }
 export const LocalShellTask: Task = {
@@ -344,42 +426,21 @@ export async function spawnShellTask(input: LocalShellSpawnInput & {
     outputPath: getTaskOutputPath(taskId),
     timeoutMs: monitorStream.timeoutMs
   }, monitorStreamDeps(taskId, agentId, setAppState)) : null;
-  void shellCommand.result.then(async result => {
-    cancelStallWatchdog();
-    await flushAndCleanup(shellCommand);
-    const code = exitCodeOf(command, result);
-    let wasKilled = false;
-    updateTaskState<LocalShellTaskState>(taskId, setAppState, task => {
-      if (task.status === 'killed') {
-        wasKilled = true;
-        return task;
-      }
-      return {
-        ...task,
-        status: code === 0 ? 'completed' : 'failed',
-        result: {
-          code,
-          interrupted: result.interrupted
-        },
-        shellCommand: null,
-        unregisterCleanup: undefined,
-        endTime: Date.now()
-      };
-    });
+  const run = {
+    command,
+    description,
+    toolUseId,
+    agentId,
+    kind
+  };
+  tellWhenEnded(taskId, shellCommand, run, cancelStallWatchdog, setAppState, async (result, wasKilled) => {
     // The last lines go out before the exit notice; a stopped task gets none.
     await stream?.stop({
       flush: !wasKilled
     });
     // What the command left running when it ended becomes a task of its own
     // (`CLAUDIN_ADOPT_LEFTOVERS`, leftovers.ts), named in the notification.
-    const leftoverNote = !wasKilled && result.leftovers ? adoptLeftoversNote(result.leftovers, {
-      command,
-      description,
-      toolUseId,
-      agentId
-    }, setAppState) : undefined;
-    enqueueShellNotification(taskId, description, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, toolUseId, kind, agentId, leftoverNote);
-    void evictTaskOutput(taskId);
+    return !wasKilled && result.leftovers ? adoptLeftoversNote(result.leftovers, run, setAppState) : undefined;
   });
   return {
     taskId,
@@ -467,45 +528,13 @@ function backgroundTask(taskId: string, getAppState: () => AppState, setAppState
   const cancelStallWatchdog = startStallWatchdog(taskId, description, kind, toolUseId, agentId, {
     shellPid: shellCommand.pid
   });
-
-  // Set up result handler
-  void shellCommand.result.then(async result => {
-    cancelStallWatchdog();
-    await flushAndCleanup(shellCommand);
-    const code = exitCodeOf(command, result);
-    let wasKilled = false;
-    let cleanupFn: (() => void) | undefined;
-    updateTaskState<LocalShellTaskState>(taskId, setAppState, t => {
-      if (t.status === 'killed') {
-        wasKilled = true;
-        return t;
-      }
-
-      // Capture cleanup function to call outside of updater
-      cleanupFn = t.unregisterCleanup;
-      return {
-        ...t,
-        status: code === 0 ? 'completed' : 'failed',
-        result: {
-          code,
-          interrupted: result.interrupted
-        },
-        shellCommand: null,
-        unregisterCleanup: undefined,
-        endTime: Date.now()
-      };
-    });
-
-    // Call cleanup outside of the state updater (avoid side effects in updater)
-    cleanupFn?.();
-    if (wasKilled) {
-      enqueueShellNotification(taskId, description, 'killed', code, setAppState, toolUseId, kind, agentId);
-    } else {
-      const finalStatus = code === 0 ? 'completed' : 'failed';
-      enqueueShellNotification(taskId, description, finalStatus, code, setAppState, toolUseId, kind, agentId);
-    }
-    void evictTaskOutput(taskId);
-  });
+  tellWhenEnded(taskId, shellCommand, {
+    command,
+    description,
+    toolUseId,
+    agentId,
+    kind
+  }, cancelStallWatchdog, setAppState);
   return true;
 }
 
@@ -586,37 +615,12 @@ export function backgroundExistingForegroundTask(taskId: string, shellCommand: S
   const cancelStallWatchdog = startStallWatchdog(taskId, description, undefined, toolUseId, agentId, {
     shellPid: shellCommand.pid
   });
-
-  // Set up result handler (mirrors backgroundTask's handler)
-  void shellCommand.result.then(async result => {
-    cancelStallWatchdog();
-    await flushAndCleanup(shellCommand);
-    const code = exitCodeOf(command, result);
-    let wasKilled = false;
-    let cleanupFn: (() => void) | undefined;
-    updateTaskState<LocalShellTaskState>(taskId, setAppState, t => {
-      if (t.status === 'killed') {
-        wasKilled = true;
-        return t;
-      }
-      cleanupFn = t.unregisterCleanup;
-      return {
-        ...t,
-        status: code === 0 ? 'completed' : 'failed',
-        result: {
-          code,
-          interrupted: result.interrupted
-        },
-        shellCommand: null,
-        unregisterCleanup: undefined,
-        endTime: Date.now()
-      };
-    });
-    cleanupFn?.();
-    const finalStatus = wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed';
-    enqueueShellNotification(taskId, description, finalStatus, code, setAppState, toolUseId, undefined, agentId);
-    void evictTaskOutput(taskId);
-  });
+  tellWhenEnded(taskId, shellCommand, {
+    command,
+    description,
+    toolUseId,
+    agentId
+  }, cancelStallWatchdog, setAppState);
   return true;
 }
 
