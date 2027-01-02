@@ -113,7 +113,7 @@ function givenAbove(block: Block, whole: Record<string, string>): string | undef
  * that changed or appeared, and names the ones that went away. A file whose
  * text the whole announcement gave, under this path or another, is one line
  * that says so (`givenAbove`): a move to a worktree sent AGENTS.md and the
- * rules again each time, $13 over 2026-12-18..01-01. The whole
+ * rules again each time, $5 over 2026-12-18..01-01. The whole
  * family went out on every change before: 225,892 chars over 9 mid-session
  * updates whose line diff was +5,115 / −6,913 (12-13..18 census). The first
  * announcement, one after a compaction that left no whole delta in the
@@ -185,7 +185,7 @@ export function getClaudeMdDelta(
       const from = givenAbove(block, wholeBlockHashes)
       if (from === undefined) return block.text
       named.add(from)
-      return `Contents of ${block.path}: the same text as given above${from === block.path ? '' : ` for ${from}`}.`
+      return `Contents of ${block.path}: the same text as first given above${from === block.path ? '' : ` for ${from}`}.`
     })
   const removedPaths = Object.keys(previous).filter(path => !(path in current) && !named.has(path))
   return {

@@ -178,21 +178,30 @@ describe('getClaudeMdDelta — one file at a time', () => {
     return { path, text: b.text.replace(b.path, path) }
   }
 
-  // Every file of a worktree has another path, so a move there sent the same text again: $13 in two weeks.
+  // Every file of a worktree has another path, so a move there sent the same text again: $5 in two weeks.
   test('a file that only moved is a line that says where its text stands, there and back', () => {
     const first = deltaFor(FAMILY, [])!
     const moved = FAMILY.map(inWorktree)
     const there = deltaFor(moved, [asMsg(first)])!
     expect(there.addedContent.split('\n\n')).toEqual(
-      moved.map((b, i) => `Contents of ${b.path}: the same text as given above for ${FAMILY[i]!.path}.`),
+      moved.map((b, i) => `Contents of ${b.path}: the same text as first given above for ${FAMILY[i]!.path}.`),
     )
     // The line names the old path, so it is not reported as gone as well.
     expect(there.removedPaths).toBeUndefined()
     expect(Object.keys(there.blockHashes!)).toEqual(moved.map(b => b.path))
 
     const back = deltaFor(FAMILY, [asMsg(first), asMsg(there)])!
-    expect(back.addedContent.split('\n\n')).toEqual(FAMILY.map(b => `Contents of ${b.path}: the same text as given above.`))
+    expect(back.addedContent.split('\n\n')).toEqual(FAMILY.map(b => `Contents of ${b.path}: the same text as first given above.`))
     expect(back.removedPaths).toEqual(moved.map(b => b.path))
+  })
+
+  // Two texts of the file stand above by then, so the line has to say which.
+  test('a file put back to what it was points at the first text', () => {
+    const first = deltaFor(FAMILY, [])!
+    const second = deltaFor(swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2'), [asMsg(first)])!
+    expect(deltaFor(FAMILY, [asMsg(first), asMsg(second)])!.addedContent).toBe(
+      'Contents of /repo/.claudin/rules/git.md: the same text as first given above.',
+    )
   })
 
   // A later announcement rides on a tool_result, and a clip may have taken it since.
@@ -203,7 +212,7 @@ describe('getClaudeMdDelta — one file at a time', () => {
     const moved = edited.map(inWorktree)
     const delta = deltaFor(moved, [asMsg(first), asMsg(second)])!
     expect(delta.addedContent).toContain(moved[1]!.text)
-    expect(delta.addedContent).toContain('Contents of /repo/wt/AGENTS.md: the same text as given above for /repo/AGENTS.md.')
+    expect(delta.addedContent).toContain('Contents of /repo/wt/AGENTS.md: the same text as first given above for /repo/AGENTS.md.')
     expect(delta.addedContent).not.toContain('AGENTS-MARK')
   })
 

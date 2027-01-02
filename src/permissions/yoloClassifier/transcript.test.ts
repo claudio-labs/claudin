@@ -432,7 +432,7 @@ describe('serializeTranscriptForClassifier, CLAUDE.md', () => {
     expect(now.claudeMd).toBe(then.claudeMd)
     expect(now.blocks.slice(0, then.blocks.length)).toEqual(then.blocks)
     const told = now.blocks[then.blocks.length]!
-    expect(told).toContain('/r/wt/AGENTS.md: the same text as given above for /r/AGENTS.md')
+    expect(told).toContain('/r/wt/AGENTS.md: the same text as first given above for /r/AGENTS.md')
     expect(told).not.toContain('RULE-ONE')
   })
 
