@@ -51,9 +51,10 @@ paths:
   its result is among the 10 newest user messages (`KEEP_RECENT_INPUT_RESULTS`,
   `clipFrontier.ts`). With the result window of 2, a clip stubbed patches 30 s
   old and the model's next Patch sent the placeholder as its patchText. No
-  window ends inside what follows the newest response: each result of a batch
-  of parallel calls is a user message of its own, and by the count alone a clip
-  took results no request had carried yet.
+  window ends inside what follows the newest response of the model
+  (`isAnswerOfModel`: an API error is none): each result of a batch of parallel
+  calls is a user message of its own, and by the count alone a clip took
+  results no request had carried yet.
 - **What rides inside a tool_result goes with it.** Text the app sends behind
   a result is joined to the end of its string (`mergeUserContentBlocks`), and
   a clip keeps the head of a long result and nothing of a short one. What the

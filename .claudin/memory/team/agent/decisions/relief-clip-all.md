@@ -58,6 +58,7 @@ after a clip left the model copying a `[clipped: …]` placeholder into a new
 Patch (#312).
 The simulator puts the cost at under 1.3% of net savings.
 
-**Amended 2027-01-02 (#459):** both windows also hold all that follows the newest response. Counting a whole batch of parallel
-calls as one turn was tried first and taken back in review: two large batches in a row left relief nothing to take, and the
-session compacted where `main` clips.
+**Amended 2027-01-02 (#459):** both windows also hold all that follows the newest response of the model (`isAnswerOfModel`: an
+API error and the line a resume appends are the client's). Counting a whole batch of parallel calls as one turn was tried first
+and taken back in review: two large batches in a row left relief nothing to take, and the session compacted where the old code
+clips.
