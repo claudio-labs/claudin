@@ -1,5 +1,6 @@
 import { feature } from 'bun:bundle'
 import type Anthropic from '@anthropic-ai/sdk'
+import { getCachedClaudeMdContent } from 'src/platform/bootstrap/state.js'
 import { getCacheControl } from 'src/providers/shims/claude.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
 import { getAutoModeConfig } from 'src/platform/settings/settings.js'
@@ -177,11 +178,19 @@ export function buildDefaultExternalSystemPrompt(): string {
  * CLAUDE.md is disabled or empty. The content is wrapped in a delimiter that
  * tells the classifier this is user-provided configuration — actions
  * described here reflect user intent. cache_control is set because the
- * content stays what it was when the conversation opened, making the system +
- * CLAUDE.md prefix a stable cache prefix across classifier calls: what changes
- * in it later is read in the transcript (`claudeMdRecord`, transcript.ts).
+ * content is static per-session, making the system + CLAUDE.md prefix a
+ * stable cache prefix across classifier calls.
+ *
+ * Reads from bootstrap/state.ts cache (populated by context.ts) instead of
+ * importing claudemd.ts directly — claudemd → permissions/filePermissions →
+ * permissions → yoloClassifier is a cycle. context.ts already gates on
+ * CLAUDIN_DISABLE_CLAUDE_MDS and normalizes '' to null before caching.
+ * If the cache is unpopulated (tests, or an entrypoint that never calls
+ * getUserContext), the classifier proceeds without CLAUDE.md — same as
+ * pre-PR behavior.
  */
-export function buildClaudeMdMessage(claudeMd: string | null): Anthropic.MessageParam | null {
+export function buildClaudeMdMessage(): Anthropic.MessageParam | null {
+  const claudeMd = getCachedClaudeMdContent()
   if (claudeMd === null) return null
   return {
     role: 'user',

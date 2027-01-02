@@ -360,7 +360,6 @@ export function emitTaskProgress(
 }
 
 export async function classifyHandoffIfNeeded({
-  startMessages,
   agentMessages,
   tools,
   toolPermissionContext,
@@ -368,13 +367,6 @@ export async function classifyHandoffIfNeeded({
   subagentType,
   totalToolUseCount,
 }: {
-  /**
-   * What the agent started from: its prompt, behind its parent's conversation
-   * for a fork. Its own calls were judged with these in front, so the hand-back
-   * reads back what they cached; without them it wrote all of it again, $19 for
-   * 202 hand-backs over 2026-12-18..01-01.
-   */
-  startMessages: readonly MessageType[]
   agentMessages: MessageType[]
   tools: Tools
   toolPermissionContext: AppState['toolPermissionContext']
@@ -389,7 +381,7 @@ export async function classifyHandoffIfNeeded({
     if (!agentTranscript) return null
 
     const classifierResult = await classifyYoloAction(
-      [...startMessages, ...agentMessages],
+      agentMessages,
       {
         role: 'user',
         content: [
@@ -487,24 +479,22 @@ export async function runAsyncAgentLifecycle({
 }): Promise<void> {
   let stopSummarization: (() => void) | undefined
   const agentMessages: MessageType[] = []
-  let startMessages: readonly MessageType[] = []
   try {
     const tracker = createProgressTracker()
     const resolveActivity = createActivityDescriptionResolver(
       toolUseContext.options.tools,
     )
-    const onCacheSafeParams = (params: CacheSafeParams) => {
-      // A copy: runAgent empties its own list when the agent ends.
-      startMessages = [...params.forkContextMessages]
-      if (!enableSummarization) return
-      const { stop } = startAgentSummarization(
-        taskId,
-        asAgentId(taskId),
-        params,
-        rootSetAppState,
-      )
-      stopSummarization = stop
-    }
+    const onCacheSafeParams = enableSummarization
+      ? (params: CacheSafeParams) => {
+          const { stop } = startAgentSummarization(
+            taskId,
+            asAgentId(taskId),
+            params,
+            rootSetAppState,
+          )
+          stopSummarization = stop
+        }
+      : undefined
     for await (const message of makeStream(onCacheSafeParams)) {
       if (message.type !== 'progress') agentMessages.push(message)
       // Append immediately when UI holds the task (retain). Bootstrap reads
@@ -560,7 +550,6 @@ export async function runAsyncAgentLifecycle({
 
     if (feature('TRANSCRIPT_CLASSIFIER')) {
       const handoffWarning = await classifyHandoffIfNeeded({
-        startMessages,
         agentMessages,
         tools: toolUseContext.options.tools,
         toolPermissionContext:

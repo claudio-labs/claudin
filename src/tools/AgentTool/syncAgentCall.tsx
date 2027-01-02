@@ -184,9 +184,6 @@ export function runSyncAgentCall({
     // subagent's prompt cache). Set on the first onCacheSafeParams call.
     let resultSummaryCacheSafeParams: CacheSafeParams | undefined;
     const wantsProgressSummary = Boolean(summaryTaskId && getSdkAgentProgressSummariesEnabled());
-    // What the agent started from, for the check of its work at the end. A
-    // copy: runAgent empties its own list when the agent ends.
-    let startMessages: readonly MessageType[] = [];
 
     // Get async iterator for the agent
     const agentIterator = runAgent({
@@ -195,8 +192,7 @@ export function runSyncAgentCall({
         ...runAgentParams.override,
         agentId: syncAgentId
       },
-      onCacheSafeParams: (params: CacheSafeParams) => {
-        startMessages = [...params.forkContextMessages];
+      onCacheSafeParams: wantsProgressSummary || wantsResultSummary ? (params: CacheSafeParams) => {
         if (wantsResultSummary && !resultSummaryCacheSafeParams) {
           resultSummaryCacheSafeParams = params;
         }
@@ -206,7 +202,7 @@ export function runSyncAgentCall({
           } = startAgentSummarization(summaryTaskId, syncAgentId, params, rootSetAppState);
           stopForegroundSummarization = stop;
         }
-      }
+      } : undefined
     })[Symbol.asyncIterator]();
 
     // Track if an error occurred during iteration
@@ -312,7 +308,6 @@ export function runSyncAgentCall({
                 if (feature('TRANSCRIPT_CLASSIFIER')) {
                   const backgroundedAppState = toolUseContext.getAppState();
                   const handoffWarning = await classifyHandoffIfNeeded({
-                    startMessages,
                     agentMessages,
                     tools: toolUseContext.options.tools,
                     toolPermissionContext: backgroundedAppState.toolPermissionContext,
@@ -592,7 +587,6 @@ export function runSyncAgentCall({
     if (feature('TRANSCRIPT_CLASSIFIER')) {
       const currentAppState = toolUseContext.getAppState();
       const handoffWarning = await classifyHandoffIfNeeded({
-        startMessages,
         agentMessages,
         tools: toolUseContext.options.tools,
         toolPermissionContext: currentAppState.toolPermissionContext,
