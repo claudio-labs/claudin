@@ -382,7 +382,7 @@ describe('serializeTranscriptForClassifier, earlier calls of the response being 
 })
 
 // CLAUDE.md stands in front of the transcript, so each change of it wrote the whole transcript again: $37 in two weeks,
-// mostly for a line added to a memory index. The history holds every change already, where it came (`claude_md_delta`).
+// nearly always for a move to a worktree. The history holds every change already, where it came (`claude_md_delta`).
 describe('serializeTranscriptForClassifier, CLAUDE.md', () => {
   type File = { path: string; text: string }
   const file = (path: string, body: string): File => ({ path, text: `Contents of ${path}:\n\n${body}` })
@@ -423,13 +423,26 @@ describe('serializeTranscriptForClassifier, CLAUDE.md', () => {
     expect(blocks[1]).toContain('/r/MEMORY.md')
   })
 
-  test('a change outlives the cut that drops what stood around it', () => {
+  test('a move to a worktree leaves the rules in front and says where they stand now', () => {
+    const moved = file('/r/wt/AGENTS.md', 'RULE-ONE')
+    const before = [announce([], RULES, INDEX), user('go'), bash('one')]
+    const then = read(before, join(RULES, INDEX))
+    const now = read([...before, announce(before, moved, INDEX), bash('two')], join(moved, INDEX))
+
+    expect(now.claudeMd).toBe(then.claudeMd)
+    expect(now.blocks.slice(0, then.blocks.length)).toEqual(then.blocks)
+    const told = now.blocks[then.blocks.length]!
+    expect(told).toContain('/r/wt/AGENTS.md: the same text as given above for /r/AGENTS.md')
+    expect(told).not.toContain('RULE-ONE')
+  })
+
+  test('control: a change the cut dropped is read in front, in the text in force', () => {
     const early = [announce([], RULES, INDEX), user('go'), entry(0)]
     const messages = [...early, announce(early, RULES, INDEX_V2), ...history(30)]
     const { claudeMd, blocks } = read(messages, join(RULES, INDEX_V2))
-    expect(claudeMd).toBe(join(RULES, INDEX))
-    expect(blocks.filter(b => b.includes('INDEX-V2'))).toEqual([blocks[0]!])
-    expect(firstKeptIndex(blocks.slice(1))).toBeGreaterThan(0)
+    expect(claudeMd).toBe(join(RULES, INDEX_V2))
+    expect(blocks.filter(b => b.includes('INDEX-V2'))).toEqual([])
+    expect(firstKeptIndex(blocks)).toBeGreaterThan(0)
   })
 
   test('control: a thread that was told another text has the one in force in front, and no change beside it', () => {

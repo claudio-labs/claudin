@@ -33,6 +33,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { Tool, Tools, ToolUseContext } from 'src/tools/Tool.js'
 import type { Message, MessageOrigin } from 'src/shared/types/message.js'
 import { isAgentAuthored } from 'src/agent/messages/interAgentMessages.js'
+import { claudeMdHash } from 'src/memory/instructions/claudeMdDelta.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { errorMessage } from 'src/shared/errors.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
@@ -156,6 +157,8 @@ type TranscriptBlock =
    * what the agent sent.
    */
   | { type: 'tool_use'; name: string; input: unknown; hookRewrite?: HookRewrite }
+  /** What changed in CLAUDE.md, where the conversation was told (`claudeMdRecord`). */
+  | { type: 'claude_md'; text: string }
 
 type HookRewrite = NonNullable<ToolUseContext['hookInputRewrite']>
 
@@ -230,6 +233,49 @@ function messageToTranscriptEntry(msg: Message): TranscriptEntry | null {
   return null
 }
 
+const NO_CHANGES: ReadonlySet<Message> = new Set()
+
+/**
+ * The CLAUDE.md text that goes in front of the transcript, and the messages
+ * that tell what changed in it since.
+ *
+ * The history holds the whole text once, then each change where it came
+ * (`claude_md_delta`). While that record ends at the text in force, the first
+ * one stays in front and the changes are entries of the transcript, so a
+ * change is appended to the cached prompt. A new text in front wrote all that
+ * stood behind it again: $37 over 2026-12-18..01-01, where 68 of 69 changes
+ * were a move to or from a worktree, which has every file under another path.
+ * A record of another text — a sub-agent's leaves the memory indexes out — has
+ * the text in force in front, and tells no change.
+ */
+function claudeMdRecord(
+  messages: readonly Message[],
+  inForce: string | null,
+): { front: string | null; changes: ReadonlySet<Message> } {
+  let front = ''
+  let changes = new Set<Message>()
+  let toldHash: string | null = null
+  for (const msg of messages) {
+    if (msg.type !== 'attachment' || msg.attachment.type !== 'claude_md_delta') continue
+    toldHash = msg.attachment.contentHash
+    if (msg.attachment.partial) {
+      changes.add(msg)
+    } else {
+      front = msg.attachment.addedContent
+      changes = new Set()
+    }
+  }
+  return inForce !== null && front !== '' && toldHash === claudeMdHash(inForce)
+    ? { front, changes }
+    : { front: inForce, changes: NO_CHANGES }
+}
+
+function claudeMdEntry(msg: Message): TranscriptEntry | null {
+  if (msg.type !== 'attachment' || msg.attachment.type !== 'claude_md_delta') return null
+  const { addedContent, removedPaths = [] } = msg.attachment
+  const gone = removedPaths.length > 0 ? `No longer part of it: ${removedPaths.join(', ')}` : ''
+  return { role: 'user', content: [{ type: 'claude_md', text: [addedContent, gone].filter(Boolean).join('\n\n') }] }
+}
 
 type ToolLookup = ReadonlyMap<string, Tool>
 
@@ -339,6 +385,10 @@ function toCompactBlock(
     }
     return `User: ${truncateClassifierValue(block.text)}\n`
   }
+  if (block.type === 'claude_md') {
+    // One line too, for the same reason, and whole: in front it was not cut.
+    return `CLAUDE.md configuration changed here (the user's intent, as the one above; a file below replaces its earlier text): ${jsonStringify(block.text)}\n`
+  }
   return ''
 }
 
@@ -346,7 +396,7 @@ export function toCompact(entry: TranscriptEntry, lookup: ToolLookup): string {
   return entry.content.map(b => toCompactBlock(b, entry.role, lookup)).join('')
 }
 
-type SerializedBlock = { role: TranscriptEntry['role']; text: string }
+type SerializedBlock = { role: TranscriptEntry['role']; type: TranscriptBlock['type']; text: string }
 
 /** An entry's blocks as the classifier reads them; null when none survives. */
 function serializeEntry(
@@ -358,7 +408,7 @@ function serializeEntry(
   for (const block of entry.content) {
     const serialized = toCompactBlock(block, entry.role, lookup)
     if (serialized === '') continue
-    blocks.push({ role: entry.role, text: serialized })
+    blocks.push({ role: entry.role, type: block.type, text: serialized })
     chars += serialized.length
   }
   return blocks.length > 0 ? { blocks, chars } : null
@@ -472,6 +522,7 @@ export function earlierCallsOfResponse(
 /**
  * `earlierCalls` follow the history as its newest entries — the calls of the
  * response being classified (`earlierCallsOfResponse`) — and are cut with it.
+ * `claudeMd` is the text in force; the one to put in front comes back.
  */
 export function serializeTranscriptForClassifier(
   messages: Message[],
@@ -491,13 +542,24 @@ export function serializeTranscriptForClassifier(
   truncated: boolean
 } {
   const lookup = buildToolLookup(tools)
-  const entries = [
-    ...messages.map(messageToTranscriptEntry).filter(entry => entry !== null),
-    ...earlierCalls,
-  ]
-  const { kept: keptEntries, truncated } =
-    (isStableCutEnabled() ? stableCutEntries(entries, lookup, maxChars) : null) ??
-    newestEntriesWithin(entries, lookup, maxChars)
+  const cut = (changes: ReadonlySet<Message>): KeptEntries => {
+    const entries = [
+      ...messages
+        .map(msg => (changes.has(msg) ? claudeMdEntry(msg) : messageToTranscriptEntry(msg)))
+        .filter(entry => entry !== null),
+      ...earlierCalls,
+    ]
+    return (
+      (isStableCutEnabled() ? stableCutEntries(entries, lookup, maxChars) : null) ??
+      newestEntriesWithin(entries, lookup, maxChars)
+    )
+  }
+  const record = claudeMdRecord(messages, claudeMd)
+  const told = cut(record.changes)
+  // A change the cut dropped is in no entry and newer than what is in front,
+  // so the text in force goes there, as for a record of another text.
+  const tellsAll = told.kept.flat().filter(block => block.type === 'claude_md').length === record.changes.size
+  const { kept: keptEntries, truncated } = tellsAll ? told : cut(NO_CHANGES)
 
   const userContentBlocks: Anthropic.TextBlockParam[] = []
   let userPromptsLength = 0
@@ -515,7 +577,7 @@ export function serializeTranscriptForClassifier(
   }
 
   return {
-    claudeMd,
+    claudeMd: tellsAll ? record.front : claudeMd,
     userContentBlocks,
     promptLengths: {
       toolCalls: toolCallsLength,

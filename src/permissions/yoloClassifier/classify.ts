@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import type { BetaToolUnion } from '@anthropic-ai/sdk/resources/beta/messages.js'
 import { z } from 'zod/v4'
-import { setLastClassifierRequests } from 'src/platform/bootstrap/state.js'
+import { getCachedClaudeMdContent, setLastClassifierRequests } from 'src/platform/bootstrap/state.js'
 import { getCacheControl } from 'src/providers/shims/claude.js'
 import { getDefaultMaxRetries } from 'src/providers/transport/withRetry.js'
 import type { ToolPermissionContext, Tools } from 'src/tools/Tool.js'
@@ -527,13 +527,20 @@ async function classifyYoloActionUnbounded(
     actionCompact.length,
     getClassifierWindowTokens(getClassifierModel()),
   )
+  // The text in force comes from the bootstrap/state.ts cache (context.ts and
+  // injections.ts fill it) instead of claudemd.ts — claudemd →
+  // permissions/filePermissions → permissions → yoloClassifier is a cycle.
+  // They gate on CLAUDIN_DISABLE_CLAUDE_MDS and turn '' into null. Unfilled
+  // (tests, an entrypoint that never calls getUserContext), the classifier
+  // proceeds without CLAUDE.md.
   const serializedTranscript = serializeTranscriptForClassifier(
     messages,
     tools,
     transcriptBudget,
     earlierCalls,
+    getCachedClaudeMdContent(),
   )
-  const claudeMdMessage = buildClaudeMdMessage()
+  const claudeMdMessage = buildClaudeMdMessage(serializedTranscript.claudeMd)
   const prefixMessages: Anthropic.MessageParam[] = claudeMdMessage
     ? [claudeMdMessage]
     : []

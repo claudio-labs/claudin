@@ -85,6 +85,9 @@ type Block = Pick<ClaudeMdBlock, 'path' | 'text'>
 // detection). toString(36) gives a compact short string.
 const hashOf = (text: string): string => djb2Hash(text).toString(36)
 
+/** The `contentHash` an announcement of `content` carries; '' for none. */
+export const claudeMdHash = (content: string): string => (content.length === 0 ? '' : hashOf(content))
+
 /**
  * The path under which the last whole announcement gave the text `block` has
  * now, its own or another one: a worktree has every file of the checkout under
@@ -145,7 +148,7 @@ export function getClaudeMdDelta(
   }
 
   const normalized = currentContent ?? ''
-  const currentHash = normalized.length === 0 ? '' : hashOf(normalized)
+  const currentHash = claudeMdHash(normalized)
 
   // True no-op: nothing to announce, nothing was ever announced.
   if (lastAnnouncedHash === null && currentHash === '') return null
