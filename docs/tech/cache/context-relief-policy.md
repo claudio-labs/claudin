@@ -132,12 +132,13 @@ One decision, one source of truth, no message ever dropped from the API view:
   the model sent a new Patch whose patchText was the `[clipped: …]`
   placeholder (refused by `clipStubEcho.ts`); cd29d57b did the same.
   `collectClearableCandidates` now keeps an input while its call's result
-  sits in the last `max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS)` = 10 turns
-  for both lanes that clip inputs (window relief and the idle-gap clip).
-  Results keep their window of 2. A turn is a user message or, since
-  2027-01-01, all the results of one batch of parallel calls: counted result
-  by result, a clip right after a batch of five took three that no request had
-  carried yet (6 of the 109 clips of 2026-12-18..01-01 took one).
+  sits in the last `max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS)` = 10 user
+  messages — 10 tool results, so fewer round trips when calls run in
+  parallel — for both lanes that clip inputs (window relief and the idle-gap
+  clip). Results keep their window of 2. Since 2027-01-02 both windows also
+  hold all that follows the newest response: counted result by result, a clip
+  right after a batch of five took three that no request had carried yet (6 of
+  the 109 clips of 2026-12-18..01-01 took one).
   - It costs no cache: the rewrite starts at the oldest clipped block either
     way. `relief-ceiling-sim.ts --since=2026-10-12 --main --clip-all
     --min-event=band --starved-compact --input-keep=2|10` moves net savings

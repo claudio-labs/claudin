@@ -220,44 +220,38 @@ export function findClipFrontier(
 }
 
 /**
- * Walk backwards to find where the (keepTurns)th-from-last turn starts. A turn
- * is a user message, or all the results of one batch of parallel calls: each
- * result is a user message of its own, and counted one by one they left most
- * of the newest batch outside the window, clipped before any request had
- * carried it. Returns -1 when fewer turns exist. Shared by the age prune and
- * the relief candidate walk so both protect the same window.
+ * Walk backwards to find the index of the (keepTurns)th-from-last user
+ * message, or of what follows the newest response when that starts earlier.
+ * "Turn boundary" = role: 'user', and every result of a batch of parallel
+ * calls is one: by the count alone a clip right after the batch took results
+ * no request had carried yet. Returns -1 when fewer turns exist. Shared by
+ * the age prune and the relief candidate walk so both protect the same window.
  */
 function findTurnCutoffIndex(
   messages: readonly AnyMessage[],
   keepTurns: number,
 ): number {
   let turnsFound = 0
-  let turnStart = -1
-  let inBatch = false
+  let cutoff = -1
+  let afterResponse = -1
   for (let i = messages.length - 1; i >= 0; i--) {
     const inner = getInner(messages[i]!)
     const role = inner.role ?? (messages[i] as AnyMessage).role
-    if (role === 'assistant') inBatch = false
-    if (role !== 'user') continue
-    const isResult = holdsToolResult(inner.content)
-    if (!isResult || !inBatch) {
-      if (turnsFound >= keepTurns) return turnStart
+    if (role === 'assistant' && afterResponse === -1) afterResponse = i + 1
+    if (role === 'user' && cutoff === -1) {
       turnsFound++
+      if (turnsFound >= keepTurns) cutoff = i
     }
-    inBatch = isResult
-    turnStart = i
+    if (cutoff !== -1 && afterResponse !== -1) return Math.min(cutoff, afterResponse)
   }
-  return turnsFound >= keepTurns ? turnStart : -1
-}
-
-function holdsToolResult(content: unknown): boolean {
-  return Array.isArray(content) && (content as AnyContentBlock[]).some(block => block?.type === 'tool_result')
+  return cutoff
 }
 
 /**
- * A call's INPUT stays whole while its result is in this many newest turns
- * (`findTurnCutoffIndex`), whatever window the caller keeps results in: 10
- * round trips, however many calls each one made. With the result window alone
+ * A call's INPUT stays whole while its result is among this many newest user
+ * messages, whatever window the caller keeps results in. Every tool_result is
+ * a user message of its own, so this counts results: 10 sequential calls, or
+ * fewer round trips when calls run in parallel. With the result window alone
  * (2), a call's input went one message before its result: a relief clip on
  * 2026-10-16 stubbed the patchText of calls 30 s to 2.5 min old, and the
  * model's next Patch carried the placeholder it had been looking at as its
@@ -288,7 +282,7 @@ function toolResultIdsFrom(messages: readonly AnyMessage[], fromIdx: number): Se
  * it triggers. This runs every turn, keeping only the last `keepTurns` turns'
  * tool results in full.
  *
- * A turn is what `findTurnCutoffIndex` counts. Image-bearing blocks are skipped
+ * "Turn boundary" = a `role: 'user'` message. Image-bearing blocks are skipped
  * to preserve vision context. Identity-preserving when nothing changes.
  */
 export function pruneOldToolResults<T extends AnyMessage>(
@@ -391,7 +385,7 @@ function clearableInputTokens(
  * with the two savings summed, so one clip event covers both; ids whose
  * inputs were already clipped contribute only their result side.
  * A call's input is protected while its result sits in the last
- * `max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS)` turns.
+ * `max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS)` user messages.
  */
 export function collectClearableCandidates(
   messages: readonly AnyMessage[],

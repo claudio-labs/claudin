@@ -1003,13 +1003,14 @@ export function normalizeMessagesForAPI(
 /**
  * Only what the app wrote goes inside the tool_result before it, and with it
  * when a clip takes that. What the user typed meanwhile stays `beside` it,
- * theirs, as a prompt after an interrupted call is, and so does an attachment
- * that `outlivesClip`.
+ * theirs, as a prompt after an interrupted call is — in the view of a running
+ * sub-agent too, where it is delivered as `isMeta` — and so does an
+ * attachment that `outlivesClip`.
  */
 export function mergeUserMessagesAndToolResults(
   a: UserMessage,
   b: UserMessage,
-  beside = !b.isMeta,
+  beside = !b.isMeta || b.origin?.kind === 'human',
 ): UserMessage {
   const lastContent = normalizeUserTextContent(a.message.content)
   const currentContent = normalizeUserTextContent(b.message.content)

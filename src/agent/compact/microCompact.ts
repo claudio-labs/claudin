@@ -272,11 +272,11 @@ function ownsItsPrefix(querySource: QuerySource): boolean {
   )
 }
 
-// The relief candidate walk protects the last N turns: a user message, or the
-// results of one batch of calls. In a tool loop 2 keeps the newest batch,
-// which no request has carried yet, and the one before it — the tail the
-// cache_control marker typically sits on, so the clip never invalidates the
-// marker placement.
+// The relief candidate walk protects the last N user-role messages (turn
+// boundaries). In a tool loop each tool_result is its own user-role message,
+// so 2 keeps the most recent two results untouched, or the newest batch whole
+// (findTurnCutoffIndex) — the tail the cache_control marker typically sits on,
+// so the clip never invalidates the marker placement.
 const RELIEF_KEEP_RECENT_TURNS = 2
 
 // One `relief starved` entry per microcompact pass on the `[Cache:]` line;

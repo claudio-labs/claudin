@@ -180,17 +180,24 @@ describe('a message typed while the agent works', () => {
   })
 
   // A clip keeps the head of a long result and nothing of a short one.
-  test.each([1_200, 3_600])('outlives a clip of the result before it, of %d characters', chars => {
-    const sent = request(chars, { commandMode: 'prompt' })
+  // The last one is typed into the view of a running sub-agent (getAgentPendingMessageAttachments).
+  test.each([
+    [1_200, { commandMode: 'prompt' }],
+    [3_600, { commandMode: 'prompt' }],
+    [1_200, { isMeta: true, origin: { kind: 'human' } }],
+  ])('outlives a clip of the result before it, of %d characters', (chars, queued) => {
+    const sent = request(chars, queued)
     addClippedIds(['t1'])
     const clipped = JSON.stringify(applyStableStubs(sent as never))
     expect(clipped).toContain('[clipped: ')
     expect(clipped).toContain(TYPED)
   })
 
-  test('control: a note of the app still goes inside the result', () => {
-    const sent = request(1_200, { commandMode: 'task-notification', origin: { kind: 'task-notification' } })
-    const content = sent[2]!.message.content as Array<{ type: string; content?: string }>
+  test.each([
+    { commandMode: 'task-notification', origin: { kind: 'task-notification' } },
+    { isMeta: true, origin: { kind: 'agent', name: 'main' } },
+  ])('control: what the app or another agent wrote still goes inside the result', queued => {
+    const content = request(1_200, queued)[2]!.message.content as Array<{ type: string; content?: string }>
     expect(content.map(block => block.type)).toEqual(['tool_result'])
     expect(content[0]!.content).toContain(TYPED)
   })
