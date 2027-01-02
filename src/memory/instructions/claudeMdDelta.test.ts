@@ -191,8 +191,20 @@ describe('getClaudeMdDelta — one file at a time', () => {
     expect(Object.keys(there.blockHashes!)).toEqual(moved.map(b => b.path))
 
     const back = deltaFor(FAMILY, [asMsg(first), asMsg(there)])!
-    expect(back.addedContent).not.toContain('rule. rule.')
-    expect(back.addedContent).toContain('/repo/wt/AGENTS.md')
+    expect(back.addedContent.split('\n\n')).toEqual(FAMILY.map(b => `Contents of ${b.path}: the same text as given above.`))
+    expect(back.removedPaths).toEqual(moved.map(b => b.path))
+  })
+
+  // A later announcement rides on a tool_result, and a clip may have taken it since.
+  test('a text that only a later announcement gave goes whole when its file moves', () => {
+    const first = deltaFor(FAMILY, [])!
+    const edited = swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2')
+    const second = deltaFor(edited, [asMsg(first)])!
+    const moved = edited.map(inWorktree)
+    const delta = deltaFor(moved, [asMsg(first), asMsg(second)])!
+    expect(delta.addedContent).toContain(moved[1]!.text)
+    expect(delta.addedContent).toContain('Contents of /repo/wt/AGENTS.md: the same text as given above for /repo/AGENTS.md.')
+    expect(delta.addedContent).not.toContain('AGENTS-MARK')
   })
 
   test('control: a file that moved and changed goes whole, and the old path is named as gone', () => {

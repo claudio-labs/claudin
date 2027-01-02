@@ -86,6 +86,20 @@ type Block = Pick<ClaudeMdBlock, 'path' | 'text'>
 const hashOf = (text: string): string => djb2Hash(text).toString(36)
 
 /**
+ * The path under which the last whole announcement gave the text `block` has
+ * now, its own or another one: a worktree has every file of the checkout under
+ * another path. A block names its path once, in its heading, so its text with
+ * the announced path put back must hash to what that announcement kept.
+ *
+ * Only the whole announcement counts. It opens the conversation, where a later
+ * one rides on a tool_result and goes with it when a clip takes that (29 of 69
+ * in 2026-12-18..01-01), and "given above" would then point at nothing.
+ */
+function givenAbove(block: Block, whole: Record<string, string>): string | undefined {
+  return Object.keys(whole).find(path => whole[path] === hashOf(block.text.replace(block.path, () => path)))
+}
+
+/**
  * Diff the current CLAUDE.md content against the last announced hash in
  * the conversation. Returns `null` if the content is unchanged (or if
  * there is no CLAUDE.md at all AND nothing was previously announced —
@@ -93,7 +107,10 @@ const hashOf = (text: string): string => djb2Hash(text).toString(36)
  *
  * With `blocks` (the same content one file at a time) and a last
  * announcement that kept its per-file hashes, a change sends only the files
- * that changed or appeared, and names the ones that went away. The whole
+ * that changed or appeared, and names the ones that went away. A file whose
+ * text the whole announcement gave, under this path or another, is one line
+ * that says so (`givenAbove`): a move to a worktree sent AGENTS.md and the
+ * rules again each time, $13 over 2026-12-18..01-01. The whole
  * family went out on every change before: 225,892 chars over 9 mid-session
  * updates whose line diff was +5,115 / −6,913 (12-13..18 census). The first
  * announcement, one after a compaction that left no whole delta in the
@@ -110,6 +127,7 @@ export function getClaudeMdDelta(
 ): ClaudeMdDelta | null {
   let lastAnnouncedHash: string | null = null
   let lastBlockHashes: Record<string, string> | null = null
+  let wholeBlockHashes: Record<string, string> = {}
   // A partial delta builds on the whole one before it. A compaction that
   // summarizes that one away and keeps a later partial ('up_to') leaves the
   // unchanged files out of context, and so does a family that went empty:
@@ -120,7 +138,10 @@ export function getClaudeMdDelta(
     if (msg.attachment?.type !== 'claude_md_delta') continue
     lastAnnouncedHash = msg.attachment.contentHash ?? null
     lastBlockHashes = msg.attachment.blockHashes ?? null
-    if (msg.attachment.partial !== true) wholeInHistory = lastAnnouncedHash !== null && lastAnnouncedHash !== ''
+    if (msg.attachment.partial !== true) {
+      wholeInHistory = lastAnnouncedHash !== null && lastAnnouncedHash !== ''
+      wholeBlockHashes = lastBlockHashes ?? {}
+    }
   }
 
   const normalized = currentContent ?? ''
@@ -153,10 +174,19 @@ export function getClaudeMdDelta(
 
   const previous = lastBlockHashes
   const current = blockHashes
-  const changed = blocks.filter(block => previous[block.path] !== current[block.path])
-  const removedPaths = Object.keys(previous).filter(path => !(path in current))
+  // An old path that a line names is not reported as gone beside it.
+  const named = new Set<string>()
+  const changed = blocks
+    .filter(block => previous[block.path] !== current[block.path])
+    .map(block => {
+      const from = givenAbove(block, wholeBlockHashes)
+      if (from === undefined) return block.text
+      named.add(from)
+      return `Contents of ${block.path}: the same text as given above${from === block.path ? '' : ` for ${from}`}.`
+    })
+  const removedPaths = Object.keys(previous).filter(path => !(path in current) && !named.has(path))
   return {
-    addedContent: changed.map(block => block.text).join('\n\n'),
+    addedContent: changed.join('\n\n'),
     contentHash: currentHash,
     isInitial: false,
     blockHashes,
