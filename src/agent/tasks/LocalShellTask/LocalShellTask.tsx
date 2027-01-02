@@ -9,11 +9,12 @@ import type { AgentId } from 'src/shared/types/ids.js';
 import { registerCleanup } from 'src/shared/cleanupRegistry.js';
 import { parseWholeNumberEnvVar } from 'src/shared/envValidation.js';
 import { tailFile } from 'src/shared/fs/fsOperations.js';
+import { isENOENT } from 'src/shared/errors.js';
 import { logError } from 'src/shared/log.js';
 import { enqueuePendingNotification } from 'src/agent/messageQueueManager.js';
 import { createIdleTracker, sampleCadenceFor } from 'src/shared/proc/idleTracker.js';
 import type { ExecResult, ShellCommand } from 'src/shared/proc/ShellCommand.js';
-import { formatDuration } from 'src/shared/text/format.js';
+import { formatDuration, formatFileSize } from 'src/shared/text/format.js';
 import { evictTaskOutput, getTaskOutputPath } from 'src/agent/tasks/diskOutput.js';
 import { registerTask, updateTaskState } from 'src/agent/tasks/framework.js';
 import { escapeXml } from 'src/shared/data/xml.js';
@@ -25,12 +26,20 @@ import { adoptLeftoversNote } from 'src/agent/tasks/LocalShellTask/leftovers.js'
 import { type MonitorStreamDeps, startMonitorStream } from 'src/agent/tasks/LocalShellTask/monitorStream.js';
 import { readOutputBytes } from 'src/agent/tasks/LocalShellTask/readOutputBytes.js';
 import { hiddenPipeExit } from 'src/tools/BashTool/commandSemantics.js';
+import { filterBashTaskOutput } from 'src/tools/TaskOutputTool/filterBashTaskOutput.js';
 
 /** Prefix that identifies a LocalShellTask summary to the UI collapse transform. */
 export const BACKGROUND_BASH_SUMMARY_PREFIX = 'Background command ';
 const STALL_CHECK_INTERVAL_MS = 5_000;
 const STALL_THRESHOLD_MS = 45_000;
 const STALL_TAIL_BYTES = 1024;
+/**
+ * Up to here a run's output comes with the notice of its end: 82% of the
+ * outputs the model went for after a notice, in 12-07..01-01, were no longer.
+ */
+const NOTICE_OUTPUT_CHARS = 2_000;
+/** What is read to tell: noise leaves before the output is measured. */
+const NOTICE_READ_BYTES = 64 * 1024;
 
 /**
  * `CLAUDIN_BASH_IDLE_NOTIFY_MS` (default 180000, `0` turns it off, read when
@@ -187,12 +196,34 @@ function exitCodeOf(command: string, result: ExecResult): number {
   return hidden?.command === undefined ? result.code : hidden.code;
 }
 type BackgroundRun = Omit<LocalShellSpawnInput, 'monitorStream'>;
+
+/**
+ * What a run printed, as the notice of its end tells it: whole when short, else
+ * its size, for the file above it to be read or searched. Escaped like a
+ * monitor's lines: the notice reaches the model inside a system reminder, and
+ * nothing a program prints may close that or pass for a field of the notice.
+ */
+async function describeOutput(taskId: string, command: string, code: number): Promise<string> {
+  try {
+    const {
+      content,
+      bytesRead,
+      bytesTotal
+    } = await tailFile(getTaskOutputPath(taskId), NOTICE_READ_BYTES);
+    const output = filterBashTaskOutput(content, command, code).trimEnd();
+    if (bytesRead < bytesTotal || output.length > NOTICE_OUTPUT_CHARS) return `Output: ${formatFileSize(bytesTotal)}, in the file above.`;
+    return output === '' ? 'No output.' : `Output:\n${escapeXml(output)}`;
+  } catch (error) {
+    if (!isENOENT(error)) logError(error);
+    return '';
+  }
+}
 function enqueueShellNotification(taskId: string, {
   description,
   toolUseId,
   kind,
   agentId
-}: BackgroundRun, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, note?: string): void {
+}: BackgroundRun, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, note: string | undefined, output: string): void {
   // Atomically check and set notified flag to prevent duplicate notifications.
   // If the task was already marked as notified (e.g., by TaskStopTool), skip
   // enqueueing to avoid sending redundant messages to the model.
@@ -256,7 +287,7 @@ function enqueueShellNotification(taskId: string, {
 <${SUMMARY_TAG}>${escapeXml(summary)}</${SUMMARY_TAG}>
 </${TASK_NOTIFICATION_TAG}>`;
   enqueuePendingNotification({
-    value: message,
+    value: output ? `${message}\n${output}` : message,
     mode: 'task-notification',
     priority: feature('MONITOR_TOOL') ? 'next' : 'later',
     agentId
@@ -299,7 +330,9 @@ function tellWhenEnded(taskId: string, shellCommand: ShellCommand, run: Backgrou
     // Call cleanup outside of the state updater (avoid side effects in updater)
     cleanupFn?.();
     const note = await beforeNotice?.(result, wasKilled);
-    enqueueShellNotification(taskId, run, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, note);
+    // A monitor's lines went out while it ran, or belong in its file.
+    const output = wasKilled || run.kind === 'monitor' ? '' : await describeOutput(taskId, run.command, code);
+    enqueueShellNotification(taskId, run, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, note, output);
     void evictTaskOutput(taskId);
   });
 }
