@@ -172,4 +172,34 @@ describe('getClaudeMdDelta — one file at a time', () => {
     const delta = getClaudeMdDelta(join(FAMILY), [])!
     expect(delta).toEqual({ addedContent: join(FAMILY), contentHash: delta.contentHash, isInitial: true })
   })
+
+  const inWorktree = (b: Block): Block => {
+    const path = b.path.replace('/repo', '/repo/wt')
+    return { path, text: b.text.replace(b.path, path) }
+  }
+
+  // Every file of a worktree has another path, so a move there sent the same text again: $13 in two weeks.
+  test('a file that only moved is a line that says where its text stands, there and back', () => {
+    const first = deltaFor(FAMILY, [])!
+    const moved = FAMILY.map(inWorktree)
+    const there = deltaFor(moved, [asMsg(first)])!
+    expect(there.addedContent.split('\n\n')).toEqual(
+      moved.map((b, i) => `Contents of ${b.path}: the same text as given above for ${FAMILY[i]!.path}.`),
+    )
+    // The line names the old path, so it is not reported as gone as well.
+    expect(there.removedPaths).toBeUndefined()
+    expect(Object.keys(there.blockHashes!)).toEqual(moved.map(b => b.path))
+
+    const back = deltaFor(FAMILY, [asMsg(first), asMsg(there)])!
+    expect(back.addedContent).not.toContain('rule. rule.')
+    expect(back.addedContent).toContain('/repo/wt/AGENTS.md')
+  })
+
+  test('control: a file that moved and changed goes whole, and the old path is named as gone', () => {
+    const first = deltaFor(FAMILY, [])!
+    const other = inWorktree(block('/repo/AGENTS.md', 'AGENTS-OF-THE-BRANCH'))
+    const delta = deltaFor([other, FAMILY[1]!, FAMILY[2]!], [asMsg(first)])!
+    expect(delta.addedContent).toBe(other.text)
+    expect(delta.removedPaths).toEqual(['/repo/AGENTS.md'])
+  })
 })

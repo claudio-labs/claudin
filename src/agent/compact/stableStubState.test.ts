@@ -1418,6 +1418,25 @@ describe('collectClearableCandidates — tool_use input side', () => {
   })
 })
 
+describe('collectClearableCandidates — a batch of parallel calls is one turn', () => {
+  const batch = (...ids: string[]): Msg[] => [
+    { role: 'assistant', content: ids.map(id => ({ type: 'tool_use', id, name: 'Read', input: {} })) },
+    ...ids.map(id => userToolResult(id, bigText(1_000))),
+  ]
+  const offered = (...batches: Msg[][]) =>
+    collectClearableCandidates([userText('prompt'), ...batches.flat()], 2, 0).candidates.map(c => c.toolUseId)
+
+  // Each result is a user message of its own, so "the last two turns" were the last two results: a clip right after
+  // five parallel reads took three that no request had carried yet.
+  test('none of the newest batch is offered, however many calls it holds', () => {
+    expect(offered(batch('old'), batch('before'), batch('a', 'b', 'c', 'd', 'e'))).toEqual(['old'])
+  })
+
+  test('control: of calls made one at a time the last two stay and the others are offered', () => {
+    expect(offered(batch('a'), batch('b'), batch('c'), batch('d'))).toEqual(['a', 'b'])
+  })
+})
+
 describe('getClipFrontierIndex — agePruneActive (retain profile)', () => {
   test('full tool_results are stable when the age prune is off', () => {
     const msgs: Msg[] = [

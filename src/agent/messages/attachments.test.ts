@@ -36,10 +36,10 @@ describe('normalizeAttachmentForAPI', () => {
         displayPaths,
       })[0]!.message.content
     expect(text(['a/b.ts'])).toBe(
-      '<system-reminder>\n(1 file you had read was changed by your own background work — your read now matches the disk: a/b.ts)\n</system-reminder>',
+      '<system-reminder>\n(1 file you had read was changed by your own background work — what you read above is out of date, read it again before you edit: a/b.ts)\n</system-reminder>',
     )
     expect(text(['a/b.ts', 'c.ts'])).toBe(
-      '<system-reminder>\n(2 files you had read were changed by your own background work — your read now matches the disk: a/b.ts, c.ts)\n</system-reminder>',
+      '<system-reminder>\n(2 files you had read were changed by your own background work — what you read above is out of date, read it again before you edit: a/b.ts, c.ts)\n</system-reminder>',
     )
   })
 

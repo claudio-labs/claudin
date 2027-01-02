@@ -546,6 +546,51 @@ describe('getDeferredToolsDelta', () => {
   })
 })
 
+// Every tool had a line of its own with its server's whole prefix, and a context with a few connectors opens with
+// some 200 of them: $9 to $14 of prefixes in two weeks.
+describe('getDeferredToolsDelta writes the prefix of an MCP server once', () => {
+  const TRACKER = ['add_note', 'assign_issue', 'close_issue', 'create_issue', 'find_releases', 'find_teams', 'get_issue', 'search__deep']
+  const MAIL = ['archive', 'create_draft', 'delete_draft', 'find_teams', 'forward', 'get_thread', 'reply', 'send']
+  const used = [...TRACKER.map(t => `mcp__claude_ai_Tracker__${t}`), ...MAIL.map(t => `mcp__mail__${t}`)]
+  const notSignedIn = ['mcp__claude_ai_Board__authenticate', 'mcp__claude_ai_Notes__authenticate']
+  const pool = (...names: string[]): Tools => [tool({ name: 'Later', shouldDefer: true }), ...names.map(n => tool({ name: n, isMcp: true }))]
+
+  /** The full names a reader of the lines can write. */
+  const namesIn = (lines: readonly string[]): string[] =>
+    lines
+      .flatMap(line => {
+        const server = /^(mcp__.+__): (.+)$/.exec(line)
+        if (server) return server[2]!.split(' ').map(t => server[1]! + t)
+        const signIn = /^Servers not signed in to.*: (.+)$/.exec(line)
+        if (signIn) return signIn[1]!.split(' ').map(s => `mcp__${s}__authenticate`)
+        return line.startsWith('MCP tools by server') ? [] : [line]
+      })
+      .sort()
+
+  test('no name is lost, and the servers not signed in to share a line', () => {
+    const delta = getDeferredToolsDelta(pool(...used, ...notSignedIn), [])!
+    expect(delta.addedNames).toEqual(['Later', ...used, ...notSignedIn].sort())
+    expect(namesIn(delta.addedLines)).toEqual(delta.addedNames)
+    expect(delta.addedLines).toContain(`mcp__mail__: ${MAIL.join(' ')}`)
+    expect(delta.addedLines.at(-1)).toEndWith(': claude_ai_Board claude_ai_Notes')
+  })
+
+  test('control: a lone tool keeps its plain name, where a prefix apart would be longer', () => {
+    expect(getDeferredToolsDelta(pool('mcp__mail__send'), [])!.addedLines).toEqual(['Later', 'mcp__mail__send'])
+  })
+
+  test('control: a server that connects late adds its own lines and repeats none', () => {
+    const delta = getDeferredToolsDelta(pool(...used), [])!
+    const history = [{ type: 'attachment', attachment: { type: 'deferred_tools_delta', ...delta } }] as unknown as Message[]
+    expect(getDeferredToolsDelta(pool(...used), history)).toBeNull()
+    expect(getDeferredToolsDelta(pool(...used, 'mcp__late__a'), history)).toEqual({
+      addedNames: ['mcp__late__a'],
+      addedLines: ['mcp__late__a'],
+      removedNames: [],
+    })
+  })
+})
+
 describe('maybeLatchLegacyDeferredAnnouncement / isDeferredToolsDeltaActive', () => {
   const EPOCH = Date.parse('2026-10-31T12:00:00Z')
   const assistantAt = (iso: string | undefined): Message =>

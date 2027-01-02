@@ -478,7 +478,10 @@ export function serializeTranscriptForClassifier(
   tools: Tools,
   maxChars: number,
   earlierCalls: readonly TranscriptEntry[] = [],
+  claudeMd: string | null = null,
 ): {
+  /** The CLAUDE.md text that goes in front of the transcript. */
+  claudeMd: string | null
   userContentBlocks: Anthropic.TextBlockParam[]
   promptLengths: {
     toolCalls: number
@@ -512,6 +515,7 @@ export function serializeTranscriptForClassifier(
   }
 
   return {
+    claudeMd,
     userContentBlocks,
     promptLengths: {
       toolCalls: toolCallsLength,

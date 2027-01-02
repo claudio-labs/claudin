@@ -12,7 +12,8 @@
  * filterTrailingThinkingFromLastAssistant is module-private; we cover it
  * indirectly via normalizeMessagesForAPI.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
+import { addClippedIds, applyStableStubs, resetClippedIds } from 'src/agent/compact/stableStubState.js'
 import {
   createAssistantMessage,
   createUserMessage,
@@ -155,6 +156,45 @@ describe('mergeUserMessagesAndToolResults', () => {
 })
 
 // ---------- normalizeMessagesForAPI ----------
+
+// What the user types while the agent works goes out right behind a tool_result. Joined to it, as the app's own notes
+// are, it went with the result once a clip took that: 3 of the 20 typed that way in two weeks of sessions.
+describe('a message typed while the agent works', () => {
+  const TYPED = 'NEVER TOUCH THE LOCK FILE'
+  const request = (resultChars: number, queued: object) =>
+    normalizeMessagesForAPI([
+      userText('go'),
+      assistantBlocks([toolUseBlock('t1', 'Bash', { command: 'x' })]),
+      userWithToolResult('t1', 'row\n'.repeat(resultChars / 4)),
+      {
+        type: 'attachment',
+        uuid: 'q1',
+        timestamp: '2026-12-30T00:00:00.000Z',
+        attachment: { type: 'queued_command', prompt: TYPED, ...queued },
+      } as never,
+      assistantText('ok'),
+    ])
+
+  afterEach(() => {
+    resetClippedIds()
+  })
+
+  // A clip keeps the head of a long result and nothing of a short one.
+  test.each([1_200, 3_600])('outlives a clip of the result before it, of %d characters', chars => {
+    const sent = request(chars, { commandMode: 'prompt' })
+    addClippedIds(['t1'])
+    const clipped = JSON.stringify(applyStableStubs(sent as never))
+    expect(clipped).toContain('[clipped: ')
+    expect(clipped).toContain(TYPED)
+  })
+
+  test('control: a note of the app still goes inside the result', () => {
+    const sent = request(1_200, { commandMode: 'task-notification', origin: { kind: 'task-notification' } })
+    const content = sent[2]!.message.content as Array<{ type: string; content?: string }>
+    expect(content.map(block => block.type)).toEqual(['tool_result'])
+    expect(content[0]!.content).toContain(TYPED)
+  })
+})
 
 describe('normalizeMessagesForAPI', () => {
   test('5-turn fixture with tool use/result roundtrip', () => {

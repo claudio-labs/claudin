@@ -108,6 +108,51 @@ const BOTH = {
   removedNames: [],
 }
 
+// Every connected server instructed at the start, and 33 of the 49 in two weeks of sessions were never used. A server
+// whose tools wait for ToolSearch instructs once one of them is loaded or called.
+describe('mcp_instructions_delta waits for the first use of a server', () => {
+  const savedSearch = process.env.ENABLE_TOOL_SEARCH
+  beforeAll(() => {
+    process.env.ENABLE_TOOL_SEARCH = 'true'
+  })
+  afterAll(() => {
+    if (savedSearch === undefined) delete process.env.ENABLE_TOOL_SEARCH
+    else process.env.ENABLE_TOOL_SEARCH = savedSearch
+  })
+
+  const POOL = [...EXPLORE_POOL, TOOL_SEARCH, CRYPTO_PRICE, DOCS_READ]
+  const instructing = async (tools: unknown[], messages: Message[] = [], agentId?: string): Promise<string[]> =>
+    (await mcpDeltas(thread({ agentId, tools, clients: [DOCS, CRYPTO] }), messages)).flatMap(d => d.addedNames)
+  const loaded = (name: string): Message =>
+    ({
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'tool_reference', tool_name: name }] }] },
+    }) as unknown as Message
+  const called = (name: string): Message =>
+    ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input: {} }] } }) as unknown as Message
+
+  test('nothing at the start, then the server whose tool was loaded or called, on any thread', async () => {
+    for (const agentId of [undefined, 'agent-code']) {
+      expect(await instructing(POOL, [], agentId)).toEqual([])
+      expect(await instructing(POOL, [loaded(CRYPTO_PRICE.name)], agentId)).toEqual(['crypto'])
+      expect(await instructing(POOL, [called(DOCS_READ.name)], agentId)).toEqual(['claude.ai Docs'])
+    }
+  })
+
+  test('control: a server with a tool in the prompt from the start instructs at the start', async () => {
+    const inPrompt = mcpTool('claude.ai Docs', 'claude_ai_Docs', 'create', { alwaysLoad: true })
+    expect(await instructing([...EXPLORE_POOL, TOOL_SEARCH, inPrompt])).toContain('claude.ai Docs')
+  })
+
+  test('control: with no ToolSearch in the pool nothing waits', async () => {
+    expect(await instructing([...EXPLORE_POOL, CRYPTO_PRICE, DOCS_READ])).toEqual(['claude.ai Docs', 'crypto'])
+  })
+
+  test('control: what an older transcript announced at the start is neither repeated nor taken back', async () => {
+    expect(await mcpDeltas(thread({ tools: POOL, clients: [DOCS, CRYPTO] }), [announced(BOTH.addedNames, BOTH.addedBlocks)])).toEqual([])
+  })
+})
+
 describe('mcp_instructions_delta follows the thread’s tool pool', () => {
   test('an Explore-like sub-agent (no mcp__ tool, no ToolSearch) gets no MCP instructions', async () => {
     const deltas = await mcpDeltas(thread({ agentId: 'agent-explore', tools: EXPLORE_POOL, clients: [DOCS, CRYPTO] }))

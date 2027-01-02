@@ -512,7 +512,7 @@ describe('mergeUserMessagesAndToolResults folds text into a string tool_result',
   test('text after a string tool_result is smooshed into it, trimmed and joined by blank lines', () => {
     const merged = mergeUserMessagesAndToolResults(
       user([toolResult('t1', '  out  ')]),
-      user([text(' note one '), text('note two')]),
+      user([text(' note one '), text('note two')], { isMeta: true }),
     )
     expect(contentOf(merged)).toEqual([toolResult('t1', 'out\n\nnote one\n\nnote two')])
   })
