@@ -26,7 +26,7 @@ output. Seven of its own eight first replays had come out too high, two by six t
 | Lever | Saves, low / middle / high | Verdict |
 |---|---|---|
 | MCP: a server's prefix written once, its instructions on the first load of a tool | $13 / $20 / $24 of $32.5 | BUILT (#459), the same on the final code. Hiding the names behind search loses against it. Sub-agents that see only the servers their brief names: $2 more, not built |
-| compact at 500k | $280 / $373 / $424 | gain in dollars for 8.7% more calls; quality open |
+| compact at 500k | $280 / $373 / $424 | 8.7% more calls. A graded A/B on Sonnet 5.6 passed at 347k on 01-02; on Opus and in real work open ([[large-window-compaction]]) |
 | compact at 367k or idle (Claude Code 2.1.334, opencode 2.6.0) | $219 / $392 / $474 | 16.5% more calls; the idle trigger adds nothing on top, and alone is $27 |
 | Explore under the 5x price step of Haiku 5.5 (100k) | $14 / $18 / $21 of $26.7 | DEPENDS: 89% of what its reports quote would be gone from its context by then |
 | Read with a number every 10 lines | $12 / $24 / $29 | DEPENDS. No numbers at all: −$18 / $18 / $33, since 1,600 later uses had only the Read to take a number from. No edit ever failed by copying one |
