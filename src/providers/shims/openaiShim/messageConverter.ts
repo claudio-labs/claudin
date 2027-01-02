@@ -225,6 +225,24 @@ export function convertContentBlocks(
   return parts
 }
 
+/**
+ * Puts the `<system-reminder>` texts that stand beside a tool result at the end
+ * of its message. As a user message they would follow a `tool` one, and the
+ * coalescing pass below writes an assistant turn in between that says the user
+ * interrupted the tool. Done here, after the clip has run on the history, so
+ * the texts a clip must leave alone (`mergeUserMessagesAndToolResults`) stay.
+ * False, and nothing done, when anything else stands beside the result.
+ */
+function joinReminders(
+  last: OpenAIMessage | undefined,
+  beside: ReadonlyArray<{ type?: string; text?: string }>,
+): boolean {
+  if (last?.role !== 'tool' || typeof last.content !== 'string') return false
+  if (!beside.every(block => block.type === 'text' && block.text?.startsWith('<system-reminder>'))) return false
+  last.content = [last.content, ...beside.map(block => block.text!)].map(text => text.trim()).filter(Boolean).join('\n\n')
+  return true
+}
+
 export function convertMessages(
   messages: Array<{
     role: string
@@ -301,8 +319,9 @@ export function convertMessages(
           }
         }
 
-        // Emit remaining user content
-        if (otherContent.length > 0) {
+        // Emit remaining user content: what the app notes beside a result goes
+        // inside its message, and the rest is a turn of the user.
+        if (otherContent.length > 0 && !joinReminders(result.at(-1), otherContent)) {
           result.push({
             role: 'user',
             content: convertContentBlocks(otherContent),

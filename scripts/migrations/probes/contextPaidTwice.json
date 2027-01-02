@@ -10,7 +10,8 @@
     "src/agent/tools/toolSearch.test.ts",
     "src/tools/ToolSearchTool/ToolSearchTool.test.ts",
     "src/agent/attachments/mcpInstructions.perThread.test.ts",
-    "src/agent/attachments/injections.claudeMdDelta.test.ts"
+    "src/agent/attachments/injections.claudeMdDelta.test.ts",
+    "src/providers/shims/openaiShim/messageShaping.test.ts"
   ],
   "source": "src/agent/messages/normalize.ts",
   "probes": [
@@ -181,6 +182,18 @@
       "source": "src/agent/attachments/injections.ts",
       "find": " || (!withTools.has(server.name) && reachable(server))\n",
       "replace": "\n"
+    },
+    {
+      "name": "a note beside a result invents an interrupted turn on Chat Completions",
+      "source": "src/providers/shims/openaiShim/messageConverter.ts",
+      "find": " && !joinReminders(result.at(-1), otherContent)",
+      "replace": ""
+    },
+    {
+      "name": "a prompt of the user goes inside the tool message",
+      "source": "src/providers/shims/openaiShim/messageConverter.ts",
+      "find": "block.type === 'text' && block.text?.startsWith('<system-reminder>')",
+      "replace": "block.type === 'text'"
     }
   ]
 }
