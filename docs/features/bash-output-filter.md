@@ -91,6 +91,10 @@ Up to 15,000 characters a result comes back whole, however many lines it has. Pa
 
 Fewer than 10 lines are never cut, and JSON is not cut at all. Past 30,000 characters a result goes to a file, and the model reads it page by page.
 
+## A command in the background
+
+When a command ends in the background, Claudin tells the model so, and the output comes along when it has up to 2,000 characters, less the same noise. Past that the notice says how large the output is and which file has it. There is no need to send the output to a log.
+
 ## A failure behind a pipe
 
 A pipe ends with the status of its last command, so `make test | tail -5` succeeds when the tests fail. Claudin says so under the output:
