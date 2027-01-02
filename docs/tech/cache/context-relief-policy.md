@@ -135,7 +135,10 @@ One decision, one source of truth, no message ever dropped from the API view:
   sits in the last `max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS)` = 10 user
   messages — 10 tool results, so fewer round trips when calls run in
   parallel — for both lanes that clip inputs (window relief and the idle-gap
-  clip). Results keep their window of 2.
+  clip). Results keep their window of 2. Since 2027-01-02 both windows also
+  hold all that follows the newest response: counted result by result, a clip
+  right after a batch of five took three that no request had carried yet (6 of
+  the 109 clips of 2026-12-18..01-01 took one).
   - It costs no cache: the rewrite starts at the oldest clipped block either
     way. `relief-ceiling-sim.ts --since=2026-10-12 --main --clip-all
     --min-event=band --starved-compact --input-keep=2|10` moves net savings

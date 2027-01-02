@@ -18,6 +18,17 @@ const usageOneM: Usage = {
 } as Usage
 
 describe('getModelCosts — non-Claude families', () => {
+  // platform.claude.com/docs/en/about-claude/pricing: 0.05x the input for Sonnet 5.5 (since 2026-10-07) and 5.6, as
+  // for Opus 5.5 and 5.6. Sonnet 5 keeps the standard 0.1x.
+  it.each([
+    ['claude-sonnet-5-5', 0.1],
+    ['claude-sonnet-5-6', 0.1],
+    ['claude-sonnet-5', 0.2],
+    ['claude-opus-5-6', 0.2],
+  ] as const)('%s reads its cache at $%d per Mtok', (model, read) => {
+    expect(getModelCosts(model, usageOneM).promptCacheReadTokens).toBe(read)
+  })
+
   it('returns DeepSeek pricing instead of Opus default', () => {
     const cost = getModelCosts('deepseek-chat', usageOneM)
     expect(cost.inputTokens).toBe(0.14)

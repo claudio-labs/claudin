@@ -155,6 +155,13 @@ describe('getAttachments — subagent context-omission gates', () => {
     expect(out.map(a => a.type)).toContain('claude_md_delta')
   })
 
+  test('the family outlives a clip on the main thread, and not on the thread of a sub-agent', async () => {
+    const marks = async (context: ToolUseContext) =>
+      (await getAttachments(null, context, null, [])).filter(a => a.type === 'claude_md_delta').map(a => 'outlivesClip' in a)
+    expect(await marks(makeContext())).toEqual([true])
+    expect(await marks(makeSubagentContext(false))).toEqual([false])
+  })
+
   test('flags are independent: omitGitStatus alone must not suppress claude_md_delta', async () => {
     // Catches a transposition of the two flag reads in pipeline.ts — agents
     // like WebResearcherManager could set one flag without the other, and the

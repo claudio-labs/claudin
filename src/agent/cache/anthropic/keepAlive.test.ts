@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import {
   _fireNowForTesting,
   _getPingsForTesting,
@@ -10,6 +10,7 @@ import {
   noteRequestStarted,
   type KeepAliveClient,
   type KeepAliveRequest,
+  PING_AFTER_MS,
 } from 'src/agent/cache/anthropic/keepAlive.js'
 import { resetGlobalConfigForTests, saveGlobalConfig, type ProviderProfile } from 'src/platform/config/config.js'
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
@@ -52,6 +53,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setSystemTime()
   cancelAllKeepAlives()
   if (priorFlag === undefined) delete process.env.CLAUDIN_CACHE_KEEPALIVE
   else process.env.CLAUDIN_CACHE_KEEPALIVE = priorFlag
@@ -144,6 +146,31 @@ describe('cache keep-alive', () => {
     await _fireNowForTesting('agent-done')
     await _fireNowForTesting('main')
     expect(sent).toHaveLength(1)
+  })
+
+  // A Mac that slept fires the timer late. The prefix has expired by then, so the ping writes all of it again to keep
+  // nothing: $9 in two weeks, over three sessions.
+  test('a ping whose timer fired after the cache expired is not sent, and ends the chain', async () => {
+    const { client, sent } = fakeClient()
+    const start = Date.now()
+    noteRequestStarted('slept')
+    armKeepAlive(req('slept', client))
+    setSystemTime(new Date(start + 5 * 60_000 + 1_000))
+    await _fireNowForTesting('slept')
+    expect(sent).toHaveLength(0)
+    expect(_isArmedForTesting('slept')).toBe(false)
+  })
+
+  test('control: each ping on time buys the next one its five minutes', async () => {
+    const { client, sent } = fakeClient()
+    const start = Date.now()
+    noteRequestStarted('awake')
+    armKeepAlive(req('awake', client))
+    for (let ping = 1; ping <= 3; ping++) {
+      setSystemTime(new Date(start + ping * PING_AFTER_MS))
+      await _fireNowForTesting('awake')
+    }
+    expect(sent).toHaveLength(3)
   })
 
   test('a transport adapter picks the ping body, or that there is no ping', async () => {

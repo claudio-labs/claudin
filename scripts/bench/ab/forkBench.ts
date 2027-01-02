@@ -30,6 +30,7 @@ const PRICES: Array<[RegExp, string, Price]> = [
   [/opus-5-6/, 'opus-5-6 (4/20, cache read 0.2, write 5/8)', { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 }],
   [/opus-5-5/, 'opus-5-5 (4/20, cache read 0.2, write 5/8)', { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 }],
   [/opus-5/, 'opus-5 (5/25)', { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 }],
+  [/sonnet-5-[56]/, 'sonnet-5.5/5.6 (2/10, cache read 0.1)', { ...SONNET_5_PRICE, read: 0.1 }],
   SONNET_5,
   [/haiku-5-5/, 'haiku-5-5 (0.1/0.5)', { input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5 }],
   [/sonnet-4|opus-4/, 'claude-4.x (3/15)', { input: 3, write5m: 3.75, write1h: 6, read: 0.3, output: 15 }],

@@ -12,6 +12,7 @@ import { logForDebugging } from 'src/shared/debug.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { escapeRegExp } from 'src/shared/text/stringUtils.js'
 import { isToolSearchEnabledOptimistic } from 'src/agent/tools/toolSearch.js'
+import { mcpInfoFromString } from 'src/mcp/mcpStringUtils.js'
 import { getPrompt, isDeferredTool, TOOL_SEARCH_TOOL_NAME } from 'src/tools/ToolSearchTool/prompt.js'
 
 export const inputSchema = lazySchema(() =>
@@ -297,6 +298,16 @@ async function searchToolsWithKeywords(
     .map(item => item.name)
 }
 
+/**
+ * The listing writes an MCP tool's short name after its server's prefix
+ * (formatDeferredToolLines). One sent without the prefix still selects the
+ * tool when a single server has it.
+ */
+function findByShortName(deferredTools: Tools, shortName: string): Tool | undefined {
+  const found = deferredTools.filter(t => t.isMcp === true && mcpInfoFromString(t.name)?.toolName === shortName)
+  return found.length === 1 ? found[0] : undefined
+}
+
 export const ToolSearchTool = buildTool({
   isEnabled() {
     return isToolSearchEnabledOptimistic()
@@ -351,7 +362,8 @@ export const ToolSearchTool = buildTool({
       for (const toolName of requested) {
         const tool =
           findToolByName(deferredTools, toolName) ??
-          findToolByName(tools, toolName)
+          findToolByName(tools, toolName) ??
+          findByShortName(deferredTools, toolName)
         if (tool) {
           if (!found.includes(tool.name)) found.push(tool.name)
         } else {

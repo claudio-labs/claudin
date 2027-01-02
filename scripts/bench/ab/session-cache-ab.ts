@@ -138,7 +138,8 @@ export const BREAK_TOKENS = 2048
 
 type Price = { in: number; out: number; w5m: number; w1h: number; read: number }
 const PRICES: Array<[RegExp, Price]> = [
-  [/opus-5-5/, { in: 4, out: 20, w5m: 5, w1h: 8, read: 0.2 }],
+  [/opus-5-[56]/, { in: 4, out: 20, w5m: 5, w1h: 8, read: 0.2 }],
+  [/sonnet-5-[56]/, { in: 2, out: 10, w5m: 2.5, w1h: 4, read: 0.1 }],
   [/sonnet-5/, { in: 2, out: 10, w5m: 2.5, w1h: 4, read: 0.2 }],
   [/opus/, { in: 5, out: 25, w5m: 6.25, w1h: 10, read: 0.5 }],
   [/sonnet/, { in: 3, out: 15, w5m: 3.75, w1h: 6, read: 0.3 }],

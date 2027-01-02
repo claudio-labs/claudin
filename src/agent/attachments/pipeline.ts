@@ -256,7 +256,7 @@ export async function getAttachments(
       ? []
       : [
           maybe('claude_md_delta', () =>
-            getClaudeMdDeltaAttachment(messages, { omitMemoryIndexes }),
+            getClaudeMdDeltaAttachment(messages, { omitMemoryIndexes, subagent: !isMainThread }),
           ),
         ]),
     // Render-only sibling of claude_md_delta: the line that says the MEMORY.md

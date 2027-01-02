@@ -1,0 +1,308 @@
+{
+  "test": [
+    "src/agent/messages/normalize.test.ts",
+    "src/agent/messages/attachments.test.ts",
+    "src/agent/compact/stableStubState.test.ts",
+    "src/agent/cache/anthropic/keepAlive.test.ts",
+    "src/providers/usage/modelCost.test.ts",
+    "src/memory/instructions/claudeMdDelta.test.ts",
+    "src/agent/tools/toolSearch.test.ts",
+    "src/tools/ToolSearchTool/ToolSearchTool.test.ts",
+    "src/agent/attachments/mcpInstructions.perThread.test.ts",
+    "src/agent/attachments/injections.claudeMdDelta.test.ts",
+    "src/providers/shims/openaiShim/messageShaping.test.ts",
+    "src/providers/oauth/copilotHeaders.test.ts",
+    "src/agent/attachments/attachments.orchestrator.test.ts"
+  ],
+  "source": "src/agent/messages/normalize.ts",
+  "probes": [
+    {
+      "name": "what the user types goes inside the result",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "  beside = !b.isMeta || b.origin?.kind === 'human',\n",
+      "replace": "  beside = false,\n"
+    },
+    {
+      "name": "every note of the app stays beside the result",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "  beside = !b.isMeta || b.origin?.kind === 'human',\n",
+      "replace": "  beside = true,\n"
+    },
+    {
+      "name": "a change of CLAUDE.md goes inside the result",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "('outlivesClip' in message.attachment && message.attachment.outlivesClip) || undefined",
+      "replace": "undefined"
+    },
+    {
+      "name": "a ping goes out after the cache expired",
+      "source": "src/agent/cache/anthropic/keepAlive.ts",
+      "find": "  if (at - chain.armedAt > CACHE_TTL_MS) {\n",
+      "replace": "  if (at - chain.armedAt > Infinity) {\n"
+    },
+    {
+      "name": "the age of a ping counts from the first one",
+      "source": "src/agent/cache/anthropic/keepAlive.ts",
+      "find": "  if (at - chain.armedAt > CACHE_TTL_MS) {\n",
+      "replace": "  if (at - chain.firstArmedAt > CACHE_TTL_MS) {\n"
+    },
+    {
+      "name": "Sonnet 5.6 reads its cache at the price of Sonnet 5",
+      "source": "src/providers/usage/modelCost.ts",
+      "find": "  [firstPartyNameToCanonical(CLAUDE_SONNET_5_6_CONFIG.firstParty)]:\n    COST_TIER_2_10_CACHE_READ_0_10,",
+      "replace": "  [firstPartyNameToCanonical(CLAUDE_SONNET_5_6_CONFIG.firstParty)]:\n    COST_TIER_2_10,"
+    },
+    {
+      "name": "every MCP tool has its server's whole prefix",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "  return grouped.join('\\n').length < plain.join('\\n').length ? grouped : plain\n",
+      "replace": "  return plain\n"
+    },
+    {
+      "name": "a lone tool is split from its prefix",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "  return grouped.join('\\n').length < plain.join('\\n').length ? grouped : plain\n",
+      "replace": "  return grouped\n"
+    },
+    {
+      "name": "a server not signed in to has a line of its own",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "    if (names.length === 1 && names[0] === SIGN_IN_TOOL) {\n",
+      "replace": "    if (names.length === 0) {\n"
+    },
+    {
+      "name": "a short name selects nothing",
+      "source": "src/tools/ToolSearchTool/ToolSearchTool.ts",
+      "find": "  return found.length === 1 ? found[0] : undefined\n",
+      "replace": "  return undefined\n"
+    },
+    {
+      "name": "a short name two servers have selects the first",
+      "source": "src/tools/ToolSearchTool/ToolSearchTool.ts",
+      "find": "  return found.length === 1 ? found[0] : undefined\n",
+      "replace": "  return found[0]\n"
+    },
+    {
+      "name": "every server instructs at the start",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      ? serversInUse(tools, options.usedIn ?? messages ?? [])\n",
+      "replace": "      ? undefined\n"
+    },
+    {
+      "name": "a server whose tool was called does not instruct",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      used.add(block.name)\n",
+      "replace": ""
+    },
+    {
+      "name": "a server with a tool in the prompt waits",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "    if (!isDeferredTool(tool) || used.has(tool.name)) inUse",
+      "replace": "    if (used.has(tool.name)) inUse"
+    },
+    {
+      "name": "a server with resources and no tool never instructs",
+      "source": "src/agent/attachments/injections.ts",
+      "find": " ||\n    (!withTools.has(server.name) && reachable(server))\n",
+      "replace": "\n"
+    },
+    {
+      "name": "a note beside a result invents an interrupted turn on Chat Completions",
+      "source": "src/providers/shims/openaiShim/messageConverter.ts",
+      "find": " && !joinReminders(result.at(-1), otherContent)",
+      "replace": ""
+    },
+    {
+      "name": "a prompt of the user goes inside the tool message",
+      "source": "src/providers/shims/openaiShim/messageConverter.ts",
+      "find": "block.type === 'text' && block.text?.startsWith('<system-reminder>')",
+      "replace": "block.type === 'text'"
+    },
+    {
+      "name": "what the user types to a sub-agent goes inside the result",
+      "source": "src/agent/messages/normalize.ts",
+      "find": " || b.origin?.kind === 'human',",
+      "replace": ","
+    },
+    {
+      "name": "what CLAUDE.md says carries no mark",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "{ type: 'claude_md_delta', ...delta, ...toldOnce(options.subagent) }",
+      "replace": "{ type: 'claude_md_delta', ...delta }"
+    },
+    {
+      "name": "only a change of CLAUDE.md carries the mark",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "{ type: 'claude_md_delta', ...delta, ...toldOnce(options.subagent) }",
+      "replace": "{ type: 'claude_md_delta', ...delta, ...(delta.partial && toldOnce(options.subagent)) }"
+    },
+    {
+      "name": "what a sub-agent is told carries the mark",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "(subagent ? {} : { outlivesClip: true })",
+      "replace": "({ outlivesClip: true })"
+    },
+    {
+      "name": "a clip takes results no request carried",
+      "source": "src/agent/compact/stableStubState/clipFrontier.ts",
+      "find": "    if (cutoff !== -1 && afterResponse !== -1) return Math.min(cutoff, afterResponse)\n",
+      "replace": "    if (cutoff !== -1) return cutoff\n"
+    },
+    {
+      "name": "only what follows the newest response is kept",
+      "source": "src/agent/compact/stableStubState/clipFrontier.ts",
+      "find": "return Math.min(cutoff, afterResponse)",
+      "replace": "return afterResponse"
+    },
+    {
+      "name": "a move to a worktree tells every file again",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "    blocks,\n    inMainCheckout,\n  )",
+      "replace": "    blocks,\n  )"
+    },
+    {
+      "name": "a file another checkout has with another text is not told",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "    if (path !== undefined && previous[path] === hashOf(block.text.replace(block.path, () => path))) {\n",
+      "replace": "    if (path !== undefined) {\n"
+    },
+    {
+      "name": "the same text in another repository is not told",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "left.get(placeOf(block.path))",
+      "replace": "Object.keys(previous).find(p => previous[p] === hashOf(block.text.replace(block.path, () => p)))"
+    },
+    {
+      "name": "a file that only moved is named as gone",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "filter(path => !(path in held))",
+      "replace": "filter(path => !(path in blockHashes))"
+    },
+    {
+      "name": "the text a checkout leaves behind is not named as gone",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "filter(path => !(path in held))",
+      "replace": "filter(path => !(path in held) && !blocks.some(block => placeOf(block.path) === placeOf(path)))"
+    },
+    {
+      "name": "the judge gets its text again with the paths of the new checkout",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "  if (byPlace !== getCachedClaudeMdByPlace()) setCachedClaudeMdContent(current || null, byPlace)\n",
+      "replace": "  setCachedClaudeMdContent(current || null, byPlace)\n"
+    },
+    {
+      "name": "a server with a sign-in and other tools loses the others",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "    if (names.length === 1 && names[0] === SIGN_IN_TOOL) {\n",
+      "replace": "    if (names[0] === SIGN_IN_TOOL) {\n"
+    },
+    {
+      "name": "a short name comes before the tool of that very name",
+      "source": "src/tools/ToolSearchTool/ToolSearchTool.ts",
+      "find": "          findToolByName(deferredTools, toolName) ??\n",
+      "replace": "          findByShortName(deferredTools, toolName) ??\n          findToolByName(deferredTools, toolName) ??\n"
+    },
+    {
+      "name": "a server whose resource was read or listed does not instruct",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      if (MCP_RESOURCE_TOOL_NAMES.has(block.name)) inUse.add(input?.server)\n",
+      "replace": ""
+    },
+    {
+      "name": "a server whose resource was mentioned does not instruct",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      if (attachment.type === 'mcp_resource') inUse.add(attachment.server)\n",
+      "replace": ""
+    },
+    {
+      "name": "a server whose prompt was run does not instruct",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      if (command) commandsRun.add(command)\n",
+      "replace": ""
+    },
+    {
+      "name": "instructions wait for a load with every tool in the prompt",
+      "source": "src/agent/attachments/injections.ts",
+      "find": " && getToolSearchMode() === 'tst'",
+      "replace": ""
+    },
+    {
+      "name": "a compaction forgets the servers in use",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "options.usedIn ?? messages ?? []",
+      "replace": "messages ?? []"
+    },
+    {
+      "name": "a note beside a result costs a premium request on Copilot",
+      "source": "src/providers/oauth/copilotHeaders.ts",
+      "find": "isToolResult(block) || isReminder(block)",
+      "replace": "isToolResult(block)"
+    },
+    {
+      "name": "a prompt after an interrupted call is the agent's on Copilot",
+      "source": "src/providers/oauth/copilotHeaders.ts",
+      "find": "isToolResult(block) || isReminder(block)",
+      "replace": "isToolResult(block) || block?.type === 'text'"
+    },
+    {
+      "name": "a note with no result is the agent's on Copilot",
+      "source": "src/providers/oauth/copilotHeaders.ts",
+      "find": "blocks.some(isToolResult) && ",
+      "replace": ""
+    },
+    {
+      "name": "two copies of a file in the family are taken for one",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": ".filter(path => !(path in blockHashes)).map(path => [placeOf(path), path])",
+      "replace": ".map(path => [placeOf(path), path])"
+    },
+    {
+      "name": "the judge keeps the text of a place the session left",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)\n  const delta = getClaudeMdDelta(\n    current,\n    (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],\n    blocks,\n    inMainCheckout,\n  )\n  if (!delta) return []\n",
+      "replace": "  const delta = getClaudeMdDelta(\n    current,\n    (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],\n    blocks,\n    inMainCheckout,\n  )\n  if (!delta) return []\n  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)\n"
+    },
+    {
+      "name": "a failed request counts as an answer of the model",
+      "source": "src/agent/compact/stableStubState/types.ts",
+      "find": " || msg.isApiErrorMessage",
+      "replace": ""
+    },
+    {
+      "name": "what a resume appends counts as an answer of the model",
+      "source": "src/agent/compact/stableStubState/types.ts",
+      "find": "  return first?.type !== 'text' || first.text !== NO_RESPONSE_REQUESTED\n",
+      "replace": "  return first !== null\n"
+    },
+    {
+      "name": "a server whose skill the model ran does not instruct",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      if (block.name === SKILL_TOOL_NAME && typeof input?.skill === 'string') commandsRun.add(input.skill.replace(/^\\//, ''))\n",
+      "replace": ""
+    },
+    {
+      "name": "a second compaction forgets what an earlier use brought",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "      if (attachment.type === 'mcp_instructions_delta') for (const name of attachment.addedNames) inUse.add(name)\n",
+      "replace": ""
+    },
+    {
+      "name": "the whole compaction does not hand over its history",
+      "source": "src/agent/compact/compact.ts",
+      "find": ", usedIn: messages }",
+      "replace": " }"
+    },
+    {
+      "name": "the partial compaction does not hand over its history",
+      "source": "src/agent/compact/compact.ts",
+      "find": ", usedIn: allMessages }",
+      "replace": " }"
+    },
+    {
+      "name": "the pipeline does not say that a thread is a sub-agent",
+      "source": "src/agent/attachments/pipeline.ts",
+      "find": "{ omitMemoryIndexes, subagent: !isMainThread }",
+      "replace": "{ omitMemoryIndexes }"
+    }
+  ]
+}

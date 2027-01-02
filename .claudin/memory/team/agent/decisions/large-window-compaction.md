@@ -1,6 +1,6 @@
 ---
 name: large-window-compaction
-description: "Compacting a 1M thread early: not promoted 2026-10-24 and 2026-10-31; cut cost 33% but lookups 9×"
+description: "Compacting a 1M thread early: refuted at 147k (10-31), passed at 347k on Sonnet (01-02); user to decide"
 type: project
 scope: src/agent/compact/autoCompact.ts, src/agent/compact/reliefPolicy.ts
 impact: rejected
@@ -42,6 +42,22 @@ re-read count that skips the script's own repeats, compaction counts and `--gate
   edit by edit. The post-compact restore brings back at most 5 recent files at 5k tokens each
   (`postCompactAttachments.ts`), and the fixture edits 18 files of 30-70 KB. If this is reopened,
   the candidate is a wider restore of the files still to be edited, not a lower trigger.
+
+**New since, 2027-01-01 (the decision stands; measured at the user's request):** Claude Code 2.1.334 (12-01) and opencode
+2.6.0 (12-17) compact 1M Claude models near 367k by default, and Claude Code also compacts over 200k after an idle hour,
+before the cache expires. Replayed with `main`'s code over 12-18..01-01 ($2,245 of main threads):
+- **500k is the candidate, not 367k:** $280 / $373 / $424 saved (low / middle / high) for 8.7% more calls, against $219 / $392 /
+  $474 for 16.5%. The idle trigger adds nothing on top of 367k and is worth $27 alone.
+- **Twelve real compactions, all near 735k:** 9 to 19 extra calls each, far from the bench's 9×. Failed edits did not change,
+  finished work was redone in 3, and no decision of the user was broken. The context is about 90k from the second request on.
+- **A graded A/B passed on 2027-01-02** (Sonnet 5.6, three repetitions with a placebo, $26.7, the rule fixed before the first).
+  The user states three decisions early, and 14 or 15 files are read and edited. Compacting at 347k broke none of the
+  decisions, left the frozen file alone, landed every edit and named the finished ones right each time, like the base, for
+  $2.59 against $3.16 (median). It looked things up again 5, 19 and 9 times in the edits that followed, where a mean of 19 was
+  the limit and the base did so never.
+- **Open:** Opus, a second compaction in one session, and work that is not scripted. v1.2.11 has both switches: `/autocompact
+  533k` compacts at 500k, and `CLAUDIN_DISABLE_RELIEF_POLICY=1` keeps the clip from going first. Some weeks of real sessions
+  that way tell more than the same script on Opus ($72).
 
 **Rejected:**
 - Clipping earlier (calibrated replay: clip at 600k +6%, 500k +1%, 400k −6%,

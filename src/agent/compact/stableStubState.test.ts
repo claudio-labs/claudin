@@ -29,6 +29,8 @@ import {
 } from 'src/platform/bootstrap/state.js'
 import type { SessionId } from 'src/shared/types/ids.js'
 import { _resetCacheProfileForTesting } from 'src/agent/cache/cacheProfile.js'
+import { NO_RESPONSE_REQUESTED } from 'src/agent/messages/constants.js'
+import { createAssistantAPIErrorMessage, createAssistantMessage } from 'src/agent/messages/factories.js'
 import { decideRelief, selectReliefIds } from 'src/agent/compact/reliefPolicy.js'
 
 type Block = Record<string, unknown>
@@ -101,6 +103,9 @@ function assistantToolUse(id: string, name: string, input: unknown = {}): Msg {
     ],
   }
 }
+
+/** What the model said after a result, which it has read by then. */
+const answer: Msg = { role: 'assistant', content: [{ type: 'text', text: 'ok' }] }
 
 /** Run `fn` with the profile's stub head pinned to `head` chars, so the
  * candidate walk's savings and the wire stub agree on the head form. */
@@ -1238,12 +1243,14 @@ describe('clip-frontier prefix invariant', () => {
 describe('relief rss lane (collectClearableCandidates → clipped set)', () => {
   function conversation(fileTokens: number[], tailTurns = 2): Msg[] {
     // Builds: prompt, then per file: asst(tool_use) + user(tool_result full),
-    // then `tailTurns` extra small user turns so the cutoff walk has room.
+    // then the answer and `tailTurns` extra small user turns so the cutoff
+    // walk has room.
     const msgs: Msg[] = [userText('prompt')]
     fileTokens.forEach((tok, i) => {
       msgs.push(assistantToolUse(`t${i}`, 'Read'))
       msgs.push(userToolResult(`t${i}`, bigText(tok)))
     })
+    if (tailTurns > 0) msgs.push(answer)
     for (let i = 0; i < tailTurns; i++) msgs.push(userText(`tail ${i}`))
     return msgs
   }
@@ -1291,6 +1298,7 @@ describe('relief rss lane (collectClearableCandidates → clipped set)', () => {
       userToolResult('small', 'tiny'),
       assistantToolUse('stub', 'Grep'),
       userToolResult('stub', buildClipStub('Grep', 9000)),
+      answer,
       userText('tail 1'),
       userText('tail 2'),
     ]
@@ -1312,7 +1320,7 @@ describe('collectClearableCandidates — tool_use input side', () => {
     ['Write', ['content']],
   ])
   /** Enough later turns to put a call outside the input window of 10. */
-  const tail = (n: number): Msg[] => Array.from({ length: n }, (_, i) => userText(`tail ${i}`))
+  const tail = (n: number): Msg[] => [answer, ...Array.from({ length: n }, (_, i) => userText(`tail ${i}`))]
 
   test('a clearable input is a candidate of its own, flagged input-only when the result is not clearable', () => {
     const msgs: Msg[] = [
@@ -1418,6 +1426,45 @@ describe('collectClearableCandidates — tool_use input side', () => {
   })
 })
 
+describe('collectClearableCandidates — results no request has carried yet', () => {
+  const batch = (...ids: string[]): Msg[] => [
+    { role: 'assistant', content: ids.map(id => ({ type: 'tool_use', id, name: 'Read', input: {} })) },
+    ...ids.map(id => userToolResult(id, bigText(1_000))),
+  ]
+  const offered = (...messages: Msg[]) =>
+    collectClearableCandidates([userText('prompt'), ...messages], 2, 0).candidates.map(c => c.toolUseId)
+
+  // Each result is a user message of its own, so the last two user messages were the last two results: a clip right
+  // after five parallel reads took three that the model had not seen.
+  test('none of the newest batch is offered, however many calls it holds', () => {
+    expect(offered(...batch('old'), ...batch('before'), ...batch('a', 'b', 'c', 'd', 'e'))).toEqual(['old', 'before'])
+  })
+
+  test('nor when a message stands between its results or after them', () => {
+    const results = batch('a', 'b', 'c')
+    expect(offered(...batch('old'), ...results.slice(0, 3), userText('wait'), ...results.slice(3))).toEqual(['old'])
+    expect(offered(...batch('old'), ...results, userText('wait'), userText('and this'))).toEqual(['old'])
+  })
+
+  // The client writes both as the model's: a request that failed, and what a resume appends to a turn cut short.
+  test('nor when the request with them failed, or the session was resumed before one went out', () => {
+    const failed = createAssistantAPIErrorMessage({ content: 'API Error: 529 overloaded' })
+    const resumed = createAssistantMessage({ content: NO_RESPONSE_REQUESTED })
+    for (const written of [failed, resumed]) {
+      expect(offered(...batch('old'), ...batch('a', 'b', 'c'), written, userText('go on'))).toEqual(['old'])
+    }
+  })
+
+  // Protected whole, two large batches in a row left relief nothing to take, and the session compacted.
+  test('control: a batch the model has read is offered, but for the result in the window', () => {
+    expect(offered(...batch('a', 'b', 'c'), ...batch('d'))).toEqual(['a', 'b'])
+  })
+
+  test('control: of calls made one at a time the last two stay and the others are offered', () => {
+    expect(offered(...batch('a'), ...batch('b'), ...batch('c'), ...batch('d'))).toEqual(['a', 'b'])
+  })
+})
+
 describe('getClipFrontierIndex — agePruneActive (retain profile)', () => {
   test('full tool_results are stable when the age prune is off', () => {
     const msgs: Msg[] = [
@@ -1457,6 +1504,7 @@ describe('head-preserving stubs', () => {
     const msgs: Msg[] = [
       assistantToolUse('a', 'Read'),
       userToolResult('a', content),
+      answer,
       userText('next turn'),
     ]
     const once = pruneOldToolResults(msgs, 1, HEAD)
@@ -1475,6 +1523,7 @@ describe('head-preserving stubs', () => {
         [
           assistantToolUse('a', 'Bash'),
           userToolResult('a', content),
+          answer,
           userText('next'),
         ] as Msg[],
         1,
@@ -1491,6 +1540,7 @@ describe('head-preserving stubs', () => {
     const msgs: Msg[] = [
       assistantToolUse('a', 'Bash'),
       userToolResult('a', content),
+      answer,
       userText('next'),
     ]
     const out = pruneOldToolResults(msgs, 1, HEAD)
@@ -1503,6 +1553,7 @@ describe('head-preserving stubs', () => {
       userText('prompt'),
       assistantToolUse('a', 'Read'),
       userToolResult('a', 'head text\n' + 'x'.repeat(9000)),
+      answer,
       userText('next'),
     ]
     const stubbed = pruneOldToolResults(msgs, 1, HEAD)
@@ -1528,6 +1579,7 @@ describe('head-preserving stubs', () => {
       userToolResult('a', 'A'.repeat(40_000)),
       assistantToolUse('b', 'Read'),
       userToolResult('b', 'B'.repeat(40_000)),
+      answer,
       userText('tail 1'),
       userText('tail 2'),
     ]
@@ -1560,6 +1612,7 @@ describe('review fixes', () => {
       [
         assistantToolUse('a', 'Read'),
         userToolResult('a', content),
+        answer,
         userText('next'),
       ] as Msg[],
       1,
@@ -1574,6 +1627,7 @@ describe('review fixes', () => {
     const msgs: Msg[] = [
       assistantToolUse('a', 'Bash'),
       userToolResult('a', fakeTail),
+      answer,
       userText('next'),
     ]
     const out = pruneOldToolResults(msgs, 1, 0)

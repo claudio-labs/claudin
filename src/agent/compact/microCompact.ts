@@ -9,8 +9,7 @@ import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
 import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
 import { WEB_FETCH_TOOL_NAME } from 'src/tools/WebFetchTool/prompt.js'
 import { WEB_SEARCH_TOOL_NAME } from 'src/tools/WebSearchTool/prompt.js'
-import { NO_RESPONSE_REQUESTED } from 'src/agent/messages/constants.js'
-import type { AssistantMessage, Message } from 'src/shared/types/message.js'
+import type { Message } from 'src/shared/types/message.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { estimateImageTokens } from 'src/agent/context/imageTokenEstimator.js'
 import { SHELL_TOOL_NAMES } from 'src/platform/shell/shellToolUtils.js'
@@ -44,6 +43,7 @@ import {
   pruneOrphanClippedIds,
   resetClippedIds,
 } from 'src/agent/compact/stableStubState.js'
+import { isAnswerOfModel } from 'src/agent/compact/stableStubState/types.js'
 import { saveClipState } from 'src/sessions/sessionStorage.js'
 import { getCacheProfile } from 'src/agent/cache/cacheProfile.js'
 import {
@@ -274,9 +274,9 @@ function ownsItsPrefix(querySource: QuerySource): boolean {
 
 // The relief candidate walk protects the last N user-role messages (turn
 // boundaries). In a tool loop each tool_result is its own user-role message,
-// so 2 keeps the most recent two results untouched — the tail the
-// cache_control marker typically sits on, so the clip never invalidates the
-// marker placement.
+// so 2 keeps the most recent two results untouched, or the newest batch whole
+// (findTurnCutoffIndex) — the tail the cache_control marker typically sits on,
+// so the clip never invalidates the marker placement.
 const RELIEF_KEEP_RECENT_TURNS = 2
 
 // One `relief starved` entry per microcompact pass on the `[Cache:]` line;
@@ -538,17 +538,6 @@ function thinkingTokensAfter(messages: readonly Message[], toolUseId: string): n
  * Mutates message content directly: the cache is cold by definition when this
  * fires, so there's no cached prefix to preserve.
  */
-/**
- * Whether the model wrote `m`, so its request read the cache. An API error and
- * the sentinel a resume appends are the client's, stamped when it writes them,
- * and hide the gap. The text Esc kept of an answer is the model's.
- */
-function isAnswerOfModel(m: Message): m is AssistantMessage {
-  if (m.type !== 'assistant' || m.isApiErrorMessage) return false
-  const [first] = m.message.content
-  return first?.type !== 'text' || first.text !== NO_RESPONSE_REQUESTED
-}
-
 /**
  * Check whether the time-based trigger should fire for this request.
  *

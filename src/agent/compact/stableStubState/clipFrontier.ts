@@ -9,6 +9,7 @@ import {
   estimateToolResultTokens,
   getInner,
   indexToolUses,
+  isAnswerOfModel,
 } from 'src/agent/compact/stableStubState/types.js'
 import {
   getClippedIds,
@@ -221,24 +222,30 @@ export function findClipFrontier(
 
 /**
  * Walk backwards to find the index of the (keepTurns)th-from-last user
- * message. "Turn boundary" = role: 'user'. Returns -1 when fewer turns
- * exist. Shared by the age prune and the relief candidate walk so both
- * protect the same window.
+ * message, or of what follows the newest response when that starts earlier.
+ * "Turn boundary" = role: 'user', and every result of a batch of parallel
+ * calls is one: by the count alone a clip right after the batch took results
+ * no request had carried yet. Returns -1 when fewer turns exist. Shared by
+ * the age prune and the relief candidate walk so both protect the same window.
  */
 function findTurnCutoffIndex(
   messages: readonly AnyMessage[],
   keepTurns: number,
 ): number {
   let turnsFound = 0
+  let cutoff = -1
+  let afterResponse = -1
   for (let i = messages.length - 1; i >= 0; i--) {
     const inner = getInner(messages[i]!)
     const role = inner.role ?? (messages[i] as AnyMessage).role
-    if (role === 'user') {
+    if (afterResponse === -1 && isAnswerOfModel(messages[i]!)) afterResponse = i + 1
+    if (role === 'user' && cutoff === -1) {
       turnsFound++
-      if (turnsFound >= keepTurns) return i
+      if (turnsFound >= keepTurns) cutoff = i
     }
+    if (cutoff !== -1 && afterResponse !== -1) return Math.min(cutoff, afterResponse)
   }
-  return -1
+  return cutoff
 }
 
 /**

@@ -140,8 +140,11 @@ describe('the module export surface', () => {
   // 199 with `pinSessionProjectDir`: a session that enters a worktree mid-turn
   // keeps its transcript where it is, which switchSession could only do by
   // dropping the conversation's state.
-  test('still exports 199 runtime symbols', () => {
-    expect(Object.keys(stateModule)).toHaveLength(199)
+  //
+  // 200 with `getCachedClaudeMdByPlace`: the classifier's copy of CLAUDE.md
+  // stays while only the checkout of its files changes.
+  test('still exports 200 runtime symbols', () => {
+    expect(Object.keys(stateModule)).toHaveLength(200)
   })
 
   test('exports at least one symbol from every planned cluster', () => {

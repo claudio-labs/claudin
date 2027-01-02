@@ -23,6 +23,7 @@ import {
   getCurrentTurnTokenBudget,
   getTotalOutputTokens,
   getTurnOutputTokens,
+  getCachedClaudeMdByPlace,
   getOriginalCwd,
   setCachedClaudeMdContent,
 } from 'src/platform/bootstrap/state.js'
@@ -32,7 +33,9 @@ import {
   isUltrathinkEnabled,
 } from 'src/agent/context/thinking.js'
 import {
+  extractDiscoveredToolNames,
   getDeferredToolsDelta,
+  getToolSearchMode,
   isDeferredToolsDeltaActive,
   maybeLatchLegacyDeferredAnnouncement,
   isToolSearchEnabledOptimistic,
@@ -41,11 +44,15 @@ import {
   type DeferredToolsDeltaScanContext,
 } from 'src/agent/tools/toolSearch.js'
 import { getMcpInstructionsDelta } from 'src/mcp/mcpInstructionsDelta.js'
+import { commandBelongsToServer } from 'src/mcp/serverLookup.js'
 import type { ConnectedMCPServer, MCPServerConnection } from 'src/mcp/types.js'
 // prompt.ts is import-free: naming the tool costs nothing at load time.
 import { LIST_MCP_RESOURCES_TOOL_NAME } from 'src/tools/ListMcpResourcesTool/prompt.js'
+import { SKILL_TOOL_NAME } from 'src/tools/SkillTool/constants.js'
+import { isDeferredTool } from 'src/tools/ToolSearchTool/prompt.js'
 import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 import {
+  type ClaudeMdBlock,
   getMemoryFiles,
   joinClaudeMdBlocks,
   type MemoryFileInfo,
@@ -62,6 +69,7 @@ import { getGitStatusDelta } from 'src/vcs/git/gitStatusDelta.js'
 import { getEnvDelta, getPromptEnv } from 'src/agent/prompts/envDelta.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { getBranch } from 'src/vcs/git/git.js'
+import { inMainCheckout } from 'src/vcs/git/checkouts.js'
 import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
 import { getKnownStack } from 'src/vcs/stack/prStack.js'
 import { getStackDelta } from 'src/vcs/stack/stackDelta.js'
@@ -154,19 +162,23 @@ export function getDeferredToolsDeltaAttachment(
   // format (resumed with a warm pre-flip cache) must not also receive
   // delta attachments — the two announcement mechanisms are exclusive.
   if (!isDeferredToolsDeltaActive()) return []
-  // These three checks mirror the sync parts of isToolSearchEnabled —
-  // the attachment text says "available via ToolSearch", so ToolSearch
-  // has to actually be in the request. The async auto-threshold check
-  // is not replicated (this path is synchronous);
-  // in tst-auto below-threshold the attachment can fire while ToolSearch
-  // is filtered out, but that's a narrow case and the tools announced
-  // are directly callable anyway.
-  if (!isToolSearchEnabledOptimistic()) return []
-  if (!modelSupportsToolReference(model)) return []
-  if (!isToolSearchToolAvailable(tools)) return []
+  if (!toolsWaitForSearch(tools, model)) return []
   const delta = getDeferredToolsDelta(tools, messages ?? [])
   if (!delta) return []
   return [{ type: 'deferred_tools_delta', ...delta }]
+}
+
+/**
+ * Whether this thread loads its deferred tools through ToolSearch. The checks
+ * mirror the sync parts of isToolSearchEnabled — the listing says "available
+ * via ToolSearch", so ToolSearch has to actually be in the request. The async
+ * auto-threshold check is not replicated (this path is synchronous); in
+ * tst-auto below-threshold the listing can fire while ToolSearch is filtered
+ * out, but that's a narrow case and the tools announced are directly callable
+ * anyway.
+ */
+function toolsWaitForSearch(tools: Tools, model: string): boolean {
+  return isToolSearchEnabledOptimistic() && modelSupportsToolReference(model) && isToolSearchToolAvailable(tools)
 }
 
 /**
@@ -247,22 +259,88 @@ export function getAgentListingDeltaAttachment(
   ]
 }
 
-// Exported for compact.ts / reactiveCompact.ts.
+/**
+ * The mark of what the main thread is told once (`outlivesClip`). A sub-agent
+ * is told behind its first result: marked, each one would have a text beside a
+ * tool_result, which is to stay rare (mergeUserContentBlocks).
+ */
+const toldOnce = (subagent: boolean | undefined): { outlivesClip?: true } => (subagent ? {} : { outlivesClip: true })
+
+/**
+ * Exported for compact.ts / reactiveCompact.ts, which give in `usedIn` the
+ * history they summarize: the servers it was using are announced again.
+ */
 export function getMcpInstructionsDeltaAttachment(
   mcpClients: MCPServerConnection[],
   tools: Tools,
   model: string,
   messages: Message[] | undefined,
-  options: { subagent?: boolean } = {},
+  options: { subagent?: boolean; usedIn?: readonly Message[] } = {},
 ): Attachment[] {
+  // In tst-auto the tools may all be in the prompt, with no load to wait for.
+  const onFirstUse = toolsWaitForSearch(tools, model) && getToolSearchMode() === 'tst'
   const delta = getMcpInstructionsDelta(
     mcpClients,
     messages ?? [],
     [],
-    options.subagent ? serversReachableThrough(tools) : undefined,
+    onFirstUse
+      ? serversInUse(tools, options.usedIn ?? messages ?? [])
+      : options.subagent
+        ? serversReachableThrough(tools)
+        : undefined,
   )
   if (!delta) return []
-  return [{ type: 'mcp_instructions_delta', ...delta }]
+  return [{ type: 'mcp_instructions_delta', ...delta, ...toldOnce(options.subagent) }]
+}
+
+/** A command the user ran, as processSlashCommand.tsx writes it to the history. */
+const COMMAND_RUN_RE = /<command-name>\/?([^<]+)<\/command-name>/
+
+/**
+ * The MCP servers a thread is using, where tools wait for ToolSearch: one with
+ * a tool in the prompt from the start (`alwaysLoad`), whose tool was loaded or
+ * called, whose resource was read or mentioned, or whose prompt or skill was
+ * run. Until then a server's name and tools are in the listing, and up to 2,048
+ * characters of how to use them help nobody: 33 of the 49 servers in two weeks
+ * of sessions were never used. The instructions come on the request after the
+ * load, next to the tool's schema. A server with no tool in the pool counts from
+ * the start when its resources can be read, as in {@link serversReachableThrough}.
+ */
+function serversInUse(tools: Tools, messages: readonly Message[]): (server: ConnectedMCPServer) => boolean {
+  const used = extractDiscoveredToolNames(messages as Message[])
+  const inUse = new Set<unknown>()
+  const commandsRun = new Set<string>()
+  for (const message of messages) {
+    if (message.type === 'attachment') {
+      const { attachment } = message
+      if (attachment.type === 'mcp_resource') inUse.add(attachment.server)
+      // The use that brought these may be behind an earlier compaction.
+      if (attachment.type === 'mcp_instructions_delta') for (const name of attachment.addedNames) inUse.add(name)
+    }
+    if (message.type === 'user' && typeof message.message.content === 'string') {
+      const command = COMMAND_RUN_RE.exec(message.message.content)?.[1]
+      if (command) commandsRun.add(command)
+    }
+    if (message.type !== 'assistant') continue
+    for (const block of message.message.content) {
+      if (block.type !== 'tool_use') continue
+      used.add(block.name)
+      const input = block.input as { server?: unknown; skill?: unknown } | undefined
+      if (MCP_RESOURCE_TOOL_NAMES.has(block.name)) inUse.add(input?.server)
+      if (block.name === SKILL_TOOL_NAME && typeof input?.skill === 'string') commandsRun.add(input.skill.replace(/^\//, ''))
+    }
+  }
+  const withTools = new Set<string>()
+  for (const tool of tools) {
+    if (!tool.mcpInfo) continue
+    withTools.add(tool.mcpInfo.serverName)
+    if (!isDeferredTool(tool) || used.has(tool.name)) inUse.add(tool.mcpInfo.serverName)
+  }
+  const reachable = serversReachableThrough(tools)
+  return server =>
+    inUse.has(server.name) ||
+    [...commandsRun].some(name => commandBelongsToServer({ name }, server.name)) ||
+    (!withTools.has(server.name) && reachable(server))
 }
 
 /** The resource tools a pool reaches a resources-only server through (tools.ts). */
@@ -274,8 +352,9 @@ const MCP_RESOURCE_TOOL_NAMES = new Set([LIST_MCP_RESOURCES_TOOL_NAME, 'ReadMcpR
  * when the pool holds the resource tools. A sub-agent got every connected
  * server's instructions whatever its pool: Explore, with no MCP tool at all,
  * took 170k (Linux) and 172k (Mac) chars of them in the 12-13..18 census.
- * The main thread is not filtered — its tools arrive after the servers
- * connect, a deny rule may hide them, and a resources-only server has none.
+ * Where tools do not wait for ToolSearch the main thread is not filtered — its
+ * tools arrive after the servers connect, a deny rule may hide them, and a
+ * resources-only server has none.
  */
 function serversReachableThrough(tools: Tools): (server: ConnectedMCPServer) => boolean {
   const withTools = new Set<string>()
@@ -296,7 +375,7 @@ function serversReachableThrough(tools: Tools): (server: ConnectedMCPServer) => 
  * `getUserContext()` memoized when the session started: /cd, /memory, a
  * worktree and a restore clear the file cache and nothing cleared that memo,
  * so a session that moved kept the old directory's instructions until a
- * compaction. The classifier's copy follows the announcement.
+ * compaction.
  *
  * `omitMemoryIndexes` (a slim sub-agent, see AgentDefinition) announces the
  * family WITHOUT the auto-memory index files. `getMemoryFiles()` is
@@ -307,21 +386,34 @@ const notMemoryIndex = (type: MemoryType): boolean =>
 
 export async function getClaudeMdDeltaAttachment(
   messages: Message[] | undefined,
-  options: { omitMemoryIndexes?: boolean } = {},
+  options: { omitMemoryIndexes?: boolean; subagent?: boolean } = {},
 ): Promise<Attachment[]> {
   const blocks =
     (await loadClaudeMdBlocks(options.omitMemoryIndexes ? notMemoryIndex : undefined)) ?? []
   const current = joinClaudeMdBlocks(blocks)
+  if (!options.omitMemoryIndexes) updateClassifierCopy(current, blocks)
   const delta = getClaudeMdDelta(
     current,
     (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],
     blocks,
+    inMainCheckout,
   )
   if (!delta) return []
-  if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)
-  return [{ type: 'claude_md_delta', ...delta }]
+  return [{ type: 'claude_md_delta', ...delta, ...toldOnce(options.subagent) }]
 }
 
+/**
+ * Gives the auto-mode classifier the family in force, whatever each thread was
+ * told, unless its copy differs only in the checkout the files are in: the copy
+ * stands in front of the transcript the classifier caches, and new paths alone
+ * wrote all of that again.
+ */
+function updateClassifierCopy(current: string, blocks: readonly ClaudeMdBlock[]): void {
+  const byPlace = joinClaudeMdBlocks(
+    blocks.map(block => ({ ...block, text: block.text.replace(block.path, () => inMainCheckout(block.path)) })),
+  )
+  if (byPlace !== getCachedClaudeMdByPlace()) setCachedClaudeMdContent(current || null, byPlace)
+}
 
 /** Exported for tests: pure, so it needs no module mock. */
 export function toMemoryIndexSummary(file: MemoryFileInfo): MemoryIndexSummary {

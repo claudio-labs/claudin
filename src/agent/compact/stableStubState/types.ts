@@ -1,3 +1,4 @@
+import { NO_RESPONSE_REQUESTED } from 'src/agent/messages/constants.js'
 import { estimateImageTokens } from 'src/agent/context/imageTokenEstimator.js'
 import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 
@@ -55,6 +56,18 @@ export type AnyMessage = {
 
 export function getInner(msg: AnyMessage): { role?: string; content?: unknown } {
   return msg.message ?? msg
+}
+
+/**
+ * Whether the model wrote `msg`, so its request carried all that stands before
+ * it and read the cache. An API error and the sentinel a resume appends are the
+ * client's. The text Esc kept of an answer is the model's.
+ */
+export function isAnswerOfModel(msg: AnyMessage): boolean {
+  const inner = getInner(msg)
+  if ((inner.role ?? msg.role) !== 'assistant' || msg.isApiErrorMessage) return false
+  const first = Array.isArray(inner.content) ? (inner.content as AnyContentBlock[])[0] : undefined
+  return first?.type !== 'text' || first.text !== NO_RESPONSE_REQUESTED
 }
 
 export function indexToolUses(messages: readonly AnyMessage[]): Map<string, string> {

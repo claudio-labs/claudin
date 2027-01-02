@@ -172,4 +172,69 @@ describe('getClaudeMdDelta — one file at a time', () => {
     const delta = getClaudeMdDelta(join(FAMILY), [])!
     expect(delta).toEqual({ addedContent: join(FAMILY), contentHash: delta.contentHash, isInitial: true })
   })
+
+  const inWorktree = (b: Block): Block => {
+    const path = b.path.replace('/repo', '/repo/wt')
+    return { path, text: b.text.replace(b.path, path) }
+  }
+  /** `inMainCheckout` of a repository at /repo with a worktree at /repo/wt. */
+  const placeOf = (path: string) => path.replace('/repo/wt/', '/repo/')
+  const deltaIn = (blocks: Block[], history: FakeMsg[]) => getClaudeMdDelta(join(blocks), history, blocks, placeOf)
+
+  // Every file has another path in a worktree, so each move there and back told the same texts again.
+  test('a family that only changed its checkout says nothing, there and back', () => {
+    const first = deltaFor(FAMILY, [])!
+    expect(deltaIn(FAMILY.map(inWorktree), [asMsg(first)])).toBeNull()
+    expect(deltaIn(FAMILY, [asMsg(first)])).toBeNull()
+  })
+
+  test('a file with another text there goes whole, its text from before is named as gone, and the rest says nothing', () => {
+    const first = deltaFor(FAMILY, [])!
+    const there = [block('/repo/wt/AGENTS.md', 'AGENTS-OF-THE-BRANCH'), ...FAMILY.slice(1).map(inWorktree)]
+    const second = deltaIn(there, [asMsg(first)])!
+    expect(second).toMatchObject({ partial: true, addedContent: there[0]!.text, removedPaths: ['/repo/AGENTS.md'] })
+    // The files that only moved are still the ones announced, under the names the conversation has for them.
+    expect(Object.keys(second.blockHashes!)).toEqual(['/repo/wt/AGENTS.md', '/repo/.claudin/rules/git.md', '/repo/CLAUDE.local.md'])
+    expect(deltaIn(there, [asMsg(first), asMsg(second)])).toBeNull()
+
+    const back = deltaIn(FAMILY, [asMsg(first), asMsg(second)])!
+    expect(back).toMatchObject({ addedContent: FAMILY[0]!.text, removedPaths: ['/repo/wt/AGENTS.md'] })
+  })
+
+  test('a file edited here, in a checkout without the edit: the edited text is named as gone', () => {
+    const first = deltaFor(FAMILY, [])!
+    const second = deltaFor(swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2'), [asMsg(first)])!
+    const there = FAMILY.map(inWorktree)
+    expect(deltaIn(there, [asMsg(first), asMsg(second)])).toMatchObject({
+      addedContent: there[1]!.text,
+      removedPaths: ['/repo/.claudin/rules/git.md'],
+    })
+  })
+
+  // A nested worktree loads the main checkout's CLAUDE.local.md and its own. With one taken for the other, a text that
+  // was withdrawn stayed in force.
+  test('two copies of a file in the family each speak for themselves', () => {
+    const main = block('/repo/CLAUDE.local.md', 'NEVER-PUSH')
+    const own = block('/repo/wt/CLAUDE.local.md', 'NEVER-PUSH')
+    const edited = block('/repo/CLAUDE.local.md', 'PUSH-IS-FINE')
+    const history: FakeMsg[] = [asMsg(deltaFor([main], [])!)]
+    const told = (...blocks: Block[]) => {
+      const delta = deltaIn(blocks, history)
+      if (delta) history.push(asMsg(delta))
+      return delta && { text: delta.addedContent, gone: delta.removedPaths }
+    }
+    expect(told(main, own)).toEqual({ text: own.text, gone: undefined })
+    expect(told(edited, own)).toEqual({ text: edited.text, gone: undefined })
+    expect(told(main, own)).toEqual({ text: main.text, gone: undefined })
+    expect(told(main)).toEqual({ text: '', gone: [own.path] })
+  })
+
+  test('control: the same text in another repository is another file', () => {
+    const first = deltaFor(FAMILY, [])!
+    const other = { path: '/other/AGENTS.md', text: FAMILY[0]!.text.replace('/repo/AGENTS.md', '/other/AGENTS.md') }
+    expect(deltaIn([other, ...FAMILY.slice(1)], [asMsg(first)])).toMatchObject({
+      addedContent: other.text,
+      removedPaths: ['/repo/AGENTS.md'],
+    })
+  })
 })

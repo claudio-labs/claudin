@@ -126,6 +126,7 @@ export function getInitialState(): State {
     // Last auto-mode classifier request(s) for /share transcript
     lastClassifierRequests: null,
     cachedClaudeMdContent: null,
+    cachedClaudeMdByPlace: null,
     // In-memory error log for recent errors
     inMemoryErrorLog: [],
     // Session-only plugins from --plugin-dir flag

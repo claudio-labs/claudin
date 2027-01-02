@@ -31,6 +31,10 @@
  * until the next real request. A ping that errors stops the chain for that
  * key — a 400 must never loop.
  *
+ * A timer that fires past the TTL stops the chain too. It does on a machine
+ * that slept: the prefix is gone by then, and the ping would write all of it
+ * again only to keep it (1.87M tokens in three sessions of 2026-12-18..01-01).
+ *
  * A client whose wire would drop the floor, turning the read into a full
  * generation, says how to ping instead: `keepAlivePingParams` returns the
  * body to send, or null for no ping. It is asked when the chain is armed and
@@ -57,8 +61,10 @@ import { logForDebugging } from 'src/shared/debug.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { logError } from 'src/shared/log.js'
 
+/** What one read of the prefix buys. */
+const CACHE_TTL_MS = 5 * 60 * 1000
 /** Below the 5-minute TTL with margin for a slow request. */
-export const PING_AFTER_MS = 4.5 * 60 * 1000
+export const PING_AFTER_MS = 0.9 * CACHE_TTL_MS
 const DEFAULT_MAX_MIN = 30
 const DEFAULT_MAX_TOKENS = 1
 
@@ -115,6 +121,8 @@ type Chain = {
   /** Increments on every real request; a ping only fires for the generation it was armed in. */
   generation: number
   firstArmedAt: number
+  /** When the prefix was last read: the response or the ping this one follows. */
+  armedAt: number
   req: KeepAliveRequest
 }
 
@@ -172,7 +180,7 @@ function schedule(req: KeepAliveRequest, generation: number, firstArmedAt: numbe
   const timer = setTimeout(() => void fire(req.key, generation), PING_AFTER_MS)
   // Never keep the process alive for a ping.
   if (typeof timer === 'object' && 'unref' in timer) timer.unref()
-  chains.set(req.key, { timer, generation, firstArmedAt, req })
+  chains.set(req.key, { timer, generation, firstArmedAt, armedAt: Date.now(), req })
 }
 
 async function fire(key: string, generation: number): Promise<void> {
@@ -183,6 +191,10 @@ async function fire(key: string, generation: number): Promise<void> {
   const at = Date.now()
   if (at - chain.firstArmedAt > maxChainMs()) {
     logForDebugging(`[cache keep-alive] ${key}: chain past its ceiling, stopping`)
+    return
+  }
+  if (at - chain.armedAt > CACHE_TTL_MS) {
+    logForDebugging(`[cache keep-alive] ${key}: the timer fired after the cache expired, stopping`)
     return
   }
   const { req } = chain

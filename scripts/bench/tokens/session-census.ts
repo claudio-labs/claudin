@@ -92,6 +92,7 @@ const PRICES: ReadonlyArray<{ pattern: RegExp; price: Price }> = [
   { pattern: /opus-5-6/, price: { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 } },
   { pattern: /opus-5-5/, price: { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 } },
   { pattern: /opus-(4-[5-8]|5)/, price: { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 } },
+  { pattern: /sonnet-5-[56]/, price: { input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 } },
   { pattern: /sonnet-5/, price: { input: 2, write5m: 2.5, write1h: 4, read: 0.2, output: 10 } },
   { pattern: /sonnet/, price: { input: 3, write5m: 3.75, write1h: 6, read: 0.3, output: 15 } },
   {

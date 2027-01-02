@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { createAssistantMessage, createUserMessage, normalizeMessagesForAPI } from 'src/agent/messages/messages.js'
 import {
   buildCopilotDynamicHeaders,
   detectCopilotInitiator,
@@ -72,6 +73,26 @@ describe('detectCopilotInitiator', () => {
         { role: 'user', content: [toolResult(), text('e mais isso')] },
       ]),
     ).toBe('user')
+  })
+
+  // A text that must outlive a clip stands beside the result instead of inside it. Read as a turn of the user, each
+  // one cost a premium request in the middle of the agent's work.
+  test('a <system-reminder> beside the tool_results is the same continuation → agent', () => {
+    const reminder = text('<system-reminder>\nA rule changed.\n</system-reminder>')
+    expect(detectCopilotInitiator([{ role: 'user', content: [toolResult(), toolResult(), reminder] }])).toBe('agent')
+    expect(detectCopilotInitiator([{ role: 'user', content: [reminder, text('oi')] }])).toBe('user')
+    expect(detectCopilotInitiator([{ role: 'user', content: [reminder] }])).toBe('user')
+  })
+
+  test('so is a message the user typed while the agent worked', () => {
+    const sent = normalizeMessagesForAPI([
+      createUserMessage({ content: 'faz X' }),
+      createAssistantMessage({ content: [{ type: 'tool_use', id: 'tu_1', name: 'Bash', input: {} }] as never }),
+      createUserMessage({ content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: 'ok' }] }),
+      { type: 'attachment', uuid: 'q1', timestamp: '2027-01-02T00:00:00.000Z', attachment: { type: 'queued_command', prompt: 'e isso', commandMode: 'prompt' } } as never,
+    ])
+    expect(JSON.stringify(sent.at(-1))).toContain('e isso')
+    expect(detectCopilotInitiator(sent)).toBe('agent')
   })
 })
 

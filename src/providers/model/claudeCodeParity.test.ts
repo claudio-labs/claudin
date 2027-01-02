@@ -36,6 +36,7 @@ import { THINKING_BINDING_CONTROLS_BETA_HEADER } from 'src/shared/constants/beta
 import {
   COST_HAIKU_55,
   COST_TIER_2_10,
+  COST_TIER_2_10_CACHE_READ_0_10,
   COST_TIER_4_20,
   COST_TIER_8_40_CACHE_READ_0_20,
   MODEL_COSTS,
@@ -82,6 +83,12 @@ const TIERS: Record<string, ModelCosts> = {
   tier_8_40_cache_read_0_20: COST_TIER_8_40_CACHE_READ_0_20,
 }
 
+// Prices that changed after a capture. Sonnet 5.5's is of 2.1.284, from before
+// its cache read went from $0.20 to $0.10 (API release notes, 2026-10-07).
+const PRICED_SINCE: Record<string, ModelCosts> = {
+  'claude-sonnet-5-5': COST_TIER_2_10_CACHE_READ_0_10,
+}
+
 test('the capture is on disk (an empty fixture dir would pass every check below)', () => {
   expect(fixtures.map(f => f.model).sort()).toEqual([
     'claude-fable-5-2',
@@ -119,7 +126,7 @@ describe.each(fixtures.map(f => [f.model, f] as const))('%s matches Claude Code'
 
   test(`bills at ${f.catalog.pricing}`, () => {
     expect(TIERS[f.catalog.pricing]).toBeDefined()
-    expect(MODEL_COSTS[firstPartyNameToCanonical(model)]).toEqual(TIERS[f.catalog.pricing]!)
+    expect(MODEL_COSTS[firstPartyNameToCanonical(model)]).toEqual(PRICED_SINCE[model] ?? TIERS[f.catalog.pricing]!)
   })
 
   // Claude Code sends thinking-binding-controls and echoes thinking verbatim.

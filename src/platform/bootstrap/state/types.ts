@@ -109,6 +109,9 @@ export type State = {
   // CLAUDE.md content cached by context.ts for the auto-mode classifier.
   // Breaks the yoloClassifier → claudemd → filesystem → permissions cycle.
   cachedClaudeMdContent: string | null
+  // The same with each file under its path in the main checkout, which tells a
+  // new text from a new checkout (injections.ts); null where context.ts set it.
+  cachedClaudeMdByPlace: string | null
   // In-memory error log for recent errors
   inMemoryErrorLog: Array<{ error: string; timestamp: string }>
   // Session-only plugins from --plugin-dir flag

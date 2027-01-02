@@ -16,6 +16,9 @@ the collapsed badge broke two snapshots that were red already, and only Linux CI
 - Answer only for the failing NAMES `main` does not have, never for the count. Run `main` at the same time and with the
   same `PATH`: a base log from earlier in the day put two failures on a change that `main` had by then too (2026-12-27).
   Rerun a name only the branch has, alone, five times in each tree before looking for a cause.
+- Count the files that did not load too, by `Unhandled error between tests` in the logs. Such a file prints no `(fail)` line,
+  so a comparison of names passes over it. `tsc` does not read `scripts/`, so nothing else tells of a bench that imports a
+  name you removed: `measure-bash-filter-replay.test.ts` was broken behind a clean comparison (2027-01-01, #457).
 - The cheapest comparison (2026-12-31, #447): the branch alone, 40 files a process, one batch at a time, about 14
   minutes; then only the files with a red test on `main`, three times; then `comm` on the two lists of names. It gave 64
   names in 25 files, none from the change. Keep bun's `src/….test.ts:` header lines in the log, or nothing says which

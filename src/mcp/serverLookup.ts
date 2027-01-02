@@ -34,7 +34,7 @@ export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {
  * either shape.
  */
 export function commandBelongsToServer(
-  command: Command,
+  command: Pick<Command, 'name'>,
   serverName: string,
 ): boolean {
   const normalized = normalizeNameForMCP(serverName)

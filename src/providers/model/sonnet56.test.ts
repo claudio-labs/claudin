@@ -49,7 +49,7 @@ import {
   getAvailableEffortLevels,
   getDefaultEffortForModel,
 } from 'src/providers/effort/effort.js'
-import { COST_TIER_2_10, MODEL_COSTS } from 'src/providers/usage/modelCost.js'
+import { COST_TIER_2_10_CACHE_READ_0_10, MODEL_COSTS } from 'src/providers/usage/modelCost.js'
 import {
   CLAUDE_SONNET_4_5_CONFIG,
   CLAUDE_SONNET_5_6_CONFIG,
@@ -119,8 +119,8 @@ test('gets the full 128k max-output default', () => {
 
 test('bills at the $2/$10 tier, like Sonnet 5.5', () => {
   const canonical = firstPartyNameToCanonical(CLAUDE_SONNET_5_6_CONFIG.firstParty)
-  expect(MODEL_COSTS[canonical]).toBe(COST_TIER_2_10)
-  expect(MODEL_COSTS['claude-sonnet-5-5']).toBe(COST_TIER_2_10)
+  expect(MODEL_COSTS[canonical]).toBe(COST_TIER_2_10_CACHE_READ_0_10)
+  expect(MODEL_COSTS['claude-sonnet-5-5']).toBe(COST_TIER_2_10_CACHE_READ_0_10)
 })
 
 test('names itself Sonnet 5.6 on every display path', () => {

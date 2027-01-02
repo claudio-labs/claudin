@@ -56,8 +56,9 @@ the model asked for. The table itself speaks for 13 of the 17,394 commands, sinc
   call costs more than the links did.
 - Waking the Git tool's re-run delta, which the old filter kept asleep ([[git-tool-design]]).
 - A `| cat` or `full: true` hint on a shortened diff: Bash took the `| cat` off and gave the same table again.
-- Leaving out text the conversation already showed, about $47 in those 25 days and the largest saving left. The model asked
-  for it again, so it is another problem. Not started.
+- Leaving out text the conversation already showed. The $47 in 25 days first written here counted copies a clip had already
+  removed; live text shown again is $49.5 in 14 days over all tools, and only about $4 of it could go without the model
+  asking again ([[census-2027-01-01-context-blocks-and-levers]]).
 
 **Evidence:** #457. `noiseOnly.test.ts` and `BashTool.asWritten.test.ts` (red on `main` first), `progress.test.ts`,
 `reductionFloors.test.ts`: over 35 captures the table takes 46% of the characters and the filters took 56%, answers

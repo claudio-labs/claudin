@@ -100,6 +100,11 @@ const hashOf = (text: string): string => djb2Hash(text).toString(36)
  * history, one after the family went empty and one after a delta with no
  * per-file hashes still send it all.
  *
+ * `placeOf` says where a path is in the main checkout (`inMainCheckout`). Each
+ * checkout has its own copy of AGENTS.md and the rules, so a move to a worktree
+ * and back told the same texts again: a file with the text its place had is
+ * not told, as on-demand rules are not (`dropCopiesInContext`).
+ *
  * Pure function: all state — current content, prior transcript — is
  * passed in. No reads from globals or memoized caches.
  */
@@ -107,6 +112,7 @@ export function getClaudeMdDelta(
   currentContent: string | null | undefined,
   messages: readonly ScannableMessage[],
   blocks?: readonly Block[],
+  placeOf: (path: string) => string = path => path,
 ): ClaudeMdDelta | null {
   let lastAnnouncedHash: string | null = null
   let lastBlockHashes: Record<string, string> | null = null
@@ -152,14 +158,31 @@ export function getClaudeMdDelta(
   }
 
   const previous = lastBlockHashes
-  const current = blockHashes
-  const changed = blocks.filter(block => previous[block.path] !== current[block.path])
-  const removedPaths = Object.keys(previous).filter(path => !(path in current))
+  // What left the family, by its place: a file under a new path may be one of
+  // these in another checkout. A file still in the family speaks for itself: a
+  // nested worktree loads the main checkout's CLAUDE.local.md and its own.
+  const left = new Map(Object.keys(previous).filter(path => !(path in blockHashes)).map(path => [placeOf(path), path]))
+  const changed: Block[] = []
+  // The files the conversation holds from here on, each under the path it was
+  // announced with. A block names its path once, in its heading, so with that
+  // path put back it must hash to what the announcement kept.
+  const held: Record<string, string> = {}
+  for (const block of blocks) {
+    const path = block.path in previous ? block.path : left.get(placeOf(block.path))
+    if (path !== undefined && previous[path] === hashOf(block.text.replace(block.path, () => path))) {
+      held[path] = previous[path]
+    } else {
+      changed.push(block)
+      held[block.path] = blockHashes[block.path]!
+    }
+  }
+  const removedPaths = Object.keys(previous).filter(path => !(path in held))
+  if (changed.length === 0 && removedPaths.length === 0) return null
   return {
     addedContent: changed.map(block => block.text).join('\n\n'),
     contentHash: currentHash,
     isInitial: false,
-    blockHashes,
+    blockHashes: held,
     partial: true,
     ...(removedPaths.length > 0 && { removedPaths }),
   }

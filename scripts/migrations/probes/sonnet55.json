@@ -66,7 +66,7 @@
     {
       "name": "cost entry removed",
       "source": "src/providers/usage/modelCost.ts",
-      "find": "  [firstPartyNameToCanonical(CLAUDE_SONNET_5_5_CONFIG.firstParty)]:\n    COST_TIER_2_10,\n",
+      "find": "  [firstPartyNameToCanonical(CLAUDE_SONNET_5_5_CONFIG.firstParty)]:\n    COST_TIER_2_10_CACHE_READ_0_10,\n",
       "replace": ""
     },
     {

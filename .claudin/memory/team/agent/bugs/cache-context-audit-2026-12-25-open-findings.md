@@ -24,8 +24,9 @@ are true in the code and small in use.
   nearly all Git. Agent is left out on purpose (`toolContract.ts`). **Reading the flag was tried in #437 and
   taken back** (`240dad15`, `8aaf366e`): it answers for a tool, not for a call. After an idle hour the reply to
   a `gh pr create` became a ten-token stub, and 390 replies of mutations in the period were short enough to go
-  whole. Git's delta also checks only its last delivery, not the full diff behind it, so a third `git diff`
-  pointed at hunks that were gone. It needs a flag per call, and that check, first.
+  whole. It needs a flag per call first. The other objection, Git's delta pointing at hunks that were gone, left
+  with the delta in #457. Measured per call on 2027-01-01: reads hold 1.9M of Git's 3.1M result tokens, and
+  clipping them saves $1 / $13 / $20 in two weeks ([[census-2027-01-01-context-blocks-and-levers]]).
 - **The autocompact breaker lasts one prompt**: the count is on the loop's State. It never tripped, and #437
   only corrects its log line, which said "this session". Don't move it to the session: past 3 failures
   `query.ts` refuses every request over the threshold, so the session would be stuck.

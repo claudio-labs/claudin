@@ -96,12 +96,12 @@ describe('armProcessEnv', () => {
 })
 
 describe('pricedUsd', () => {
-  test('sums the calls and prices 1h writes at the 1h rate (Sonnet 5.x: $2 / $10 / $4 / $0.2)', () => {
+  test('sums the calls and prices 1h writes at the 1h rate (Sonnet 5.5: $2 / $10 / $4 / $0.1)', () => {
     const rows: UsageRow[] = [
       { in: 2, out: 1_000, cR: 0, cW: 16_000, cW5m: 0, cW1h: 16_000 },
       { in: 2, out: 500, cR: 16_000, cW: 2_000, cW5m: 0, cW1h: 2_000 },
     ]
-    expect(pricedUsd('claude-sonnet-5-5', rows)).toBeCloseTo((4 * 2 + 1_500 * 10 + 18_000 * 4 + 16_000 * 0.2) / 1e6, 9)
+    expect(pricedUsd('claude-sonnet-5-5', rows)).toBeCloseTo((4 * 2 + 1_500 * 10 + 18_000 * 4 + 16_000 * 0.1) / 1e6, 9)
   })
 
   test('a write the API did not split by TTL is priced at 5m', () => {

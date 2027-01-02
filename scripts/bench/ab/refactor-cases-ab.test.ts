@@ -47,9 +47,9 @@ describe('transcriptCost', () => {
         type: 'assistant',
         message: { id, usage: { input_tokens: 10, output_tokens: out, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 } },
       })
-    // Sonnet 5.5: $0.20 per MTok read, $10 per MTok out, $2 per MTok in.
+    // Sonnet 5.5: $0.10 per MTok read, $10 per MTok out, $2 per MTok in.
     const cost = transcriptCost([line('m1', 5), line('m1', 100_000), line('m2', 0)].join('\n'), 'claude-sonnet-5-5')
-    expect(cost).toBeCloseTo(0.2 * 2 + 10 * 0.1 + (2 * 20) / 1e6, 6)
+    expect(cost).toBeCloseTo(0.1 * 2 + 10 * 0.1 + (2 * 20) / 1e6, 6)
   })
 })
 

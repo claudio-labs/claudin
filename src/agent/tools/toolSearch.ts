@@ -21,7 +21,7 @@ import {
 } from 'src/tools/Tool.js'
 import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js'
 import {
-  formatDeferredToolLine,
+  formatDeferredToolLines,
   isDeferredTool,
   isDeferredToolsDeltaEnabled,
   TOOL_SEARCH_TOOL_NAME,
@@ -796,7 +796,7 @@ export function getDeferredToolsDelta(
 
   return {
     addedNames: added.map(t => t.name).sort(),
-    addedLines: added.map(formatDeferredToolLine).sort(),
+    addedLines: formatDeferredToolLines(added),
     removedNames: removed.sort(),
   }
 }

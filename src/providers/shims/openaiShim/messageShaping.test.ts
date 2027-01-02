@@ -266,3 +266,55 @@ test('injects semantic assistant message when tool result is followed by user me
   expect(semanticMsg.role).toBe('assistant')
   expect(semanticMsg.content).toBe('[Tool execution interrupted by user]')
 })
+
+// What the user types while the agent works, and what a conversation is told once, stand beside the tool_result so that
+// a clip leaves them (normalize.ts). Nobody interrupted anything there.
+test('a reminder beside a tool result goes inside its message, and no interrupted turn is invented', async () => {
+  const note = '<system-reminder>\nThe user sent a new message while you were working:\nTYPED\n</system-reminder>'
+  const sent = async (results: unknown[]): Promise<unknown> => {
+    let messages: unknown
+    globalThis.fetch = (async (_input: unknown, init: RequestInit | undefined) => {
+      messages = JSON.parse(String(init?.body)).messages
+      return makeNonStreamResponse()
+    }) as FetchType
+    await (createOpenAIShimClient({}) as OpenAIShimClient).beta.messages.create({
+      model: 'mistral-large-latest',
+      messages: [
+        { role: 'assistant', content: [{ type: 'tool_use', id: 'call_1', name: 'search', input: {} }] },
+        { role: 'user', content: results },
+      ],
+      max_tokens: 64,
+      stream: false,
+    })
+    return messages
+  }
+  const result = (content: string) => ({ type: 'tool_result', tool_use_id: 'call_1', content })
+
+  // The same bytes as when it was joined to the result before, which a provider's prompt cache holds.
+  expect(await sent([result('Result'), { type: 'text', text: note }])).toEqual(await sent([result(`Result\n\n${note}`)]))
+})
+
+test('control: a prompt of the user after a tool result is a turn of theirs', async () => {
+  let messages: Array<{ role: string }> = []
+  globalThis.fetch = (async (_input: unknown, init: RequestInit | undefined) => {
+    messages = JSON.parse(String(init?.body)).messages
+    return makeNonStreamResponse()
+  }) as FetchType
+  await (createOpenAIShimClient({}) as OpenAIShimClient).beta.messages.create({
+    model: 'mistral-large-latest',
+    messages: [
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'call_1', name: 'search', input: {} }] },
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'call_1', content: 'Result' },
+          { type: 'text', text: 'Next user query' },
+          { type: 'text', text: '<system-reminder>\nplan mode is on\n</system-reminder>' },
+        ],
+      },
+    ],
+    max_tokens: 64,
+    stream: false,
+  })
+  expect(messages.map(m => m.role)).toEqual(['assistant', 'tool', 'assistant', 'user'])
+})
