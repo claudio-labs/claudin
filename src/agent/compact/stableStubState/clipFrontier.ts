@@ -264,7 +264,7 @@ function holdsToolResult(content: unknown): boolean {
  * patchText. The rewrite starts at the oldest clipped block either way, so
  * keeping the tail costs no cache.
  */
-const KEEP_RECENT_INPUT_TURNS = 10
+export const KEEP_RECENT_INPUT_RESULTS = 10
 
 /** The tool_use ids answered at or after `fromIdx`. */
 function toolResultIdsFrom(messages: readonly AnyMessage[], fromIdx: number): Set<string> {
@@ -391,7 +391,7 @@ function clearableInputTokens(
  * with the two savings summed, so one clip event covers both; ids whose
  * inputs were already clipped contribute only their result side.
  * A call's input is protected while its result sits in the last
- * `max(keepRecentTurns, KEEP_RECENT_INPUT_TURNS)` turns.
+ * `max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS)` turns.
  */
 export function collectClearableCandidates(
   messages: readonly AnyMessage[],
@@ -426,7 +426,7 @@ export function collectClearableCandidates(
   // and with parallel calls several.
   const inputCutoffIdx = findTurnCutoffIndex(
     messages,
-    Math.max(keepRecentTurns, KEEP_RECENT_INPUT_TURNS),
+    Math.max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS),
   )
   const recentCalls =
     inputCutoffIdx > 0 ? toolResultIdsFrom(messages, inputCutoffIdx) : null

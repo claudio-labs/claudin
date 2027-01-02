@@ -64,6 +64,14 @@ export const COST_TIER_2_10 = {
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
 
+// Pricing tier for Sonnet 5.5 and 5.6: Sonnet 5's $2/$10 with a cache read of
+// 0.05x the input ($0.10), as Opus 5.5 and 5.6 have. 5.5 launched at 0.1x and
+// was cut on 2026-10-07 (API release notes); 5.6 launched with the lower one.
+export const COST_TIER_2_10_CACHE_READ_0_10 = {
+  ...COST_TIER_2_10,
+  promptCacheReadTokens: 0.1,
+} as const satisfies ModelCosts
+
 // Standard pricing tier for Sonnet models: $3 input / $15 output per Mtok
 export const COST_TIER_3_15 = {
   inputTokens: 3,
@@ -395,12 +403,10 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
   // $3/$15 once scheduled for 2026-09-01 was cancelled, per the pricing docs.
   [firstPartyNameToCanonical(CLAUDE_SONNET_5_CONFIG.firstParty)]:
     COST_TIER_2_10,
-  // Sonnet 5.5 kept Sonnet 5's price, cache multipliers included.
   [firstPartyNameToCanonical(CLAUDE_SONNET_5_5_CONFIG.firstParty)]:
-    COST_TIER_2_10,
-  // Sonnet 5.6 keeps it again — $2/$10 with the standard 0.1x cache read.
+    COST_TIER_2_10_CACHE_READ_0_10,
   [firstPartyNameToCanonical(CLAUDE_SONNET_5_6_CONFIG.firstParty)]:
-    COST_TIER_2_10,
+    COST_TIER_2_10_CACHE_READ_0_10,
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_CONFIG.firstParty)]: COST_TIER_15_75,
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_1_CONFIG.firstParty)]:
     COST_TIER_15_75,
