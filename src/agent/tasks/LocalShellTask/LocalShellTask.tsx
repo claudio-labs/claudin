@@ -186,7 +186,13 @@ function exitCodeOf(command: string, result: ExecResult): number {
   const hidden = result.code === 0 ? hiddenPipeExit(command, result.pipeStatus, result.stdout) : undefined;
   return hidden?.command === undefined ? result.code : hidden.code;
 }
-function enqueueShellNotification(taskId: string, description: string, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, toolUseId?: string, kind: BashTaskKind = 'bash', agentId?: AgentId, note?: string): void {
+type BackgroundRun = Omit<LocalShellSpawnInput, 'monitorStream'>;
+function enqueueShellNotification(taskId: string, {
+  description,
+  toolUseId,
+  kind,
+  agentId
+}: BackgroundRun, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, note?: string): void {
   // Atomically check and set notified flag to prevent duplicate notifications.
   // If the task was already marked as notified (e.g., by TaskStopTool), skip
   // enqueueing to avoid sending redundant messages to the model.
@@ -254,6 +260,47 @@ function enqueueShellNotification(taskId: string, description: string, status: '
     mode: 'task-notification',
     priority: feature('MONITOR_TOOL') ? 'next' : 'later',
     agentId
+  });
+}
+
+/**
+ * Follows a run in the background to its end, whichever way it went there: its
+ * task takes the verdict and the model is told once. `beforeNotice` is for what
+ * has to come before the notice, and may add a line to it.
+ */
+function tellWhenEnded(taskId: string, shellCommand: ShellCommand, run: BackgroundRun, stopWatching: () => void, setAppState: SetAppState, beforeNotice?: (result: ExecResult, wasKilled: boolean) => Promise<string | undefined>): void {
+  void shellCommand.result.then(async result => {
+    stopWatching();
+    await flushAndCleanup(shellCommand);
+    const code = exitCodeOf(run.command, result);
+    let wasKilled = false;
+    let cleanupFn: (() => void) | undefined;
+    updateTaskState<LocalShellTaskState>(taskId, setAppState, task => {
+      if (task.status === 'killed') {
+        wasKilled = true;
+        return task;
+      }
+
+      // Capture cleanup function to call outside of updater
+      cleanupFn = task.unregisterCleanup;
+      return {
+        ...task,
+        status: code === 0 ? 'completed' : 'failed',
+        result: {
+          code,
+          interrupted: result.interrupted
+        },
+        shellCommand: null,
+        unregisterCleanup: undefined,
+        endTime: Date.now()
+      };
+    });
+
+    // Call cleanup outside of the state updater (avoid side effects in updater)
+    cleanupFn?.();
+    const note = await beforeNotice?.(result, wasKilled);
+    enqueueShellNotification(taskId, run, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, note);
+    void evictTaskOutput(taskId);
   });
 }
 export const LocalShellTask: Task = {
@@ -344,42 +391,21 @@ export async function spawnShellTask(input: LocalShellSpawnInput & {
     outputPath: getTaskOutputPath(taskId),
     timeoutMs: monitorStream.timeoutMs
   }, monitorStreamDeps(taskId, agentId, setAppState)) : null;
-  void shellCommand.result.then(async result => {
-    cancelStallWatchdog();
-    await flushAndCleanup(shellCommand);
-    const code = exitCodeOf(command, result);
-    let wasKilled = false;
-    updateTaskState<LocalShellTaskState>(taskId, setAppState, task => {
-      if (task.status === 'killed') {
-        wasKilled = true;
-        return task;
-      }
-      return {
-        ...task,
-        status: code === 0 ? 'completed' : 'failed',
-        result: {
-          code,
-          interrupted: result.interrupted
-        },
-        shellCommand: null,
-        unregisterCleanup: undefined,
-        endTime: Date.now()
-      };
-    });
+  const run = {
+    command,
+    description,
+    toolUseId,
+    agentId,
+    kind
+  };
+  tellWhenEnded(taskId, shellCommand, run, cancelStallWatchdog, setAppState, async (result, wasKilled) => {
     // The last lines go out before the exit notice; a stopped task gets none.
     await stream?.stop({
       flush: !wasKilled
     });
     // What the command left running when it ended becomes a task of its own
     // (`CLAUDIN_ADOPT_LEFTOVERS`, leftovers.ts), named in the notification.
-    const leftoverNote = !wasKilled && result.leftovers ? adoptLeftoversNote(result.leftovers, {
-      command,
-      description,
-      toolUseId,
-      agentId
-    }, setAppState) : undefined;
-    enqueueShellNotification(taskId, description, wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed', code, setAppState, toolUseId, kind, agentId, leftoverNote);
-    void evictTaskOutput(taskId);
+    return !wasKilled && result.leftovers ? adoptLeftoversNote(result.leftovers, run, setAppState) : undefined;
   });
   return {
     taskId,
@@ -467,45 +493,13 @@ function backgroundTask(taskId: string, getAppState: () => AppState, setAppState
   const cancelStallWatchdog = startStallWatchdog(taskId, description, kind, toolUseId, agentId, {
     shellPid: shellCommand.pid
   });
-
-  // Set up result handler
-  void shellCommand.result.then(async result => {
-    cancelStallWatchdog();
-    await flushAndCleanup(shellCommand);
-    const code = exitCodeOf(command, result);
-    let wasKilled = false;
-    let cleanupFn: (() => void) | undefined;
-    updateTaskState<LocalShellTaskState>(taskId, setAppState, t => {
-      if (t.status === 'killed') {
-        wasKilled = true;
-        return t;
-      }
-
-      // Capture cleanup function to call outside of updater
-      cleanupFn = t.unregisterCleanup;
-      return {
-        ...t,
-        status: code === 0 ? 'completed' : 'failed',
-        result: {
-          code,
-          interrupted: result.interrupted
-        },
-        shellCommand: null,
-        unregisterCleanup: undefined,
-        endTime: Date.now()
-      };
-    });
-
-    // Call cleanup outside of the state updater (avoid side effects in updater)
-    cleanupFn?.();
-    if (wasKilled) {
-      enqueueShellNotification(taskId, description, 'killed', code, setAppState, toolUseId, kind, agentId);
-    } else {
-      const finalStatus = code === 0 ? 'completed' : 'failed';
-      enqueueShellNotification(taskId, description, finalStatus, code, setAppState, toolUseId, kind, agentId);
-    }
-    void evictTaskOutput(taskId);
-  });
+  tellWhenEnded(taskId, shellCommand, {
+    command,
+    description,
+    toolUseId,
+    agentId,
+    kind
+  }, cancelStallWatchdog, setAppState);
   return true;
 }
 
@@ -586,37 +580,12 @@ export function backgroundExistingForegroundTask(taskId: string, shellCommand: S
   const cancelStallWatchdog = startStallWatchdog(taskId, description, undefined, toolUseId, agentId, {
     shellPid: shellCommand.pid
   });
-
-  // Set up result handler (mirrors backgroundTask's handler)
-  void shellCommand.result.then(async result => {
-    cancelStallWatchdog();
-    await flushAndCleanup(shellCommand);
-    const code = exitCodeOf(command, result);
-    let wasKilled = false;
-    let cleanupFn: (() => void) | undefined;
-    updateTaskState<LocalShellTaskState>(taskId, setAppState, t => {
-      if (t.status === 'killed') {
-        wasKilled = true;
-        return t;
-      }
-      cleanupFn = t.unregisterCleanup;
-      return {
-        ...t,
-        status: code === 0 ? 'completed' : 'failed',
-        result: {
-          code,
-          interrupted: result.interrupted
-        },
-        shellCommand: null,
-        unregisterCleanup: undefined,
-        endTime: Date.now()
-      };
-    });
-    cleanupFn?.();
-    const finalStatus = wasKilled ? 'killed' : code === 0 ? 'completed' : 'failed';
-    enqueueShellNotification(taskId, description, finalStatus, code, setAppState, toolUseId, undefined, agentId);
-    void evictTaskOutput(taskId);
-  });
+  tellWhenEnded(taskId, shellCommand, {
+    command,
+    description,
+    toolUseId,
+    agentId
+  }, cancelStallWatchdog, setAppState);
   return true;
 }
 
