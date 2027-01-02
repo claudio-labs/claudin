@@ -11,14 +11,14 @@
   "probes": [
     {
       "name": "a mid-session delta sends every file",
-      "find": "  const changed = blocks.filter(block => previous[block.path] !== current[block.path])",
-      "replace": "  const changed = blocks",
+      "find": "    .filter(block => previous[block.path] !== current[block.path])\n",
+      "replace": "",
       "comment": "The 12-18 census fixes, context group."
     },
     {
       "name": "a sub-agent gets every server's instructions",
-      "find": "    options.subagent ? serversReachableThrough(tools) : undefined,",
-      "replace": "    undefined,",
+      "find": "      : options.subagent\n        ? serversReachableThrough(tools)\n        : undefined,",
+      "replace": "      : undefined,",
       "source": "src/agent/attachments/injections.ts"
     },
     {

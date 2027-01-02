@@ -1,0 +1,186 @@
+{
+  "test": [
+    "src/agent/messages/normalize.test.ts",
+    "src/agent/messages/attachments.test.ts",
+    "src/agent/compact/stableStubState.test.ts",
+    "src/agent/cache/anthropic/keepAlive.test.ts",
+    "src/providers/usage/modelCost.test.ts",
+    "src/memory/instructions/claudeMdDelta.test.ts",
+    "src/permissions/yoloClassifier/transcript.test.ts",
+    "src/agent/tools/toolSearch.test.ts",
+    "src/tools/ToolSearchTool/ToolSearchTool.test.ts",
+    "src/agent/attachments/mcpInstructions.perThread.test.ts",
+    "src/agent/attachments/injections.claudeMdDelta.test.ts"
+  ],
+  "source": "src/agent/messages/normalize.ts",
+  "probes": [
+    {
+      "name": "what the user types goes inside the result",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "  beside = !b.isMeta,\n",
+      "replace": "  beside = false,\n"
+    },
+    {
+      "name": "every note of the app stays beside the result",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "  beside = !b.isMeta,\n",
+      "replace": "  beside = true,\n"
+    },
+    {
+      "name": "a change of CLAUDE.md goes inside the result",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "('outlivesClip' in message.attachment && message.attachment.outlivesClip) || undefined",
+      "replace": "undefined"
+    },
+    {
+      "name": "a change of CLAUDE.md carries no mark",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "...(delta.partial && { outlivesClip: true as const })",
+      "replace": "...{}"
+    },
+    {
+      "name": "the instructions of a sub-agent carry the mark",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "onFirstUse && !options.subagent && { outlivesClip: true as const }",
+      "replace": "onFirstUse && { outlivesClip: true as const }"
+    },
+    {
+      "name": "each result of a batch counts as a turn",
+      "source": "src/agent/compact/stableStubState/clipFrontier.ts",
+      "find": "    if (!isResult || !inBatch) {\n",
+      "replace": "    if (isResult || !isResult) {\n"
+    },
+    {
+      "name": "two batches in a row count as one",
+      "source": "src/agent/compact/stableStubState/clipFrontier.ts",
+      "find": "    if (role === 'assistant') inBatch = false\n",
+      "replace": ""
+    },
+    {
+      "name": "a ping goes out after the cache expired",
+      "source": "src/agent/cache/anthropic/keepAlive.ts",
+      "find": "  if (at - chain.armedAt > CACHE_TTL_MS) {\n",
+      "replace": "  if (at - chain.armedAt > Infinity) {\n"
+    },
+    {
+      "name": "the age of a ping counts from the first one",
+      "source": "src/agent/cache/anthropic/keepAlive.ts",
+      "find": "  if (at - chain.armedAt > CACHE_TTL_MS) {\n",
+      "replace": "  if (at - chain.firstArmedAt > CACHE_TTL_MS) {\n"
+    },
+    {
+      "name": "Sonnet 5.6 reads its cache at the price of Sonnet 5",
+      "source": "src/providers/usage/modelCost.ts",
+      "find": "  [firstPartyNameToCanonical(CLAUDE_SONNET_5_6_CONFIG.firstParty)]:\n    COST_TIER_2_10_CACHE_READ_0_10,",
+      "replace": "  [firstPartyNameToCanonical(CLAUDE_SONNET_5_6_CONFIG.firstParty)]:\n    COST_TIER_2_10,"
+    },
+    {
+      "name": "a moved file goes whole",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "      if (from === undefined) return block.text\n",
+      "replace": "      if (from !== null) return block.text\n"
+    },
+    {
+      "name": "a text a later announcement gave counts as given above",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "      wholeBlockHashes = lastBlockHashes ?? {}\n    }\n",
+      "replace": "    }\n    wholeBlockHashes = lastBlockHashes ?? {}\n"
+    },
+    {
+      "name": "the old path of a moved file is told as gone",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "      named.add(from)\n",
+      "replace": ""
+    },
+    {
+      "name": "the line does not say which of two texts it means",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "the same text as first given above$",
+      "replace": "the same text as given above$"
+    },
+    {
+      "name": "a changed CLAUDE.md goes in front of the judge's transcript",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "  return inForce !== null && front !== '' && toldHash === claudeMdHash(inForce)\n",
+      "replace": "  return inForce !== null && front !== '' && toldHash === ''\n"
+    },
+    {
+      "name": "the front is the text of another record",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "  return inForce !== null && front !== '' && toldHash === claudeMdHash(inForce)\n",
+      "replace": "  return inForce !== null && front !== ''\n"
+    },
+    {
+      "name": "a change the cut dropped reaches nobody",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "=== record.changes.size\n",
+      "replace": ">= 0\n"
+    },
+    {
+      "name": "the judge is not told that a file went away",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "  const gone = removedPaths.length > 0 ? `No longer part of it: ${removedPaths.join(', ')}` : ''\n  return { role",
+      "replace": "  const gone = ''\n  return { role"
+    },
+    {
+      "name": "the text of a file can open a line of the transcript",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "replaces its earlier text): ${jsonStringify(block.text)}\\n`",
+      "replace": "replaces its earlier text): ${block.text}\\n`"
+    },
+    {
+      "name": "every MCP tool has its server's whole prefix",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "  return grouped.join('\\n').length < plain.join('\\n').length ? grouped : plain\n",
+      "replace": "  return plain\n"
+    },
+    {
+      "name": "a lone tool is split from its prefix",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "  return grouped.join('\\n').length < plain.join('\\n').length ? grouped : plain\n",
+      "replace": "  return grouped\n"
+    },
+    {
+      "name": "a server not signed in to has a line of its own",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "    if (names.length === 1 && names[0] === SIGN_IN_TOOL) {\n",
+      "replace": "    if (names.length === 0) {\n"
+    },
+    {
+      "name": "a short name selects nothing",
+      "source": "src/tools/ToolSearchTool/ToolSearchTool.ts",
+      "find": "  return found.length === 1 ? found[0] : undefined\n",
+      "replace": "  return undefined\n"
+    },
+    {
+      "name": "a short name two servers have selects the first",
+      "source": "src/tools/ToolSearchTool/ToolSearchTool.ts",
+      "find": "  return found.length === 1 ? found[0] : undefined\n",
+      "replace": "  return found[0]\n"
+    },
+    {
+      "name": "every server instructs at the start",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "    onFirstUse\n      ? serversInUse(tools, messages ?? [])\n",
+      "replace": "    onFirstUse\n      ? undefined\n"
+    },
+    {
+      "name": "a server whose tool was called does not instruct",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "if (block.type === 'tool_use') used.add(block.name)",
+      "replace": "if (block.type === 'tool_use') continue"
+    },
+    {
+      "name": "a server with a tool in the prompt waits",
+      "source": "src/agent/attachments/injections.ts",
+      "find": "    if (!isDeferredTool(tool) || used.has(tool.name)) inUse",
+      "replace": "    if (used.has(tool.name)) inUse"
+    },
+    {
+      "name": "a server with resources and no tool never instructs",
+      "source": "src/agent/attachments/injections.ts",
+      "find": " || (!withTools.has(server.name) && reachable(server))\n",
+      "replace": "\n"
+    }
+  ]
+}
