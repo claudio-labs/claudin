@@ -1010,7 +1010,12 @@ export function mergeUserMessagesAndToolResults(
     message: {
       ...a.message,
       content: hoistToolResults(
-        mergeUserContentBlocks(lastContent, currentContent),
+        // Only what the app wrote goes inside the tool_result before it, and
+        // with it when a clip takes that. What the user typed meanwhile stays
+        // theirs, a sibling, as a prompt after an interrupted call is.
+        b.isMeta
+          ? mergeUserContentBlocks(lastContent, currentContent)
+          : [...lastContent, ...currentContent],
       ),
     },
   }

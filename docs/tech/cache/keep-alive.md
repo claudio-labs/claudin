@@ -46,6 +46,11 @@ From the 2026-09-09..10 census
 
 ## Mechanism
 
+A timer that fires more than five minutes after the last read ends the chain
+without a ping (2027-01-01). It does on a Mac that slept, where the prefix has
+expired: three sessions of 2026-12-18..01-01 wrote 1.87M tokens through such
+pings, $9.40, to keep what was already gone.
+
 Anthropic refreshes a cache entry's TTL every time it is **read**. So a
 request that re-sends the last body with `max_tokens` at the floor is one
 cache read (0.1× the input price) and buys another window for the entire

@@ -452,7 +452,7 @@ describe('relief policy — window lane via microcompactMessages', () => {
     mockSizeState.effectiveWindow = 40_000
     const messages: Message[] = []
     for (let i = 0; i < 12; i++) messages.push(...applyPatchExchange(`toolu_${i}`, 20_000))
-    messages.push(userWithToolResult('toolu_tail', 'tail'))
+    messages.push(assistantWithToolUse('Read', 'toolu_tail'), userWithToolResult('toolu_tail', 'tail'))
     await microcompactMessages(messages, contextWithPool(), MAIN)
     const inputs = getClippedInputFields()
     expect(inputs.size).toBeGreaterThan(0)
